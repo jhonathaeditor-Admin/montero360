@@ -289,13 +289,22 @@ async function carregar(){
       [p('perfis'),p('veiculos'),p('moradores'),p('vagas')]);
     if(!perfil.length)throw 'Seu usuário ainda não tem perfil liberado. Fale com o síndico.';
     SES.papel=perfil[0].papel; SES.nome=perfil[0].nome||'';
-    if(!vagas.length)throw 'A base de vagas está vazia. Suba as planilhas na engrenagem.';
     montar({veiculos,moradores,vagas});
     document.getElementById('login').hidden=true;
     const bt=document.getElementById('sessao');
     bt.hidden=false; bt.textContent=(SES.nome||SES.email)+' · sair';
     document.getElementById('t-base').hidden=(SES.papel==='portaria');
     desenharMapa(); verTudo();
+    if(!vagas.length){
+      if(SES.papel==='portaria'){
+        abrir('<p class="vazio">A base ainda não foi carregada. Fale com o síndico.</p>');
+      }else{
+        aba('base');
+        const c=document.getElementById('conteudo');
+        c.insertAdjacentHTML('afterbegin',
+          '<p class="prog" style="color:var(--ac);font-weight:700">Primeiro acesso: suba as três planilhas, começando pela de vagas.</p>');
+      }
+    }
   }catch(e){
     if(String(e)==='__expirou__'){
       SES=null; sessionStorage.removeItem('mont_ses');
