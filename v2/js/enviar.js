@@ -1,5 +1,6 @@
 // Enviar documento (câmera, foto ou PDF) → original salvo → leitura automática → conferência lado a lado → vínculo.
 // Cada etapa é separada: se a leitura falhar, o original continua salvo e pode ser relido ou preenchido à mão.
+import { icone } from './icones.js';
 import { dados, funcao, linkTemporario, rpc, sb } from './api.js';
 import { abrirOriginal, copiaReduzidaBase64, escolherArquivo, mimeDe, salvarArquivo } from './arquivos.js';
 import { moldeSetor } from './molde.js';
@@ -23,7 +24,7 @@ const LIMITE_LEITURA_IMAGEM = 3_700_000;
 function etapas(atual) {
   return h('ol', { class: 'etapas', 'aria-label': 'Etapas' }, ETAPAS.map((t, i) =>
     h('li', { class: `etapa ${i === atual ? 'atual' : i < atual ? 'feita' : ''}`, 'aria-current': i === atual ? 'step' : null },
-      h('span', { class: 'marca-etapa', 'aria-hidden': 'true' }, i < atual ? '✓' : String(i + 1)), t)));
+      h('span', { class: 'marca-etapa', 'aria-hidden': 'true' }, i < atual ? icone('ok', { tamanho: 14 }) : String(i + 1)), t)));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -44,9 +45,9 @@ export async function telaEnviar({ params }) {
       h('div', { class: 'bloco' },
         h('h3', {}, 'Escolha o original'),
         h('div', { class: 'acoes' },
-          h('button', { class: 'btn primario', 'data-teste': 'fotografar-doc', onclick: () => escolher({ aceitar: 'image/*', camera: true }) }, '📷 Fotografar'),
-          h('button', { class: 'btn', 'data-teste': 'escolher-foto', onclick: () => escolher({ aceitar: 'image/*' }) }, '🖼️ Escolher foto'),
-          h('button', { class: 'btn', 'data-teste': 'escolher-pdf', onclick: () => escolher({ aceitar: 'application/pdf' }) }, '📄 Escolher PDF')),
+          h('button', { class: 'btn primario', 'data-teste': 'fotografar-doc', onclick: () => escolher({ aceitar: 'image/*', camera: true }) }, icone('camera', { tamanho: 18 }), 'Fotografar'),
+          h('button', { class: 'btn', 'data-teste': 'escolher-foto', onclick: () => escolher({ aceitar: 'image/*' }) }, icone('imagem', { tamanho: 18 }), 'Escolher foto'),
+          h('button', { class: 'btn', 'data-teste': 'escolher-pdf', onclick: () => escolher({ aceitar: 'application/pdf' }) }, icone('documento', { tamanho: 18 }), 'Escolher PDF')),
         h('p', { class: 'texto2' }, 'O original fica guardado em área privada. A leitura automática sugere os campos; você confere tudo antes de salvar.'),
         h('input', { type: 'file', accept: 'image/*,application/pdf', class: 'oculto', 'data-teste': 'arquivo-documento', onchange: (e) => e.target.files[0] && enviar(e.target.files[0]) })));
   }
@@ -83,7 +84,7 @@ export async function telaEnviar({ params }) {
   }
 
   async function ler(id, arquivo, mime) {
-    limpar(corpo, h('div', { class: 'bloco' }, h('h3', {}, '✓ Original salvo'), h('p', { 'aria-live': 'polite' }, h('span', { class: 'girando' }), ' Lendo o documento… isso leva alguns segundos.'),
+    limpar(corpo, h('div', { class: 'bloco' }, h('h3', {}, icone('ok', { tamanho: 18 }), 'Original salvo'), h('p', { 'aria-live': 'polite' }, h('span', { class: 'girando' }), ' Lendo o documento… isso leva alguns segundos.'),
       h('div', { class: 'acoes' }, h('a', { class: 'btn discreto', href: `#/documento/${id}?manual=1` }, 'Preencher manualmente em vez de esperar'))));
     const r = await lerDocumento(id, arquivo, mime);
     if (r.ok) { ir(`/documento/${id}`); return; }
@@ -112,8 +113,8 @@ function falhaLeitura(id, r, tentar) {
   return h('div', { 'data-teste': 'falha-leitura' },
     aviso('A leitura automática não foi concluída', `${r.motivo} O original está salvo.`, 'ambar'),
     h('div', { class: 'acoes' },
-      r.reprocessar !== false ? h('button', { class: 'btn', onclick: tentar, 'data-teste': 'reprocessar' }, '↻ Tentar ler de novo') : null,
-      h('a', { class: 'btn primario', href: `#/documento/${id}?manual=1`, 'data-teste': 'preencher-manual' }, '✍️ Preencher manualmente')));
+      r.reprocessar !== false ? h('button', { class: 'btn', onclick: tentar, 'data-teste': 'reprocessar' }, icone('atualizar', { tamanho: 18 }), 'Tentar ler de novo') : null,
+      h('a', { class: 'btn primario', href: `#/documento/${id}?manual=1`, 'data-teste': 'preencher-manual' }, icone('caneta', { tamanho: 18 }), 'Preencher manualmente')));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -138,7 +139,7 @@ async function visualizarOriginal(doc) {
     else if (/heic|heif/.test(doc.mime)) caixa.append(h('p', {}, 'Foto em formato HEIC: abra o original para ver.'));
     else caixa.append(h('img', { src: url, alt: 'Original do documento' }));
   } catch (e) { caixa.append(aviso('Não abriu', e.message, 'ambar')); }
-  caixa.append(h('button', { class: 'btn pequeno', onclick: () => abrirOriginal(doc) }, '↗ Abrir original em tela cheia'));
+  caixa.append(h('button', { class: 'btn pequeno', onclick: () => abrirOriginal(doc) }, icone('externo', { tamanho: 18 }), 'Abrir original em tela cheia'));
   return caixa;
 }
 
@@ -166,7 +167,7 @@ export async function telaConferencia({ id, params }) {
 
   if (doc.status === 'lendo') {
     tela.area.append(aviso('Leitura em andamento', 'Aguarde alguns segundos e atualize. Você também pode preencher manualmente.', 'ambar'),
-      h('div', { class: 'acoes' }, h('button', { class: 'btn', onclick: () => ir(`/documento/${id}`) }, '↻ Atualizar')));
+      h('div', { class: 'acoes' }, h('button', { class: 'btn', onclick: () => ir(`/documento/${id}`) }, icone('atualizar', { tamanho: 18 }), 'Atualizar')));
   } else if (doc.status === 'falhou') {
     tela.area.append(falhaLeitura(id, { motivo: doc.motivo_falha || 'Falha na leitura.', reprocessar: !/HEIC|formato/i.test(doc.motivo_falha || '') }, async () => {
       toast('Lendo de novo…'); const r = await lerDocumento(id); if (r.ok) ir(`/documento/${id}`); else toast(r.motivo, 'erro');
@@ -174,7 +175,7 @@ export async function telaConferencia({ id, params }) {
   } else if (doc.status === 'enviado' && !params.manual) {
     tela.area.append(h('div', { class: 'acoes' }, h('button', { class: 'btn', 'data-teste': 'ler-agora', onclick: (e) => comBotao(e.currentTarget, async () => {
       const r = await lerDocumento(id); if (r.ok) ir(`/documento/${id}`); else limpar(tela.area.lastChild, falhaLeitura(id, r, () => ir(`/documento/${id}`)));
-    }, 'Lendo…') }, '🔎 Ler automaticamente')));
+    }, 'Lendo…') }, icone('lupa', { tamanho: 18 }), 'Ler automaticamente')));
   }
   if (leitura?.avisos?.length) tela.area.append(aviso('Pontos para conferir', leitura.avisos.join(' '), 'ambar'));
   if (leitura && leitura.legivel === false) tela.area.append(aviso('Documento pouco legível', 'Confira cada campo com atenção no original.', 'ambar'));
@@ -352,8 +353,8 @@ async function telaDocumento(doc) {
   }
   if (fiscal && doc.status === 'conferido' && doc.situacao_pagamento !== 'paga') {
     blocoV.append(h('div', { class: 'acoes' },
-      h('button', { class: 'btn', 'data-teste': 'vincular-manual', onclick: () => vincularManual(doc) }, '🔗 Vincular a um pagamento existente'),
-      h('button', { class: 'btn', 'data-teste': 'pagamento-manual', onclick: () => pagamentoManual(doc) }, '✍️ Registrar pagamento sem comprovante')));
+      h('button', { class: 'btn', 'data-teste': 'vincular-manual', onclick: () => vincularManual(doc) }, icone('vinculo', { tamanho: 18 }), 'Vincular a um pagamento existente'),
+      h('button', { class: 'btn', 'data-teste': 'pagamento-manual', onclick: () => pagamentoManual(doc) }, icone('caneta', { tamanho: 18 }), 'Registrar pagamento sem comprovante')));
   }
   tela.area.append(blocoV);
 

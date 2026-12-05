@@ -55,6 +55,21 @@ export function dataBR(iso) {
 }
 const fmtDataHora = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export function dataHoraBR(ts) { return ts ? fmtDataHora.format(new Date(ts)).replace(',', ' às') : '—'; }
+// "hoje, 08h42" · "ontem, 14h10" · "02/12, 09h15" · "02/12/2025" — para listas que se leem de relance.
+const partesSP = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function emSP(ts) {
+  const p = Object.fromEntries(partesSP.formatToParts(new Date(ts)).map((x) => [x.type, x.value]));
+  return { dia: `${p.year}-${p.month}-${p.day}`, hora: `${p.hour}h${p.minute}`, ano: p.year, dm: `${p.day}/${p.month}` };
+}
+export function quandoCurto(ts) {
+  if (!ts) return '—';
+  const q = emSP(ts), hoje = hojeISO();
+  const ontem = new Date(`${hoje}T12:00:00-03:00`); ontem.setUTCDate(ontem.getUTCDate() - 1);
+  if (q.dia === hoje) return `hoje, ${q.hora}`;
+  if (q.dia === ontem.toISOString().slice(0, 10)) return `ontem, ${q.hora}`;
+  if (q.ano === hoje.slice(0, 4)) return `${q.dm}, ${q.hora}`;
+  return `${q.dm}/${q.ano}`;
+}
 export function hojeISO() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
@@ -165,4 +180,3 @@ export const ROTULOS_SETOR = {
   administrativo: 'Administrativo', financeiro: 'Financeiro e Prestação de Contas', juridico: 'Jurídico',
   manutencoes: 'Manutenções', obras: 'Obras e Melhorias',
 };
-export const ICONES_SETOR = { administrativo: '🗂️', financeiro: '💰', juridico: '⚖️', manutencoes: '🔧', obras: '🏗️' };

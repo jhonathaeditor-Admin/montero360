@@ -4,7 +4,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cnpj, documento, entrar, limpar, ok, sql } from '../apoio.mjs';
-import { DESKTOP, entrarNoApp, fecharNavegador, IPHONE, ir, pronto, subirApp } from './apoio-e2e.mjs';
+import { DESKTOP, entrarNoApp, fecharNavegador, IPHONE, ir, pronto, subirApp, semRolagemLateral } from './apoio-e2e.mjs';
 
 let s;
 before(async () => {
@@ -127,16 +127,18 @@ test('Administrativo (iPhone): busca por assunto, fornecedor e lançamento; cont
   await pronto(pg);
   assert.match(await pg.textContent('[data-teste="resultado-busca"]'), /Manutenção mensal do elevador/);
   await ir(pg, '#/s/administrativo');
+  await pg.click('[data-teste="mais-filtros"]');
   await pg.fill('[data-teste="busca-fornecedor"]', ELEV);
   await pg.click('[data-teste="buscar"]');
   await pronto(pg);
   assert.equal(await pg.locator('[data-teste="resultado-busca"] [data-teste="item-documento"]').count(), 2, 'nota e comprovante do mesmo fornecedor');
   await ir(pg, '#/s/administrativo');
+  await pg.click('[data-teste="mais-filtros"]');
   await pg.fill('[data-teste="busca-lancamento"]', '1.200,00');
   await pg.click('[data-teste="buscar"]');
   await pronto(pg);
   assert.equal(await pg.locator('[data-teste="resultado-busca"] [data-teste="item-documento"]').count(), 2, 'o lançamento leva ao comprovante e à nota vinculada');
-  assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  assert.ok(await semRolagemLateral(pg));
 
   // Contrato que vence em 20 dias com lembrete de 30 dias
   await ir(pg, '#/s/administrativo?aba=contratos');

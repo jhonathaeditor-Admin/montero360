@@ -1,4 +1,5 @@
 // Administrativo: busca de documentos, fila para classificar, contratos com lembrete e fornecedores.
+import { icone } from '../icones.js';
 import { dados, sb } from '../api.js';
 import { salvarArquivo, escolherArquivo } from '../arquivos.js';
 import { ROTULO_TIPO } from '../enviar.js';
@@ -16,7 +17,7 @@ const limparBusca = (t) => String(t ?? '').replace(/[,()%*\\]/g, ' ').trim();
 
 export async function telaAdministrativo({ params }) {
   const aba = ABAS.some(([a]) => a === params.aba) ? params.aba : 'documentos';
-  const tela = moldeSetor('administrativo', { abas: ABAS, abaAtual: aba, subtitulo: 'Documentos, contratos e fornecedores' });
+  const tela = moldeSetor('administrativo', { abas: ABAS, abaAtual: aba, subtitulo: 'Arquivo de documentos, contratos e fornecedores' });
   const contratosAlerta = dados(await sb.from('m360_v_contratos').select('id, objeto, fornecedor_nome, vencimento, alerta, dias_para_vencer').in('alerta', ['vencendo', 'vencido']).order('vencimento'));
   if (contratosAlerta.length && aba !== 'contratos') {
     tela.area.append(aviso('Lembrete de contratos', contratosAlerta.map((c) => `${c.fornecedor_nome} (${c.objeto}): ${c.alerta === 'vencido' ? `venceu em ${dataBR(c.vencimento)}` : `vence em ${dataBR(c.vencimento)}`}`).join(' · '), contratosAlerta.some((c) => c.alerta === 'vencido') ? 'verm' : 'ambar'));
@@ -55,12 +56,22 @@ async function abaDocumentos(area, params) {
     e?.preventDefault();
     ir('/s/administrativo', { aba: 'documentos', q: f.texto.value.trim(), fornecedor: f.fornecedor.value.trim(), de: f.de.value, ate: f.ate.value, setor: f.setor.value, obra: f.obra.value, equipamento: f.equip.value, lancamento: f.lancamento.value.trim() });
   };
+  // Busca de arquivo: um campo à vista; os filtros finos abrem sob "Mais filtros" (já abertos se algum estiver em uso).
+  const avancados = ['fornecedor', 'de', 'ate', 'setor', 'obra', 'equipamento', 'lancamento'].filter((k) => params[k]).length;
+  f.texto.setAttribute('aria-label', 'Buscar no arquivo');
+  f.texto.type = 'search';
   area.append(h('form', { class: 'bloco busca', onsubmit: buscar, role: 'search' },
-    h('div', { class: 'grade2' }, campo('Assunto', f.texto), campo('Fornecedor', f.fornecedor)),
-    h('div', { class: 'grade2' }, campo('De', f.de), campo('Até', f.ate)),
-    h('div', { class: 'grade2' }, campo('Setor', f.setor), campo('Obra', f.obra)),
-    h('div', { class: 'grade2' }, campo('Equipamento', f.equip), campo('Lançamento (pagamento)', f.lancamento)),
-    h('div', { class: 'acoes' }, h('button', { class: 'btn primario', type: 'submit', 'data-teste': 'buscar' }, '🔎 Buscar'), h('a', { class: 'btn discreto', href: '#/s/administrativo?aba=documentos' }, 'Limpar'), h('a', { class: 'btn', href: '#/enviar?setor=administrativo' }, '📄 Enviar documento'))));
+    h('div', { class: 'busca-principal' }, f.texto,
+      h('button', { class: 'btn primario', type: 'submit', 'data-teste': 'buscar' }, icone('lupa', { tamanho: 18 }), 'Buscar')),
+    h('details', { class: 'filtros', open: avancados > 0 },
+      h('summary', { 'data-teste': 'mais-filtros' }, avancados ? `Filtros em uso (${avancados})` : 'Mais filtros', icone('abaixo', { tamanho: 18 })),
+      h('div', { class: 'campos' },
+        h('div', { class: 'grade2' }, campo('Fornecedor', f.fornecedor), campo('Lançamento (pagamento)', f.lancamento)),
+        h('div', { class: 'grade2' }, campo('De', f.de), campo('Até', f.ate)),
+        h('div', { class: 'grade2' }, campo('Setor', f.setor), campo('Obra', f.obra)),
+        campo('Equipamento', f.equip),
+        h('div', { class: 'acoes' }, h('a', { class: 'btn discreto', href: '#/s/administrativo?aba=documentos' }, 'Limpar filtros')))),
+    h('div', { class: 'acoes' }, h('a', { class: 'btn pequeno', href: '#/enviar?setor=administrativo' }, icone('enviar', { tamanho: 18 }), 'Enviar documento'))));
 
   let q = sb.from('m360_v_documentos').select('id, tipo, status, assunto, descricao, emitente_nome, favorecido_nome, data_emissao, data_pagamento, valor_centavos, setor, obra_titulo, nome_original, criado_em')
     .neq('status', 'descartado').order('criado_em', { ascending: false }).limit(100);
@@ -104,7 +115,7 @@ async function abaFila(area) {
 const ALERTA = { vencido: ['vencido', 'verm'], vencendo: ['vencendo', 'ambar'], em_dia: ['em dia', 'verde'], renovado: ['renovado', ''], encerrado: ['encerrado', ''] };
 async function abaContratos(area) {
   const lista = dados(await sb.from('m360_v_contratos').select('*').order('vencimento'));
-  area.append(h('div', { class: 'acoes' }, h('button', { class: 'btn primario', 'data-teste': 'novo-contrato', onclick: () => editarContrato(null) }, '+ Novo contrato')),
+  area.append(h('div', { class: 'acoes' }, h('button', { class: 'btn primario', 'data-teste': 'novo-contrato', onclick: () => editarContrato(null) }, icone('mais', { tamanho: 18 }), 'Novo contrato')),
     lista.length ? h('div', { class: 'lista', 'data-teste': 'lista-contratos' }, lista.map((c) => itemLista({
       titulo: `${c.fornecedor_nome} · ${c.objeto}`,
       sub: `Vigência ${c.inicio ? dataBR(c.inicio) : '—'} a ${dataBR(c.vencimento)} · lembrete ${c.antecedencia_dias} dia(s) antes${c.valor_mensal_centavos ? ` · ${brl(c.valor_mensal_centavos)}/mês` : ''}`,
@@ -135,7 +146,7 @@ async function editarContrato(c) {
       const ja = dados(await sb.from('m360_documentos').select('id').eq('arquivo_id', arquivo.id).maybeSingle());
       arquivoDoc = ja?.id ?? dados(await sb.from('m360_documentos').insert({ arquivo_id: arquivo.id, tipo: 'contrato', setor: setor.value || 'administrativo', assunto: objeto.value.trim() || null, emitente_nome: fornecedor.value.trim() || null, status: 'conferido', origem_campos: { assunto: 'manual', emitente_nome: 'manual' } }).select('id').single()).id;
       estadoArq.textContent = `Arquivo salvo: ${f.name}`;
-    }, 'Enviando…') }, '📎 Anexar arquivo do contrato');
+    }, 'Enviando…') }, icone('clipe', { tamanho: 18 }), 'Anexar arquivo do contrato');
     const b = h('button', { class: 'btn primario', 'data-teste': 'salvar-contrato', onclick: () => comBotao(b, async () => {
       if (!fornecedor.value.trim() || !objeto.value.trim() || !venc.value) { toast('Preencha fornecedor, objeto e vencimento.', 'erro'); return; }
       const v = valor.value.trim() ? lerCentavos(valor.value) : null;
@@ -160,7 +171,7 @@ async function editarContrato(c) {
 // ---------------------------------------------------------------------------------------
 async function abaFornecedores(area) {
   const lista = dados(await sb.from('m360_fornecedores').select('*').order('nome'));
-  area.append(h('div', { class: 'acoes' }, h('button', { class: 'btn primario', onclick: () => editarFornecedor(null) }, '+ Novo fornecedor')),
+  area.append(h('div', { class: 'acoes' }, h('button', { class: 'btn primario', onclick: () => editarFornecedor(null) }, icone('mais', { tamanho: 18 }), 'Novo fornecedor')),
     lista.length ? h('div', { class: 'lista' }, lista.map((f) => h('div', { class: 'item' },
       h('div', { class: 'principal' }, h('div', { class: 't' }, f.nome), h('div', { class: 's' }, [f.documento_fiscal && docFiscal(f.documento_fiscal), f.chave_pix && `Pix: ${f.chave_pix}`].filter(Boolean).join(' · '))),
       h('div', { class: 'lado' }, h('a', { class: 'btn pequeno', href: `#/s/administrativo?aba=documentos&fornecedor=${encodeURIComponent(f.documento_fiscal || f.nome)}` }, 'Documentos'), h('button', { class: 'btn pequeno', onclick: () => editarFornecedor(f) }, 'Editar'))))) : vazio('Nenhum fornecedor cadastrado.'));

@@ -1,5 +1,6 @@
 // Assistente de voz (ou digitado): registra chamado, ocorrência e ideia com as MESMAS permissões do perfil.
 // Tudo é gravado pelo cliente da pessoa logada (RLS do banco); nada é salvo sem a revisão final.
+import { icone } from './icones.js';
 import { dados, rpc, sb } from './api.js';
 import { ehSindico, papel } from './estado.js';
 import { ir } from './rotas.js';
@@ -9,9 +10,9 @@ import { CATEGORIA } from './setores/juridico.js';
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 function fluxosDoPerfil() {
-  const f = [['chamado', '🔧 Abrir chamado']];
-  if (ehSindico()) f.push(['ocorrencia', '⚖️ Registrar ocorrência'], ['ideia', '💡 Guardar ideia'], ['navegar', '🧭 Ir para um setor']);
-  else f.push(['navegar', papel() === 'zeladora' ? '🧭 Meus serviços / preventivas' : '🧭 Meus chamados']);
+  const f = [['chamado', 'Abrir chamado']];
+  if (ehSindico()) f.push(['ocorrencia', 'Registrar ocorrência'], ['ideia', 'Guardar ideia'], ['navegar', 'Ir para um setor']);
+  else f.push(['navegar', papel() === 'zeladora' ? 'Meus serviços ou preventivas' : 'Meus chamados']);
   return f;
 }
 
@@ -40,7 +41,7 @@ export function abrirAssistente() {
   const msgs = h('div', { class: 'voz-msgs', 'aria-live': 'polite', 'data-teste': 'voz-msgs' });
   const opcoes = h('div', { class: 'voz-opcoes' });
   const caixa = h('input', { type: 'text', placeholder: 'Fale ou digite…', 'aria-label': 'Resposta', 'data-teste': 'voz-texto' });
-  const mic = h('button', { class: 'icone-btn', type: 'button', 'aria-label': 'Falar', hidden: !SR, onclick: () => (reconhecimento ? parar() : ouvir()) }, '🎤');
+  const mic = h('button', { class: 'icone-btn', type: 'button', 'aria-label': 'Falar', hidden: !SR, onclick: () => (reconhecimento ? parar() : ouvir()) }, icone('microfone', { tamanho: 22 }));
   const enviar = h('button', { class: 'btn primario', type: 'submit', 'data-teste': 'voz-enviar' }, 'Enviar');
   const form = h('form', { class: 'voz-entrada', onsubmit: (e) => { e.preventDefault(); const t = caixa.value.trim(); if (t) { caixa.value = ''; responder(t); } } }, mic, caixa, enviar);
 
@@ -53,9 +54,9 @@ export function abrirAssistente() {
     reconhecimento.onresult = (e) => { const t = e.results[0][0].transcript; parar(); responder(t); };
     reconhecimento.onerror = () => { parar(); toast('Não entendi pelo microfone. Pode digitar.'); };
     reconhecimento.onend = () => parar();
-    reconhecimento.start(); mic.classList.add('ouvindo'); mic.textContent = '⏹️';
+    reconhecimento.start(); mic.classList.add('ouvindo'); mic.replaceChildren(icone('parar', { tamanho: 22 })); mic.setAttribute('aria-label', 'Parar de ouvir');
   }
-  function parar() { try { reconhecimento?.stop(); } catch { /* já parado */ } reconhecimento = null; mic.classList.remove('ouvindo'); mic.textContent = '🎤'; }
+  function parar() { try { reconhecimento?.stop(); } catch { /* já parado */ } reconhecimento = null; mic.classList.remove('ouvindo'); mic.replaceChildren(icone('microfone', { tamanho: 22 })); mic.setAttribute('aria-label', 'Falar'); }
 
   function inicio() {
     fluxo = null; passo = 0; d = {};
@@ -122,7 +123,7 @@ export function abrirAssistente() {
     }[fluxo]();
     d.fluxo = fluxo; fluxo = 'revisao';
     diz('ia', `Confira: ${resumo}`);
-    botoes([['salvar', '✓ Salvar'], ['cancelar', 'Cancelar']]);
+    botoes([['salvar', 'Salvar'], ['cancelar', 'Cancelar']]);
   }
 
   async function salvar() {
@@ -131,8 +132,8 @@ export function abrirAssistente() {
         const c = dados(await sb.from('m360_chamados').insert({ local_tipo: d.local_tipo, bloco: d.bloco ?? null, apto: d.apto ?? null, area: d.area ?? null, descricao: d.descricao, prioridade: d.prioridade }).select('id, numero').single());
         const volta = dados(await sb.from('m360_chamados').select('id').eq('id', c.id).maybeSingle());
         if (!volta) throw new Error('não confirmado no servidor');
-        diz('ia', `✅ Chamado nº ${c.numero} registrado e conferido.`);
-        opcoes.replaceChildren(h('a', { class: 'btn pequeno', href: `#/chamado/${c.id}`, onclick: () => fechar() }, '📷 Abrir o chamado e adicionar foto'));
+        diz('ia', `Chamado nº ${c.numero} registrado e conferido.`);
+        opcoes.replaceChildren(h('a', { class: 'btn pequeno', href: `#/chamado/${c.id}`, onclick: () => fechar() }, icone('camera', { tamanho: 18 }), 'Abrir o chamado e adicionar foto'));
         fluxo = null; d = {};
         return;
       }
@@ -140,7 +141,7 @@ export function abrirAssistente() {
         const agora = new Date().toISOString();
         const dups = await rpc('m360_possiveis_duplicatas', { p_bloco: d.bloco, p_apto: d.apto, p_categoria: d.categoria, p_data_fato: agora });
         const o = dados(await sb.from('m360_ocorrencias').insert({ bloco: d.bloco, apto: d.apto, categoria: d.categoria, descricao: d.descricao, data_fato: agora }).select('id, numero').single());
-        diz('ia', `✅ Ocorrência nº ${o.numero} registrada.${dups.length ? ` Atenção: há registro parecido (nº ${dups[0].numero}) nas últimas horas — confira se é o mesmo fato.` : ''}`);
+        diz('ia', `Ocorrência nº ${o.numero} registrada.${dups.length ? ` Atenção: há registro parecido (nº ${dups[0].numero}) nas últimas horas — confira se é o mesmo fato.` : ''}`);
         opcoes.replaceChildren(h('a', { class: 'btn pequeno', href: `#/ocorrencia/${o.id}`, onclick: () => fechar() }, 'Abrir ocorrência'));
         fluxo = null; d = {};
         return;
@@ -149,18 +150,18 @@ export function abrirAssistente() {
         const i = dados(await sb.from('m360_ideias').insert({ texto: d.texto, categoria: 'melhorias' }).select('id').single());
         const volta = dados(await sb.from('m360_ideias').select('id').eq('id', i.id).maybeSingle());
         if (!volta) throw new Error('não confirmada no servidor');
-        diz('ia', '✅ Ideia guardada em Obras e Melhorias → Ideias.');
+        diz('ia', 'Ideia guardada em Obras, na aba Ideias.');
         fluxo = null; d = {};
         setTimeout(inicio, 600);
       }
     } catch (e) {
-      diz('ia', `❌ Não foi salvo: ${e.message}`);
+      diz('ia', `Não foi salvo: ${e.message}`);
       fluxo = 'revisao';
       botoes([['salvar', 'Tentar de novo'], ['cancelar', 'Cancelar']]);
     }
   }
 
-  const { fechar } = modal(() => [h('h2', {}, '🎙️ Assistente'), h('p', { class: 'texto2' }, SR ? 'Toque no microfone e fale, ou digite.' : 'Este navegador não tem reconhecimento de voz: digite as respostas.'), msgs, opcoes, form],
+  const { fechar } = modal(() => [h('h2', {}, 'Assistente'), h('p', { class: 'texto2' }, SR ? 'Toque no microfone e fale, ou digite.' : 'Este navegador não tem reconhecimento de voz: digite as respostas.'), msgs, opcoes, form],
     { rotulo: 'Assistente', aoFechar: () => parar() });
   inicio();
 }

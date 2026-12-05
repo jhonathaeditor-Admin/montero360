@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { entrar, limpar, ok } from '../apoio.mjs';
 import { BASE, DESKTOP, entrarNoApp, fecharNavegador, IPHONE, ir, pronto, subirApp } from './apoio-e2e.mjs';
 
-const SETORES = ['administrativo', 'financeiro', 'juridico', 'manutencoes', 'obras'];
+// Ordem da Central: o dinheiro primeiro, depois prazos, serviços, ocorrências e obras.
+const SETORES = ['financeiro', 'administrativo', 'manutencoes', 'juridico', 'obras'];
 
 before(async () => {
   await subirApp();
@@ -35,7 +36,7 @@ test('central do síndico: exatamente 5 cartões com resumo real e "Entrar"; cad
   // Resumos calculados no banco
   assert.match(await pg.textContent('[data-teste="cartao-financeiro"]'), /R\$\s1\.500,00/);
   assert.match(await pg.textContent('[data-teste="cartao-obras"]'), /excedeu R\$\s500,00/);
-  assert.match(await pg.textContent('[data-teste="cartao-juridico"]'), /Ocorrências em aberto\s*1/);
+  assert.match(await pg.textContent('[data-teste="cartao-juridico"]'), /1\s*ocorrência em aberto/);
   for (const s of SETORES) {
     await pg.click(`[data-teste="entrar-${s}"]`);
     await pronto(pg);
@@ -53,17 +54,19 @@ test('central do síndico: exatamente 5 cartões com resumo real e "Entrar"; cad
 test('tema claro/escuro: alternado e lembrado depois de recarregar', async () => {
   const pg = await entrarNoApp('sindico', DESKTOP, { tema: 'escuro' });
   assert.equal(await pg.getAttribute('html', 'data-tema'), 'escuro');
+  await pg.click('[data-teste="menu-conta"]');
   await pg.click('#botao-tema');
   assert.equal(await pg.getAttribute('html', 'data-tema'), 'claro');
+  assert.match(await pg.textContent('#botao-tema'), /Claro/);
   await pg.reload();
   await pg.waitForSelector('#tela');
   assert.equal(await pg.getAttribute('html', 'data-tema'), 'claro');
-  assert.equal(await pg.getAttribute('meta[name="theme-color"]', 'content'), '#F6F4EE');
+  assert.equal(await pg.getAttribute('meta[name="theme-color"]', 'content'), '#F6F2E9');
   await pg.context().close();
 });
 
 async function semRolagemLateral(pg) {
-  return pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  return pg.evaluate(() => Math.max(document.documentElement.scrollWidth, window.innerWidth) <= screen.width + 1);
 }
 async function atalhoAlcancavel(pg, teste) {
   const caixa = await pg.locator(`[data-teste="${teste}"]`).boundingBox();
@@ -107,7 +110,10 @@ test('iPhone zeladora: só o trabalho permitido (chamado com foto, preventivas, 
 
 test('iPhone portaria: abre chamados e vê os seus; Jurídico bloqueado na tela e no banco', async () => {
   const pg = await entrarNoApp('portaria', IPHONE);
-  for (const t of ['atalho-chamado', 'atalho-meus']) await atalhoAlcancavel(pg, t);
+  // Sem barra inferior: os dois comandos da portaria estão na própria tela.
+  assert.equal(await pg.locator('.atalhos').count(), 0);
+  await atalhoAlcancavel(pg, 'abrir-chamado');
+  assert.ok(await pg.locator('[data-teste="meus-chamados"], [data-teste="sem-chamados"]').first().isVisible());
   assert.equal(await pg.locator('[data-teste="atalho-preventivas"]').count(), 0);
   await ir(pg, '#/s/juridico');
   assert.match(await pg.textContent('#tela'), /Sem acesso/);

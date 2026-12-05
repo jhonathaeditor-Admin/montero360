@@ -1,4 +1,5 @@
 // Arquivos: original guardado no Storage privado (com sha256), anexos, links temporários e conferência pós-envio.
+import { icone } from './icones.js';
 import { dados, enviarAoStorage, ErroApp, linkTemporario, rpc, sb } from './api.js';
 import { ehSindico, estado } from './estado.js';
 import { h, limpar, toast, toastErro, uuid } from './ui.js';
@@ -104,19 +105,19 @@ export async function galeria(entidade, entidadeId, { papeis, titulo = 'Fotos e 
       if (a.legado_irrecuperavel) {
         if (a.substituido_por) continue;
         itens.push(h('div', { class: 'foto perdida', 'data-teste': 'foto-perdida' },
-          h('div', {}, '⚠️ Foto antiga não recuperável', h('br'), h('small', {}, a.legado_detalhe || 'Foi salva incompleta no sistema anterior.'),
+          h('div', {}, icone('alerta', { tamanho: 18 }), ' Foto antiga não recuperável', h('br'), h('small', {}, a.legado_detalhe || 'Foi salva incompleta no sistema anterior.'),
             ehSindico() ? h('div', { style: { marginTop: '6px' } }, h('button', { class: 'btn pequeno', onclick: () => reanexar(a) }, 'Reanexar')) : null)));
         continue;
       }
       const arq = porId[a.arquivo_id];
       if (!arq) continue;
-      const tile = h('button', { class: 'foto', type: 'button', title: arq.nome_original, onclick: () => abrirOriginal(arq) }, arq.mime.startsWith('image/') ? '…' : `📄 ${arq.nome_original}`);
+      const tile = h('button', { class: 'foto', type: 'button', title: arq.nome_original, onclick: () => abrirOriginal(arq) }, arq.mime.startsWith('image/') ? '…' : [icone('documento', { tamanho: 22 }), arq.nome_original]);
       if (arq.mime.startsWith('image/') && !/heic|heif/.test(arq.mime)) {
         linkTemporario(arq.bucket, arq.caminho).then((url) => limpar(tile, h('img', { src: url, alt: `Foto (${a.papel.replace('_', ' ')})`, loading: 'lazy' }))).catch(() => limpar(tile, 'Não abriu'));
-      } else if (arq.mime.startsWith('image/')) limpar(tile, `🖼️ ${arq.nome_original}`);
+      } else if (arq.mime.startsWith('image/')) limpar(tile, icone('imagem', { tamanho: 22 }), arq.nome_original);
       itens.push(tile);
     }
-    limpar(caixa, h('h3', {}, titulo, podeAdicionar ? h('button', { class: 'btn pequeno', onclick: adicionar, 'data-teste': 'adicionar-foto' }, '📷 Adicionar foto') : null),
+    limpar(caixa, h('h3', {}, titulo, podeAdicionar ? h('button', { class: 'btn pequeno', onclick: adicionar, 'data-teste': 'adicionar-foto' }, icone('camera', { tamanho: 18 }), 'Adicionar foto') : null),
       itens.length ? h('div', { class: 'fotos' }, itens) : h('div', { class: 'vazio' }, 'Nenhuma foto ou arquivo.'));
   }
   async function adicionar() {

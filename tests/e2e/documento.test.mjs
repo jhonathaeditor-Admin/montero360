@@ -6,7 +6,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cnpj, entrar, limpar, ok, sql } from '../apoio.mjs';
 import { iaSimulada, iniciarIaSimulada, pararIaSimulada, servirFuncoes } from '../apoio-funcoes.mjs';
-import { DESKTOP, entrarNoApp, escolherPeloBotao, fecharNavegador, imagemFicticia, IPHONE, ir, pronto, subirApp } from './apoio-e2e.mjs';
+import { DESKTOP, entrarNoApp, escolherPeloBotao, fecharNavegador, imagemFicticia, IPHONE, ir, pronto, subirApp, semRolagemLateral } from './apoio-e2e.mjs';
 
 const FORNECEDOR = cnpj(11222333);
 const CONDOMINIO = cnpj(99887766);
@@ -129,7 +129,7 @@ test('iPhone: Pix fotografado, leitura falha → original preservado → "ler de
   await pg.click('[data-teste="reprocessar"]');
   assert.equal(await idDaUrl(pg), id);
   assert.equal(await pg.inputValue('[data-teste="campo-valor_centavos"]'), '459,00');
-  assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sem rolagem lateral na conferência');
+  assert.ok(await semRolagemLateral(pg), 'sem rolagem lateral na conferência');
   await pg.click('[data-teste="salvar-conferencia"]');
   await pg.waitForSelector('[data-teste="resultado-conferencia"]');
   const texto = await pg.textContent('#tela');

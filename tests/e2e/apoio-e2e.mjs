@@ -75,3 +75,9 @@ export async function escolherPeloBotao(pg, seletorBotao, arquivo) {
   const [seletor] = await Promise.all([pg.waitForEvent('filechooser'), pg.click(seletorBotao)]);
   await seletor.setFiles(arquivo);
 }
+
+// Sem rolagem lateral. No celular emulado, conteúdo largo demais alarga a própria janela (innerWidth cresce),
+// então a comparação é com a largura da tela do aparelho, não com innerWidth.
+export function semRolagemLateral(pg) {
+  return pg.evaluate(() => Math.max(document.documentElement.scrollWidth, window.innerWidth) <= screen.width + 1);
+}

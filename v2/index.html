@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Montero360</title>
 <meta name="description" content="Gestão do Condomínio Spazio Montero">
-<meta name="theme-color" content="#07080d">
+<meta name="theme-color" content="#111217">
 <meta name="color-scheme" content="dark light">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -20,9 +20,9 @@
   (function () {
     var t = null;
     try { t = localStorage.getItem('m360.tema'); } catch (e) {}
-    if (t !== 'claro' && t !== 'escuro') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'claro' : 'escuro';
+    if (t !== 'claro' && t !== 'escuro') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro';
     document.documentElement.dataset.tema = t;
-    if (t === 'claro') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#F6F4EE');
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', t === 'claro' ? '#F6F2E9' : '#111217');
   })();
 </script>
 <link rel="stylesheet" href="css/app.css">

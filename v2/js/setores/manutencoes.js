@@ -1,11 +1,12 @@
 // Manutenções: chamados, calendário preventivo com checklists (zeladora no celular) e equipamentos.
+import { icone } from '../icones.js';
 import { dados, rpc, sb } from '../api.js';
 import { galeria } from '../arquivos.js';
-import { localChamado, ROTULO_STATUS, TOM_STATUS } from '../chamados.js';
+import { assuntoChamado, localChamado, ROTULO_STATUS, TOM_STATUS } from '../chamados.js';
 import { ehSindico, estado, papel } from '../estado.js';
 import { itemLista, moldeSetor } from '../molde.js';
 import { ir, trocarParams } from '../rotas.js';
-import { campo, comBotao, dataBR, dataHoraBR, entrada, h, hojeISO, modal, selo, seletor, toast, toastErro, vazio } from '../ui.js';
+import { campo, comBotao, dataBR, dataHoraBR, quandoCurto, entrada, h, hojeISO, modal, selo, seletor, toast, toastErro, vazio } from '../ui.js';
 
 const UNIDADES = { dia: ['dia', 'dias'], semana: ['semana', 'semanas'], mes: ['mês', 'meses'], ano: ['ano', 'anos'] };
 const intervaloTexto = (p) => `a cada ${p.intervalo} ${UNIDADES[p.unidade][p.intervalo === 1 ? 0 : 1]}`;
@@ -24,7 +25,7 @@ export async function telaManutencoes({ params }) {
   if (papel() !== 'portaria') abas.push(['preventivas', 'Preventivas']);
   abas.push(['equipamentos', 'Equipamentos']);
   const aba = abas.some(([a]) => a === params.aba) ? params.aba : 'chamados';
-  const tela = moldeSetor('manutencoes', { abas, abaAtual: aba, subtitulo: 'Chamados, preventivas e equipamentos', voltar: true });
+  const tela = moldeSetor('manutencoes', { abas, abaAtual: aba, subtitulo: 'Fila de chamados, calendário de preventivas e fichas de equipamentos' });
   if (aba === 'chamados') await abaChamados(tela.area, params);
   else if (aba === 'preventivas') await abaPreventivas(tela.area);
   else await abaEquipamentos(tela.area, params);
@@ -42,9 +43,9 @@ async function abaChamados(area, params) {
   lista.sort((a, b) => peso[a.prioridade] - peso[b.prioridade] || b.criado_em.localeCompare(a.criado_em));
   const filtros = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filtro' }, [['abertos', 'Em aberto'], ['concluidos', 'Concluídos'], ['todos', 'Todos']].map(([f, t]) =>
     h('button', { class: `selo ${f === filtro ? 'ouro' : ''}`, 'aria-pressed': String(f === filtro), onclick: () => ir('/s/manutencoes', { aba: 'chamados', filtro: f }) }, t)));
-  area.append(h('div', { class: 'acoes' }, h('a', { class: 'btn primario', href: '#/chamado/novo?foto=1' }, '📷 Abrir chamado com foto')), filtros,
+  area.append(h('div', { class: 'acoes' }, h('a', { class: 'btn primario', href: '#/chamado/novo?foto=1' }, icone('camera', { tamanho: 18 }), 'Abrir chamado com foto')), filtros,
     lista.length ? h('div', { class: 'lista', 'data-teste': 'lista-chamados' }, lista.map((c) => itemLista({
-      titulo: h('span', {}, `Nº ${c.numero} · ${c.descricao.slice(0, 80)}`), sub: `${localChamado(c)} · ${dataHoraBR(c.criado_em)}`,
+      titulo: assuntoChamado(c.descricao), sub: `${localChamado(c)} · aberto ${quandoCurto(c.criado_em)} · nº ${c.numero}`,
       lado: h('span', { class: 'chips' }, c.prioridade === 'urgente' ? selo('Urgente', 'verm') : null, selo(ROTULO_STATUS[c.status], TOM_STATUS[c.status])),
       href: `#/chamado/${c.id}`, teste: 'item-chamado',
     }))) : vazio(filtro === 'abertos' ? 'Nenhum chamado em aberto.' : 'Nenhum chamado.'));
@@ -53,8 +54,8 @@ async function abaChamados(area, params) {
 // ---------------------------------------------------------------------------------------
 async function abaPreventivas(area) {
   const planos = dados(await sb.from('m360_planos_preventivos').select('*, equipamento:m360_equipamentos(nome)').eq('ativo', true).order('proximo_vencimento'));
-  if (ehSindico()) area.append(h('div', { class: 'acoes' }, h('button', { class: 'btn primario', onclick: () => editarPlano(null) }, '+ Nova preventiva')));
-  area.append(h('p', { class: 'texto2' }, 'Calendário completo. Ao concluir, a próxima data é calculada sozinha e nada é duplicado.'));
+  if (ehSindico()) area.append(h('div', { class: 'acoes' }, h('button', { class: 'btn primario', onclick: () => editarPlano(null) }, icone('mais', { tamanho: 18 }), 'Nova preventiva')));
+  area.append(h('p', { class: 'texto2 pequeno' }, 'Ao concluir uma preventiva, a próxima data é marcada sozinha.'));
   area.append(planos.length ? h('div', { class: 'lista', 'data-teste': 'lista-preventivas' }, planos.map((p) => itemLista({
     titulo: p.titulo, sub: `${p.equipamento?.nome ? `${p.equipamento.nome} · ` : ''}${intervaloTexto(p)} · ${p.checklist.length} item(ns) no checklist`,
     lado: seloVencimento(p.proximo_vencimento), href: `#/preventiva/${p.id}`, teste: 'item-preventiva',
@@ -96,7 +97,6 @@ export async function telaPreventiva({ id }) {
   if (!p) throw new Error('Preventiva não encontrada.');
   const execs = dados(await sb.from('m360_execucoes_preventivas').select('*').eq('plano_id', id).order('data_prevista', { ascending: false }).limit(24));
   const tela = moldeSetor('manutencoes', { titulo: p.titulo, subtitulo: `${p.equipamento?.nome ?? 'Sem equipamento'} · ${intervaloTexto(p)}` });
-  tela.area.append(h('a', { class: 'btn discreto pequeno', href: '#/s/manutencoes?aba=preventivas' }, '← Calendário de preventivas'));
   if (p.descricao) tela.area.append(h('p', {}, p.descricao));
   if (ehSindico()) tela.area.append(h('div', { class: 'acoes' }, h('button', { class: 'btn pequeno', onclick: () => editarPlano(p) }, 'Editar preventiva')));
 
@@ -110,8 +110,8 @@ export async function telaPreventiva({ id }) {
       linha.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ok === String(ok))));
     };
     linha.append(h('div', { class: 'acoes' },
-      h('button', { class: 'btn pequeno', type: 'button', dataset: { ok: 'true' }, 'aria-pressed': 'false', onclick: () => marcar(true) }, '✓ OK'),
-      h('button', { class: 'btn pequeno', type: 'button', dataset: { ok: 'false' }, 'aria-pressed': 'false', onclick: () => marcar(false) }, '✗ Problema')));
+      h('button', { class: 'btn pequeno', type: 'button', dataset: { ok: 'true' }, 'aria-pressed': 'false', onclick: () => marcar(true) }, icone('ok', { tamanho: 18 }), 'OK'),
+      h('button', { class: 'btn pequeno', type: 'button', dataset: { ok: 'false' }, 'aria-pressed': 'false', onclick: () => marcar(false) }, icone('fechar', { tamanho: 18 }), 'Problema')));
     return linha;
   });
   const concluir = h('button', { class: 'btn primario largo', 'data-teste': 'concluir-preventiva', onclick: () => comBotao(concluir, async () => {
@@ -144,7 +144,7 @@ export async function telaPreventiva({ id }) {
 // ---------------------------------------------------------------------------------------
 async function abaEquipamentos(area, params) {
   const lista = dados(await sb.from('m360_equipamentos').select('*').eq('ativo', true).order('nome'));
-  if (ehSindico()) area.append(h('div', { class: 'acoes' }, h('button', { class: 'btn primario', onclick: () => editarEquipamento(null) }, '+ Novo equipamento')));
+  if (ehSindico()) area.append(h('div', { class: 'acoes' }, h('button', { class: 'btn primario', onclick: () => editarEquipamento(null) }, icone('mais', { tamanho: 18 }), 'Novo equipamento')));
   if (params.equip) {
     const e = lista.find((x) => x.id === params.equip);
     if (e) area.append(await detalheEquipamento(e));
@@ -167,7 +167,7 @@ async function detalheEquipamento(e) {
     h('h4', {}, 'Chamados'), ...(dados(chamados).map((c) => itemLista({ titulo: `Nº ${c.numero} · ${c.descricao.slice(0, 60)}`, lado: selo(ROTULO_STATUS[c.status], TOM_STATUS[c.status]), href: `#/chamado/${c.id}` }))),
     ehSindico() ? h('h4', {}, 'Notas e comprovantes') : null,
     ...(dados(docs).map((d) => itemLista({ titulo: d.emitente_nome ?? d.tipo, sub: dataBR(d.data_emissao), href: `#/documento/${d.id}` }))),
-    ehSindico() ? h('a', { class: 'btn pequeno', href: `#/enviar?setor=manutencoes&equipamento=${e.id}` }, '📄 Enviar documento deste equipamento') : null);
+    ehSindico() ? h('a', { class: 'btn pequeno', href: `#/enviar?setor=manutencoes&equipamento=${e.id}` }, icone('documento', { tamanho: 18 }), 'Enviar documento deste equipamento') : null);
 }
 
 async function editarEquipamento(e) {

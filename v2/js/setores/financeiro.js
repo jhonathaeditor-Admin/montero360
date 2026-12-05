@@ -1,5 +1,6 @@
 // Financeiro e Prestação de Contas: caixa aberto, fila de revisão, Nota pendente, fechamento e entregas.
 // Documento, pagamento, vínculo e período de caixa são registros separados; a data efetiva do pagamento define o caixa.
+import { icone } from '../icones.js';
 import { baixar, dados, rpc, sb } from '../api.js';
 import { salvarArquivo } from '../arquivos.js';
 import { pagamentoManual, ROTULO_FORMA, ROTULO_TIPO } from '../enviar.js';
@@ -29,7 +30,7 @@ export async function telaFinanceiro({ params }) {
   const aba = ABAS.some(([a]) => a === params.aba) ? params.aba : 'caixa';
   const nRev = (await sb.from('m360_revisoes').select('id', { count: 'exact', head: true }).is('resolvido_em', null)).count ?? 0;
   const abas = ABAS.map(([a, t]) => [a, a === 'revisao' && nRev ? `${t} (${nRev})` : t]);
-  const tela = moldeSetor('financeiro', { abas, abaAtual: aba, subtitulo: 'Pagamentos, comprovantes e fechamento do caixa' });
+  const tela = moldeSetor('financeiro', { abas, abaAtual: aba, subtitulo: 'Prestação de contas: pagamentos, notas e fechamento' });
   if (aba === 'caixa') await abaCaixa(tela.area);
   else if (aba === 'revisao') await abaRevisao(tela.area);
   else if (aba === 'pendencias') await abaPendencias(tela.area);
@@ -57,16 +58,18 @@ async function abaCaixa(area) {
   const conf = pags.filter((p) => p.status === 'confirmado');
   const total = conf.reduce((s, p) => s + Number(p.valor_centavos), 0);
   const pend = conf.filter((p) => p.situacao !== 'conferido');
+  const soma = (l) => l.reduce((s, p) => s + Number(p.valor_centavos), 0);
+  // Valores primeiro: o que foi pago, o que já tem nota conferida e o que ainda espera nota.
   area.append(
-    h('div', { class: 'metricas' },
-      h('div', { class: 'metrica' }, h('small', {}, 'Caixa aberto desde'), h('b', {}, dataBR(per.inicio))),
-      h('div', { class: 'metrica' }, h('small', {}, 'Total pago'), h('b', { class: 'num', 'data-teste': 'total-caixa' }, brl(total))),
-      h('div', { class: 'metrica' }, h('small', {}, 'Pagamentos'), h('b', { class: 'num' }, String(conf.length))),
-      h('div', { class: 'metrica' }, h('small', {}, 'Nota pendente'), h('b', { class: 'num' }, pend.length ? selo(String(pend.length), 'ambar') : '0'))),
+    h('div', { class: 'metricas tres' },
+      h('div', { class: 'metrica destaque' }, h('small', {}, 'Pago no caixa'), h('b', { class: 'num', 'data-teste': 'total-caixa' }, brl(total))),
+      h('div', { class: 'metrica' }, h('small', {}, 'Conferido'), h('b', { class: 'num' }, brl(soma(conf.filter((p) => p.situacao === 'conferido'))))),
+      h('div', { class: `metrica ${pend.length ? 'atencao-ambar' : ''}` }, h('small', {}, pend.length ? `Nota pendente (${pend.length})` : 'Nota pendente'), h('b', { class: 'num' }, brl(soma(pend))))),
+    h('p', { class: 'texto2 pequeno' }, `Caixa aberto desde ${dataBR(per.inicio)} · ${conf.length === 1 ? '1 pagamento' : `${conf.length} pagamentos`}`),
     h('div', { class: 'acoes' },
-      h('a', { class: 'btn primario', href: '#/fechamento', 'data-teste': 'ir-fechamento' }, '🔒 Fechar caixa…'),
-      h('a', { class: 'btn', href: '#/enviar?setor=financeiro' }, '📄 Enviar comprovante ou nota'),
-      h('button', { class: 'btn', onclick: () => pagamentoManual(null, { setor: 'financeiro' }) }, '✍️ Pagamento sem comprovante')),
+      h('a', { class: 'btn primario', href: '#/fechamento', 'data-teste': 'ir-fechamento' }, icone('cadeado', { tamanho: 18 }), 'Fechar caixa…'),
+      h('a', { class: 'btn', href: '#/enviar?setor=financeiro' }, icone('documento', { tamanho: 18 }), 'Enviar comprovante ou nota'),
+      h('button', { class: 'btn', onclick: () => pagamentoManual(null, { setor: 'financeiro' }) }, icone('caneta', { tamanho: 18 }), 'Pagamento sem comprovante')),
     pags.length ? h('div', { class: 'lista', 'data-teste': 'lista-pagamentos' }, pags.map(itemPagamento)) : vazio('Nenhum pagamento neste caixa ainda.'));
 }
 
@@ -163,7 +166,7 @@ async function blocoFechamento(f, nomes) {
   const ids = [f.pdf_arquivo_id, f.zip_arquivo_id].filter(Boolean);
   const arqs = ids.length ? dados(await sb.from('m360_arquivos').select('id, bucket, caminho, nome_original').in('id', ids)) : [];
   const A = Object.fromEntries(arqs.map((a) => [a.id, a]));
-  const baixarBtn = (id, texto) => (A[id] ? h('button', { class: 'btn pequeno', onclick: (e) => comBotao(e.currentTarget, async () => salvarNoAparelho(await baixar(A[id].bucket, A[id].caminho), A[id].nome_original)) }, texto) : null);
+  const baixarBtn = (id, texto) => (A[id] ? h('button', { class: 'btn pequeno', onclick: (e) => comBotao(e.currentTarget, async () => salvarNoAparelho(await baixar(A[id].bucket, A[id].caminho), A[id].nome_original)) }, icone('baixar', { tamanho: 18 }), texto) : null);
   const corpo = h('div', { class: 'bloco', 'data-teste': 'fechamento' },
     h('h3', {}, f.rotulo, ' ', selo('encerrado', 'verde')),
     h('div', { class: 'linha-resumo' }, h('span', {}, 'Período'), h('span', {}, `${dataBR(f.inicio)} a ${dataBR(f.corte)}`)),
@@ -171,7 +174,7 @@ async function blocoFechamento(f, nomes) {
     h('div', { class: 'linha-resumo' }, h('span', {}, 'Pagamentos'), h('span', { class: 'num' }, String(f.qtd_pagamentos))),
     h('div', { class: 'linha-resumo' }, h('span', {}, 'Pendências na data do fechamento'), h('span', {}, f.qtd_pendentes ? selo(`${f.qtd_pendentes} · ${brl(f.total_pendente_centavos)}`, 'ambar') : '0')),
     h('div', { class: 'linha-resumo' }, h('span', {}, 'Fechado por'), h('span', {}, `${nomes[f.fechado_por] ?? '—'} em ${dataHoraBR(f.fechado_em)}`)),
-    h('div', { class: 'acoes' }, baixarBtn(f.pdf_arquivo_id, '⬇️ PDF do conselho'), baixarBtn(f.zip_arquivo_id, '⬇️ ZIP da administradora'),
+    h('div', { class: 'acoes' }, baixarBtn(f.pdf_arquivo_id, 'PDF do conselho'), baixarBtn(f.zip_arquivo_id, 'ZIP da administradora'),
       !f.pdf_arquivo_id || !f.zip_arquivo_id ? h('button', { class: 'btn pequeno primario', 'data-teste': 'gerar-entregas', onclick: (e) => comBotao(e.currentTarget, async () => { await gerarEntregas(f.id); ir('/s/financeiro', { aba: 'fechamentos' }); }, 'Gerando…') }, 'Gerar PDF e ZIP') : null));
   return corpo;
 }
@@ -290,8 +293,8 @@ async function mostrarFechado(tela, f) {
     progresso.firstChild.style.width = '100%';
     limpar(estado, 'Entregas geradas e guardadas.');
     estado.after(h('div', { class: 'acoes' },
-      r.pdf ? h('button', { class: 'btn primario', 'data-teste': 'baixar-pdf', onclick: () => salvarNoAparelho(r.pdf.blob, r.pdf.nome) }, '⬇️ PDF do conselho') : null,
-      r.zip ? h('button', { class: 'btn primario', 'data-teste': 'baixar-zip', onclick: () => salvarNoAparelho(r.zip.blob, r.zip.nome) }, '⬇️ ZIP da administradora') : null,
+      r.pdf ? h('button', { class: 'btn primario', 'data-teste': 'baixar-pdf', onclick: () => salvarNoAparelho(r.pdf.blob, r.pdf.nome) }, icone('baixar', { tamanho: 18 }), 'PDF do conselho') : null,
+      r.zip ? h('button', { class: 'btn primario', 'data-teste': 'baixar-zip', onclick: () => salvarNoAparelho(r.zip.blob, r.zip.nome) }, icone('baixar', { tamanho: 18 }), 'ZIP da administradora') : null,
       h('a', { class: 'btn', href: '#/s/financeiro?aba=fechamentos' }, 'Ver fechamentos')));
   } catch (e) {
     limpar(estado, aviso('O caixa está fechado, mas as entregas não foram geradas', `${e.message} Você pode gerar de novo em Financeiro → Fechamentos.`, 'ambar'));
@@ -339,8 +342,8 @@ export async function telaPagamento({ id }) {
   }
   if (p.status === 'confirmado' && p.situacao !== 'conferido') {
     blocoDocs.append(h('div', { class: 'acoes' },
-      h('a', { class: 'btn primario', href: `#/enviar?setor=${p.setor ?? 'financeiro'}${p.obra_id ? `&obra=${p.obra_id}` : ''}` }, '📄 Enviar a nota'),
-      h('button', { class: 'btn', 'data-teste': 'vincular-nota', onclick: () => vincularNota(p) }, '🔗 Vincular nota já enviada')));
+      h('a', { class: 'btn primario', href: `#/enviar?setor=${p.setor ?? 'financeiro'}${p.obra_id ? `&obra=${p.obra_id}` : ''}` }, icone('documento', { tamanho: 18 }), 'Enviar a nota'),
+      h('button', { class: 'btn', 'data-teste': 'vincular-nota', onclick: () => vincularNota(p) }, icone('vinculo', { tamanho: 18 }), 'Vincular nota já enviada')));
   }
   tela.area.append(blocoDocs);
 
@@ -404,7 +407,7 @@ export async function telaGastosMes({ params }) {
       h('div', { class: 'metrica' }, h('small', {}, 'Total pago'), h('b', { class: 'num', 'data-teste': 'gastos-total' }, brl(total))),
       h('div', { class: 'metrica' }, h('small', {}, 'Com nota'), h('b', { class: 'num' }, String(pags.length - pend.length))),
       h('div', { class: 'metrica' }, h('small', {}, 'Nota pendente'), h('b', { class: 'num' }, pend.length ? selo(String(pend.length), 'ambar') : '0'))),
-    h('div', { class: 'acoes' }, h('a', { class: 'btn primario largo', href: '#/enviar?setor=financeiro', 'data-teste': 'gastos-enviar' }, '📄 Enviar comprovante ou nota')),
+    h('div', { class: 'acoes' }, h('a', { class: 'btn primario largo', href: '#/enviar?setor=financeiro', 'data-teste': 'gastos-enviar' }, icone('documento', { tamanho: 18 }), 'Enviar comprovante ou nota')),
     pags.length ? h('div', { class: 'lista', 'data-teste': 'gastos-lista' }, pags.map(itemPagamento)) : vazio('Nenhum pagamento neste período.'));
   return tela;
 }

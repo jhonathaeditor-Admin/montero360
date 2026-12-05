@@ -1,4 +1,5 @@
 // Obras e Melhorias: aprovado × pago × saldo (com excesso destacado) e banco de ideias (arquivar/restaurar).
+import { icone } from '../icones.js';
 import { dados, funcao, sb } from '../api.js';
 import { pagamentoManual, ROTULO_TIPO } from '../enviar.js';
 import { itemLista, moldeSetor } from '../molde.js';
@@ -14,23 +15,28 @@ const CATEGORIAS = { melhorias: 'Melhorias', problemas: 'Problemas', automacoes:
 
 export async function telaObras({ params }) {
   const aba = ABAS.some(([a]) => a === params.aba) ? params.aba : 'obras';
-  const tela = moldeSetor('obras', { abas: ABAS, abaAtual: aba, subtitulo: 'Obras aprovadas, pagamentos e ideias' });
+  const tela = moldeSetor('obras', { abas: ABAS, abaAtual: aba, subtitulo: 'Obras e melhorias: aprovado, pago e disponível' });
   if (aba === 'obras') await abaObras(tela.area);
   else await abaIdeias(tela.area, params);
   return tela;
 }
 
+// Aprovado, pago e disponível lado a lado, com a barra do que já foi pago.
 function numerosObra(o) {
-  return h('div', { class: 'metricas tres' },
-    h('div', { class: 'metrica' }, h('small', {}, 'Aprovado'), h('b', { class: 'num' }, brl(o.valor_aprovado_centavos))),
-    h('div', { class: 'metrica' }, h('small', {}, 'Pago'), h('b', { class: 'num' }, brl(o.pago_centavos))),
-    h('div', { class: 'metrica' }, h('small', {}, o.excesso_centavos > 0 ? 'Excedeu' : 'Saldo'),
-      h('b', { class: 'num', 'data-teste': 'saldo-obra' }, o.excesso_centavos > 0 ? selo(`${brl(o.excesso_centavos)} acima do aprovado`, 'verm') : brl(o.saldo_centavos))));
+  const pct = o.valor_aprovado_centavos ? Math.round((100 * o.pago_centavos) / o.valor_aprovado_centavos) : null;
+  const acima = o.excesso_centavos > 0;
+  return h('div', { class: 'numeros-obra' },
+    h('div', { class: 'metricas tres' },
+      h('div', { class: 'metrica' }, h('small', {}, 'Aprovado'), h('b', { class: 'num' }, brl(o.valor_aprovado_centavos))),
+      h('div', { class: 'metrica' }, h('small', {}, 'Pago'), h('b', { class: 'num' }, brl(o.pago_centavos))),
+      h('div', { class: `metrica ${acima ? 'atencao-verm' : ''}` }, h('small', {}, acima ? 'Acima do aprovado' : 'Disponível'),
+        h('b', { class: 'num', 'data-teste': 'saldo-obra' }, acima ? `${brl(o.excesso_centavos)} acima do aprovado` : brl(o.saldo_centavos)))),
+    pct === null ? null : h('div', { class: `barra-obra ${acima ? 'verm' : ''}`, role: 'img', 'aria-label': `${pct}% do aprovado pago` }, h('span', { style: { width: `${Math.min(pct, 100)}%` } })));
 }
 
 async function abaObras(area) {
   const lista = dados(await sb.from('m360_v_obras').select('*').order('status').order('titulo'));
-  area.append(h('div', { class: 'acoes' }, h('button', { class: 'btn primario', 'data-teste': 'nova-obra', onclick: () => editarObra(null) }, '+ Nova obra')));
+  area.append(h('div', { class: 'acoes' }, h('button', { class: 'btn primario', 'data-teste': 'nova-obra', onclick: () => editarObra(null) }, icone('mais', { tamanho: 18 }), 'Nova obra')));
   if (!lista.length) { area.append(vazio('Nenhuma obra cadastrada.')); return; }
   for (const o of lista) {
     area.append(h('a', { class: 'bloco item-obra', href: `#/obra/${o.id}`, 'data-teste': 'item-obra', style: { display: 'block', color: 'inherit', textDecoration: 'none' } },
@@ -47,13 +53,13 @@ export async function telaObra({ id }) {
     sb.from('m360_v_documentos').select('id, tipo, emitente_nome, data_emissao, valor_centavos, situacao_pagamento, status').eq('obra_id', id).neq('status', 'descartado').order('data_emissao', { ascending: false }),
   ]);
   const tela = moldeSetor('obras', { titulo: o.titulo, subtitulo: [o.aprovacao_referencia && `aprovação: ${o.aprovacao_referencia}`, o.aprovado_em && `em ${dataBR(o.aprovado_em)}`].filter(Boolean).join(' · ') || 'Obra' });
-  tela.area.append(h('a', { class: 'btn discreto pequeno', href: '#/s/obras' }, '← Obras'), h('div', { class: 'chips' }, selo(...STATUS[o.status])), numerosObra(o));
+  tela.area.append(h('div', { class: 'chips' }, selo(...STATUS[o.status])), numerosObra(o));
   if (o.excesso_centavos > 0) tela.area.append(aviso('Gasto acima do aprovado', `Os pagamentos já somam ${brl(o.pago_centavos)}, ${brl(o.excesso_centavos)} acima dos ${brl(o.valor_aprovado_centavos)} aprovados.`, 'verm'));
   if (o.notas_aguardando_centavos > 0) tela.area.append(aviso('Notas aguardando pagamento', `${brl(o.notas_aguardando_centavos)} em notas desta obra ainda sem pagamento (não reduzem o saldo até serem pagas).`, 'ambar'));
   if (o.descricao) tela.area.append(h('p', {}, o.descricao));
   tela.area.append(h('div', { class: 'acoes' },
-    h('a', { class: 'btn primario', href: `#/enviar?setor=obras&obra=${id}` }, '📄 Enviar nota ou comprovante da obra'),
-    h('button', { class: 'btn', onclick: () => pagamentoManual(null, { setor: 'obras', obra_id: id }) }, '✍️ Pagamento sem comprovante'),
+    h('a', { class: 'btn primario', href: `#/enviar?setor=obras&obra=${id}` }, icone('documento', { tamanho: 18 }), 'Enviar nota ou comprovante da obra'),
+    h('button', { class: 'btn', onclick: () => pagamentoManual(null, { setor: 'obras', obra_id: id }) }, icone('caneta', { tamanho: 18 }), 'Pagamento sem comprovante'),
     h('button', { class: 'btn', onclick: () => editarObra(o) }, 'Editar obra')));
   const p = dados(pags);
   tela.area.append(h('h3', {}, 'Pagamentos (os mesmos lançamentos do Financeiro)'), p.length ? h('div', { class: 'lista', 'data-teste': 'pagamentos-obra' }, p.map(itemPagamento)) : vazio('Nenhum pagamento lançado nesta obra.'));
@@ -119,7 +125,7 @@ async function abaIdeias(area, params) {
       const { status, json } = await funcao('melhorar-texto', { modo: 'expandir_ideia', ideia_id: i.id });
       if (status !== 200) { toast(json.mensagem || 'Não foi possível expandir agora.', 'erro'); return; }
       expansao.textContent = json.texto; toast('Ideia desenvolvida.', 'ok');
-    }, 'Pensando…') }, i.expansao_ia ? '✨ Desenvolver de novo' : '✨ Desenvolver com IA');
+    }, 'Pensando…') }, icone('sugestao', { tamanho: 18 }), i.expansao_ia ? 'Desenvolver de novo' : 'Desenvolver com IA');
     // Trocar a categoria depois de salva (como no app antigo).
     const categoria = seletor(Object.entries(CATEGORIAS), i.categoria, { class: 'seletor-pequeno', 'aria-label': 'Categoria da ideia', 'data-teste': 'ideia-mudar-categoria' });
     categoria.addEventListener('change', async () => {
@@ -132,6 +138,6 @@ async function abaIdeias(area, params) {
     area.append(h('div', { class: 'bloco', 'data-teste': 'item-ideia' },
       h('div', { class: 'chips' }, arquivadas ? selo(CATEGORIAS[i.categoria]) : categoria, h('small', { class: 'texto2' }, dataHoraBR(i.criado_em)), i.autor_desconhecido ? selo('autor desconhecido') : null),
       h('p', { style: { whiteSpace: 'pre-wrap' } }, i.texto), expansao,
-      h('div', { class: 'acoes' }, arquivadas ? null : bExp, h('button', { class: 'btn pequeno', 'data-teste': arquivadas ? 'restaurar-ideia' : 'arquivar-ideia', onclick: alternar }, arquivadas ? '↩︎ Restaurar' : '🗄️ Arquivar'))));
+      h('div', { class: 'acoes' }, arquivadas ? null : bExp, h('button', { class: 'btn pequeno', 'data-teste': arquivadas ? 'restaurar-ideia' : 'arquivar-ideia', onclick: alternar }, icone(arquivadas ? 'desfazer' : 'arquivar', { tamanho: 18 }), arquivadas ? 'Restaurar' : 'Arquivar'))));
   }
 }

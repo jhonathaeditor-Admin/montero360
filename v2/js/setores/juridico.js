@@ -1,4 +1,5 @@
 // Jurídico (somente síndico): ocorrências por bloco + apartamento, reincidência × duplicação, notificações.
+import { icone } from '../icones.js';
 import { dados, funcao, rpc, sb } from '../api.js';
 import { galeria } from '../arquivos.js';
 import { itemLista, moldeSetor } from '../molde.js';
@@ -21,7 +22,7 @@ const deCampoLocal = (v) => (v ? `${v}:00-03:00` : null);
 
 export async function telaJuridico({ params }) {
   const aba = ABAS.some(([a]) => a === params.aba) ? params.aba : 'ocorrencias';
-  const tela = moldeSetor('juridico', { abas: ABAS, abaAtual: aba, subtitulo: 'Ocorrências por unidade — acesso exclusivo do síndico' });
+  const tela = moldeSetor('juridico', { abas: ABAS, abaAtual: aba, subtitulo: 'Ocorrências por bloco e unidade' });
   if (aba === 'ocorrencias') await abaOcorrencias(tela.area, params);
   else if (aba === 'unidades') await abaUnidades(tela.area);
   else await abaNotificacoes(tela.area);
@@ -30,11 +31,23 @@ export async function telaJuridico({ params }) {
 
 function itemOcorrencia(o) {
   return itemLista({
-    titulo: `${o.unidade} · ${CATEGORIA[o.categoria]} · ${o.descricao.slice(0, 70)}`,
-    sub: `${o.data_fato ? dataHoraBR(o.data_fato) : 'data não informada'}${o.data_fato_aproximada ? ' (aproximada)' : ''} · nº ${o.numero}${o.duplicata_de ? ' · registro duplicado' : ''}`,
+    titulo: `Apto ${o.apto} · ${CATEGORIA[o.categoria]}`,
+    sub: `${o.descricao.slice(0, 70)}${o.descricao.length > 70 ? '…' : ''} · ${o.data_fato ? dataHoraBR(o.data_fato) : 'data não informada'}${o.data_fato_aproximada ? ' (aproximada)' : ''} · nº ${o.numero}${o.duplicata_de ? ' · registro duplicado' : ''}`,
     lado: h('span', { class: 'chips' }, selo(...STATUS[o.status]), o.enviado_juridico ? selo('jurídico', 'ouro') : null),
     href: `#/ocorrencia/${o.id}`, teste: 'item-ocorrencia',
   });
+}
+
+// Histórico agrupado por bloco (e, dentro dele, pela unidade): é assim que o síndico procura.
+function porBloco(lista) {
+  const grupos = new Map();
+  for (const o of [...lista].sort((a, b) => a.bloco - b.bloco || String(a.apto).localeCompare(String(b.apto), 'pt-BR', { numeric: true }))) {
+    if (!grupos.has(o.bloco)) grupos.set(o.bloco, []);
+    grupos.get(o.bloco).push(o);
+  }
+  return [...grupos].map(([bloco, itens]) => h('section', { class: 'grupo-bloco' },
+    h('h3', { class: 'grupo-cab' }, `Bloco ${bloco}`, h('span', {}, itens.length === 1 ? '1 ocorrência' : `${itens.length} ocorrências`)),
+    h('div', { class: 'lista' }, itens.map(itemOcorrencia))));
 }
 
 async function abaOcorrencias(area, params) {
@@ -46,11 +59,11 @@ async function abaOcorrencias(area, params) {
   const lista = dados(await q);
   const bloco = seletor([['', 'Todos os blocos'], ...BLOCOS], params.bloco ?? '');
   const apto = entrada({ value: params.apto ?? '', placeholder: 'Apto', inputmode: 'numeric', style: { maxWidth: '110px' } });
-  area.append(h('div', { class: 'acoes' }, h('a', { class: 'btn primario', href: '#/ocorrencia/nova', 'data-teste': 'nova-ocorrencia' }, '+ Registrar ocorrência')),
+  area.append(h('div', { class: 'acoes' }, h('a', { class: 'btn primario', href: '#/ocorrencia/nova', 'data-teste': 'nova-ocorrencia' }, icone('mais', { tamanho: 18 }), 'Registrar ocorrência')),
     h('form', { class: 'acoes', onsubmit: (e) => { e.preventDefault(); ir('/s/juridico', { aba: 'ocorrencias', filtro, bloco: bloco.value, apto: apto.value.trim() }); } },
       bloco, apto, h('button', { class: 'btn', type: 'submit' }, 'Filtrar'),
       ...[['abertas', 'Em aberto'], ['todas', 'Todas']].map(([f, t]) => h('button', { type: 'button', class: `selo ${f === filtro ? 'ouro' : ''}`, onclick: () => ir('/s/juridico', { aba: 'ocorrencias', filtro: f, bloco: bloco.value, apto: apto.value.trim() }) }, t))),
-    lista.length ? h('div', { class: 'lista', 'data-teste': 'lista-ocorrencias' }, lista.map(itemOcorrencia)) : vazio('Nenhuma ocorrência.'));
+    lista.length ? h('div', { 'data-teste': 'lista-ocorrencias' }, porBloco(lista)) : vazio(filtro === 'abertas' ? 'Nenhuma ocorrência em aberto.' : 'Nenhuma ocorrência.'));
 }
 
 async function abaUnidades(area) {
@@ -79,7 +92,6 @@ export async function telaOcorrencia({ id }) {
   const o = nova ? null : dados(await sb.from('m360_ocorrencias').select('*').eq('id', id).maybeSingle());
   if (!nova && !o) throw new Error('Ocorrência não encontrada.');
   const tela = moldeSetor('juridico', { titulo: nova ? 'Registrar ocorrência' : `Ocorrência nº ${o.numero}`, subtitulo: nova ? 'Bloco e apartamento são obrigatórios.' : `${o.unidade} · ${CATEGORIA[o.categoria]}` });
-  tela.area.append(h('a', { class: 'btn discreto pequeno', href: '#/s/juridico' }, '← Ocorrências'));
 
   if (o && !nova) {
     const fatos = dados(await sb.from('m360_v_unidades_ocorrencias').select('fatos').eq('unidade', o.unidade).maybeSingle())?.fatos ?? 1;
@@ -103,7 +115,7 @@ export async function telaOcorrencia({ id }) {
     const { status: st, json } = await funcao('melhorar-texto', { modo: 'revisar_descricao', texto: descricao.value.trim() });
     if (st !== 200) { toast(json.mensagem || 'Revisão indisponível agora.', 'erro'); return; }
     if (await confirmar('Usar o texto revisado?', json.texto, { sim: 'Usar este texto', nao: 'Manter o meu' })) descricao.value = json.texto;
-  }, 'Revisando…') }, '✨ Revisar texto');
+  }, 'Revisando…') }, icone('sugestao', { tamanho: 18 }), 'Revisar texto');
   const status = seletor(Object.entries(STATUS).map(([k, [t]]) => [k, t]), o?.status ?? 'aberta');
   const juridico = h('input', { type: 'checkbox', checked: Boolean(o?.enviado_juridico) });
   const grupoMulta = campo('Valor da multa (R$)', multa);
@@ -145,7 +157,7 @@ export async function telaOcorrencia({ id }) {
 
   // Notificações e acompanhamento
   const notifs = dados(await sb.from('m360_notificacoes').select('*').eq('ocorrencia_id', id).order('data'));
-  tela.area.append(h('div', { class: 'bloco', 'data-teste': 'notificacoes' }, h('h3', {}, 'Notificações e respostas', h('button', { class: 'btn pequeno', onclick: () => novaNotificacao(id) }, '+ Registrar')),
+  tela.area.append(h('div', { class: 'bloco', 'data-teste': 'notificacoes' }, h('h3', {}, 'Notificações e respostas', h('button', { class: 'btn pequeno', onclick: () => novaNotificacao(id) }, icone('mais', { tamanho: 18 }), 'Registrar')),
     notifs.length ? notifs.map((n) => h('div', { class: 'item' }, h('div', { class: 'principal' }, h('div', { class: 't' }, `${dataBR(n.data)} · ${TIPO_NOTIF[n.tipo]}${n.valor_centavos ? ` · ${brl(n.valor_centavos)}` : ''}`), n.descricao ? h('div', { class: 's' }, n.descricao) : null),
       h('div', { class: 'lado' }, n.acompanhar && !n.concluida_em ? h('button', { class: 'btn pequeno', onclick: async () => {
         try { dados(await sb.from('m360_notificacoes').update({ concluida_em: new Date().toISOString() }).eq('id', n.id)); toast('Acompanhamento concluído.', 'ok'); ir(`/ocorrencia/${id}`); } catch (e) { toastErro(e); }

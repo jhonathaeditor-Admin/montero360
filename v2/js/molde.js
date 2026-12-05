@@ -1,18 +1,23 @@
-// Molde comum das telas de setor: "Voltar à central" em destaque, cabeçalho com a cor do setor e abas.
-import { h, ICONES_SETOR, ROTULOS_SETOR } from './ui.js';
+// Molde comum das telas de setor: cabeçalho com o nome do setor (traço na cor dele), o título da tela e um detalhe
+// da peça 3D do setor, que é a mesma do cartão da Central (a transição entre telas leva uma até a outra).
+// O "voltar" fica no topo do app (app.js), sempre à vista.
+import { arte } from './arte.js';
+import { h } from './ui.js';
 import { ir, trocarParams } from './rotas.js';
 
-export function voltarCentral() {
-  return h('a', { class: 'voltar-central', href: '#/', 'data-teste': 'voltar-central' }, h('span', { 'aria-hidden': 'true' }, '←'), h('span', {}, 'Voltar à central'));
-}
+export const NOME_CURTO_SETOR = { administrativo: 'Administrativo', financeiro: 'Financeiro', juridico: 'Jurídico', manutencoes: 'Manutenções', obras: 'Obras' };
 
-export function moldeSetor(setor, { titulo, subtitulo, conteudo, abas, abaAtual, aoTrocarAba, voltar = true }) {
+export function moldeSetor(setor, { titulo, subtitulo, conteudo, abas, abaAtual, aoTrocarAba }) {
   const area = h('div', { class: 'conteudo-setor' });
+  const detalhe = arte(`detalhe-${setor}`, { largura: 360, altura: 200, classe: 'detalhe', prioridade: true });
+  detalhe.style.viewTransitionName = `peca-${setor}`;
   const raiz = h('section', { 'data-setor': setor, class: 'tela-setor' },
-    voltar ? voltarCentral() : null,
     h('header', { class: 'setor-cab' },
-      h('span', { style: { fontSize: '30px' }, 'aria-hidden': 'true' }, ICONES_SETOR[setor] ?? '📁'),
-      h('div', {}, h('h1', {}, titulo ?? ROTULOS_SETOR[setor]), subtitulo ? h('p', {}, subtitulo) : null)),
+      h('div', { class: 'setor-titulo' },
+        titulo ? h('span', { class: 'setor-nome' }, NOME_CURTO_SETOR[setor]) : null,
+        h('h1', {}, titulo ?? NOME_CURTO_SETOR[setor]),
+        subtitulo ? h('p', {}, subtitulo) : null),
+      detalhe),
     abas ? h('nav', { class: 'abas', 'aria-label': 'Seções' }, abas.map(([id, rotulo]) =>
       h('a', { class: 'aba', href: '#', 'aria-current': id === abaAtual ? 'page' : null, 'data-aba': id,
                onclick: (e) => { e.preventDefault(); if (aoTrocarAba) aoTrocarAba(id); else { trocarParams({ aba: id }); ir(location.hash.slice(1).split('?')[0], { aba: id }); } } }, rotulo))) : null,

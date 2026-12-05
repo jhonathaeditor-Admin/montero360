@@ -39,17 +39,33 @@ async function dados() {
       responsavel: 'zeladora', checklist: [{ id: 'i1', texto: 'Limpar trilho' }, { id: 'i2', texto: 'Lubrificar roldanas' }] },
   ]), 'preventivas');
 
-  ok(await p.from('m360_chamados').insert({ descricao: 'Lâmpada queimada no hall do bloco 2', local_tipo: 'area_comum', area: 'Hall do bloco 2' }), 'c1');
+  // Chamados: três da portaria (um urgente aguardando fornecedor, um em aberto, um concluído), dois da zeladora e do síndico.
+  const lampada = ok(await p.from('m360_chamados').insert({ descricao: 'Lâmpada queimada no hall do bloco 2', local_tipo: 'area_comum',
+    area: 'Hall do bloco 2' }).select().single(), 'c1');
   ok(await z.from('m360_chamados').insert({ descricao: 'Torneira da área gourmet pingando', local_tipo: 'area_comum', area: 'Área gourmet' }), 'c2');
-  const portao = ok(await s.from('m360_chamados').insert({ descricao: 'Portão da garagem fechando devagar e parando no meio',
-    local_tipo: 'area_comum', area: 'Garagem', equipamento_id: eq.portao.id, prioridade: 'urgente', atribuido_a: z.uid }).select().single(), 'c3');
-  ok(await z.from('m360_chamados').update({ status: 'em_execucao' }).eq('id', portao.id), 'c3 andamento');
-  ok(await p.from('m360_chamados').insert({ descricao: 'Interfone do apartamento sem som', local_tipo: 'apartamento', bloco: 3, apto: '304' }), 'c4');
+  const portao = ok(await p.from('m360_chamados').insert({ descricao: 'Portão de veículos não fecha. A folha para no meio do curso e volta a abrir.',
+    local_tipo: 'area_comum', area: 'Acesso da garagem', prioridade: 'urgente' }).select().single(), 'c3');
+  ok(await s.from('m360_chamados').update({ equipamento_id: eq.portao.id, atribuido_a: z.uid, fornecedor_nome: 'Automação Fictícia Ltda',
+    status: 'aguardando_fornecedor' }).eq('id', portao.id), 'c3 fornecedor');
+  const interfone = ok(await p.from('m360_chamados').insert({ descricao: 'Interfone do apartamento sem som', local_tipo: 'apartamento', bloco: 3,
+    apto: '304' }).select().single(), 'c4');
   const c5 = ok(await s.from('m360_chamados').insert({ descricao: 'Trocar lâmpadas da garagem do bloco 4', local_tipo: 'area_comum',
     area: 'Garagem do bloco 4', atribuido_a: z.uid }).select().single(), 'c5');
   ok(await z.from('m360_chamados').update({ status: 'concluido' }).eq('id', c5.id), 'c5 concluído');
-  ok(await s.from('m360_chamados').update({ status: 'aguardando_fornecedor', fornecedor_nome: 'Interfones Fictícios' })
-    .eq('descricao', 'Interfone do apartamento sem som'), 'c4 fornecedor');
+  ok(await s.from('m360_chamados').update({ status: 'concluido' }).eq('id', lampada.id), 'c1 concluído');
+  // Horários plausíveis de abertura e de última atualização (o histórico acompanha o mesmo deslocamento).
+  const deslocar = (id, intervalo) => sql(`
+    alter table public.m360_chamados disable trigger m360_chamados_tocar;
+    alter table public.m360_chamados disable trigger m360_chamados_historico;
+    update public.m360_chamados set criado_em = criado_em - interval '${intervalo}', atualizado_em = atualizado_em - interval '${intervalo}',
+           concluido_em = concluido_em - interval '${intervalo}' where id = '${id}';
+    update public.m360_historico set em = em - interval '${intervalo}' where tabela = 'm360_chamados' and registro_id = '${id}';
+    alter table public.m360_chamados enable trigger m360_chamados_historico;
+    alter table public.m360_chamados enable trigger m360_chamados_tocar;`);
+  deslocar(portao.id, '47 minutes');
+  deslocar(interfone.id, '1 day 2 hours');
+  deslocar(lampada.id, '3 days 5 hours');
+  deslocar(c5.id, '2 days 1 hour');
 
   ok(await s.from('m360_ocorrencias').insert({ bloco: 3, apto: '204', categoria: 'barulho', acao: 'aviso_whatsapp',
     data_fato: '2026-11-28T23:40:00-03:00', descricao: 'Som alto depois das 22h, relatado pela portaria.' }), 'o1');
@@ -149,7 +165,7 @@ try {
   await capturar(pg, 'juridico', 'sindico', 'Jurídico', 'Só o síndico. Ocorrências por unidade e notificações a acompanhar.');
   await ir(pg, '#/s/manutencoes');
   await capturar(pg, 'manutencoes', 'sindico', 'Manutenções', 'Chamados, preventivas e equipamentos.');
-  const portao = sql(`select id from public.m360_chamados where descricao like 'Portão da garagem%' limit 1`);
+  const portao = sql(`select id from public.m360_chamados where descricao like 'Portão de veículos%' limit 1`);
   await ir(pg, `#/chamado/${portao}`);
   await capturar(pg, 'chamado', 'sindico', 'Um chamado', 'Situação, responsável e histórico de cada mudança.');
   await ir(pg, '#/s/obras');

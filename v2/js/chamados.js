@@ -1,15 +1,26 @@
 // Chamados: abertura com foto (confirmada só depois de conferida no servidor) e detalhe com andamento.
-import { dados, funcao, rpc, sb } from './api.js';
+import { dados, funcao, mensagemErro, rpc, sb } from './api.js';
 import { anexar, conferirNoServidor, escolherArquivo, galeria, salvarArquivo } from './arquivos.js';
 import { ehSindico, estado, papel } from './estado.js';
 import { moldeSetor } from './molde.js';
 import { ir } from './rotas.js';
+import { icone } from './icones.js';
 import { aviso, campo, comBotao, confirmar, dataHoraBR, entrada, h, limpar, selo, seletor, toast, toastErro } from './ui.js';
 
 export const ROTULO_STATUS = { aberto: 'Aberto', aguardando_fornecedor: 'Aguardando fornecedor', em_execucao: 'Em execução', concluido: 'Concluído', cancelado: 'Cancelado' };
 export const TOM_STATUS = { aberto: 'ambar', aguardando_fornecedor: 'ambar', em_execucao: 'ouro', concluido: 'verde', cancelado: '' };
 export const ROTULO_PRIORIDADE = { urgente: 'Urgente', normal: 'Normal', baixa: 'Baixa' };
 const BLOCOS = [['', '—'], ['1', 'Bloco 1'], ['2', 'Bloco 2'], ['3', 'Bloco 3'], ['4', 'Bloco 4']];
+
+// Assunto de um chamado para listas: a primeira frase da descrição, curta.
+export function assuntoChamado(descricao) {
+  const primeira = String(descricao ?? '').split(/(?<=[.!?])\s|\n/)[0].replace(/[.!?]+$/, '').trim();
+  return primeira.length > 72 ? `${primeira.slice(0, 70).trimEnd()}…` : primeira;
+}
+
+// Foto escolhida na tela inicial (Portaria), entregue ao formulário de chamado na tela seguinte.
+let fotoReservada = null;
+export function reservarFoto(arquivo) { fotoReservada = arquivo; }
 
 export function localChamado(c) {
   if (c.local_tipo === 'apartamento') return `Bloco ${c.bloco ?? '?'} · Apto ${c.apto ?? '?'}`;
@@ -29,15 +40,17 @@ export async function telaNovoChamado({ params }) {
   const botaoFoto = h('button', { class: 'btn primario largo', type: 'button', 'data-teste': 'tirar-foto', onclick: async () => {
     const f = await escolherArquivo({ aceitar: 'image/*', camera: true });
     if (f) definirFoto(f);
-  } }, '📷 Fotografar o problema');
+  } }, icone('camera'), 'Fotografar o problema');
   const inputFoto = h('input', { type: 'file', accept: 'image/*', class: 'oculto', 'data-teste': 'arquivo-foto', onchange: (e) => e.target.files[0] && definirFoto(e.target.files[0]) });
   function definirFoto(f) {
     if (!f.type.startsWith('image/') && !/\.(heic|heif|jpe?g|png|webp)$/i.test(f.name)) { toast('Escolha uma foto.', 'erro'); return; }
     foto = f; arquivoSalvo = null;
     const url = URL.createObjectURL(f);
     limpar(previa, h('img', { src: url, alt: 'Prévia da foto' }), h('button', { class: 'btn pequeno', type: 'button', onclick: () => { foto = null; limpar(previa); } }, 'Remover foto'));
-    botaoFoto.textContent = '📷 Trocar foto';
+    limpar(botaoFoto, icone('camera'), 'Trocar foto');
+    botaoFoto.classList.remove('primario');
   }
+  if (fotoReservada) { const f = fotoReservada; fotoReservada = null; queueMicrotask(() => definirFoto(f)); }
 
   const localTipo = seletor([['area_comum', 'Área comum'], ['apartamento', 'Apartamento']], 'area_comum', { 'data-teste': 'local-tipo' });
   const bloco = seletor(BLOCOS, '', { 'data-teste': 'bloco' });
@@ -60,7 +73,7 @@ export async function telaNovoChamado({ params }) {
     const { status, json } = await funcao('melhorar-texto', { modo: 'revisar_descricao', texto: descricao.value.trim() });
     if (status !== 200) { toast(json.mensagem || 'Revisão indisponível agora.', 'erro'); return; }
     if (await confirmar('Usar o texto revisado?', json.texto, { sim: 'Usar este texto', nao: 'Manter o meu' })) descricao.value = json.texto;
-  }, 'Revisando…') }, '✨ Revisar texto');
+  }, 'Revisando…') }, icone('sugestao', { tamanho: 18 }), 'Revisar texto');
 
   const progresso = h('div', { class: 'progresso', hidden: true }, h('span', { style: { width: '0%' } }));
   const status = h('div', { 'aria-live': 'polite' });
@@ -103,11 +116,14 @@ export async function telaNovoChamado({ params }) {
           await conferirNoServidor(arquivoSalvo);
         }
         limpar(tela.area, h('div', { 'data-teste': 'chamado-confirmado' },
-          aviso(`Chamado nº ${volta.numero} registrado`, arquivoSalvo ? 'O chamado e a foto foram conferidos no servidor.' : 'Chamado conferido no servidor (sem foto).', 'verde'),
-          h('div', { class: 'acoes' }, h('a', { class: 'btn', href: `#/chamado/${criado.id}` }, 'Ver chamado'), h('a', { class: 'btn primario', href: '#/chamado/novo?foto=1' }, 'Abrir outro'), h('a', { class: 'btn', href: '#/' }, 'Voltar ao início'))));
+          aviso(`Chamado nº ${volta.numero} registrado`, arquivoSalvo ? 'A foto foi junto. Você acompanha a situação em “Meus chamados”.' : 'Você acompanha a situação em “Meus chamados”.', 'verde'),
+          h('div', { class: 'acoes' }, h('a', { class: 'btn primario', href: '#/' }, ehSindico() ? 'Voltar à Central' : 'Ver meus chamados'),
+            h('a', { class: 'btn', href: `#/chamado/${criado.id}` }, 'Ver este chamado'), h('a', { class: 'btn discreto', href: '#/chamado/novo?foto=1' }, 'Abrir outro'))));
+        tela.area.querySelector('a')?.focus();
       } catch (e) {
-        limpar(status, aviso(criado ? `Chamado nº ${criado.numero} criado, mas não confirmado` : 'O chamado não foi enviado',
-          `${e.message} Toque em “Enviar chamado” de novo: nada será duplicado.`, 'verm'));
+        limpar(status, aviso(criado ? `Chamado nº ${criado.numero} criado, mas o envio não terminou` : 'O chamado não foi enviado',
+          `${mensagemErro(e)} A foto e o texto continuam aqui; nada será duplicado.`, 'verm'),
+          h('div', { class: 'acoes' }, h('button', { class: 'btn primario', type: 'button', 'data-teste': 'tentar-de-novo', onclick: () => form.requestSubmit() }, icone('atualizar', { tamanho: 18 }), 'Tentar de novo')));
       }
     }, 'Enviando…');
   } },
@@ -155,7 +171,7 @@ export async function telaChamado({ id }) {
   if (podeAndamento && !fechado) {
     const b = (st, texto) => h('button', { class: `btn ${st === 'concluido' ? 'primario' : ''}`, disabled: c.status === st, 'data-teste': `status-${st}`, onclick: () => mudar({ status: st }, `Situação: ${ROTULO_STATUS[st]}.`) }, texto);
     tela.area.append(h('div', { class: 'bloco' }, h('h3', {}, 'Andamento'), h('div', { class: 'acoes' },
-      b('em_execucao', '🔧 Em execução'), b('aguardando_fornecedor', '⏳ Aguardando fornecedor'), b('concluido', '✓ Concluído'))));
+      b('em_execucao', 'Em execução'), b('aguardando_fornecedor', 'Aguardando fornecedor'), b('concluido', 'Concluído'))));
   }
   if (ehSindico()) {
     const atribuir = seletor([['', '— ninguém —'], ...equipeL.filter((p) => p.papel === 'zeladora').map((p) => [p.user_id, p.nome])], c.atribuido_a ?? '');
@@ -165,7 +181,7 @@ export async function telaChamado({ id }) {
     tela.area.append(h('div', { class: 'bloco' }, h('h3', {}, 'Gestão (síndico)'),
       h('div', { class: 'grade2' }, campo('Atribuir à zeladora', atribuir), campo('Prioridade', prioridade)), campo('Fornecedor', fornecedor),
       h('div', { class: 'acoes' }, salvar,
-        h('a', { class: 'btn', href: `#/enviar?setor=manutencoes&chamado=${id}${c.equipamento_id ? `&equipamento=${c.equipamento_id}` : ''}` }, '📄 Enviar nota/comprovante deste serviço'),
+        h('a', { class: 'btn', href: `#/enviar?setor=manutencoes&chamado=${id}${c.equipamento_id ? `&equipamento=${c.equipamento_id}` : ''}` }, icone('documento', { tamanho: 18 }), 'Enviar nota ou comprovante deste serviço'),
         fechado ? h('button', { class: 'btn', onclick: () => mudar({ status: 'aberto' }, 'Chamado reaberto.') }, 'Reabrir')
           : h('button', { class: 'btn perigo', onclick: async () => { if (await confirmar('Cancelar este chamado?', 'Ele continua no histórico.', { sim: 'Cancelar chamado', perigo: true })) mudar({ status: 'cancelado' }, 'Chamado cancelado.'); } }, 'Cancelar chamado'))));
     const docs = dados(await sb.from('m360_documentos').select('id, tipo, valor_centavos, emitente_nome, status').eq('chamado_id', id));

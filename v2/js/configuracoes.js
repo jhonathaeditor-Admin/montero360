@@ -1,4 +1,5 @@
 // Configurações (somente síndico): contas da equipe, caixa inicial, parâmetros do condomínio e tema.
+import { icone } from './icones.js';
 import { dados, funcao, rpc, sb } from './api.js';
 import { ROTULO_PAPEL } from './estado.js';
 import { moldeSetor } from './molde.js';
@@ -39,7 +40,7 @@ export async function telaConfiguracoes() {
           h('div', { class: 's' }, `${c.login ? `usuário ${c.login}` : c.email ?? '—'} · último acesso ${c.ultimo_acesso ? dataHoraBR(c.ultimo_acesso) : 'nunca'}`)),
         h('div', { class: 'lado' }, c.sou_eu ? null : h('button', { class: 'btn pequeno', onclick: () => editarConta(c) }, 'Gerenciar'))));
     }
-    blocoContas.append(h('div', { class: 'acoes' }, h('button', { class: 'btn primario', 'data-teste': 'nova-conta', onclick: novaConta }, '+ Nova conta')));
+    blocoContas.append(h('div', { class: 'acoes' }, h('button', { class: 'btn primario', 'data-teste': 'nova-conta', onclick: novaConta }, icone('mais', { tamanho: 18 }), 'Nova conta')));
   } catch (e) {
     blocoContas.append(aviso('Contas indisponíveis', `${e.message} A função de administração de contas precisa estar publicada no servidor.`, 'ambar'));
   }
@@ -103,7 +104,7 @@ function editarConta(c) {
       if (!(await confirmar('Redefinir a senha?', `A senha atual de ${c.nome} deixa de valer agora. Será gerada uma senha temporária.`, { sim: 'Redefinir' }))) return;
       const r = await admin({ acao: 'redefinir_senha', user_id: c.user_id });
       fechar(); mostrarSenha('Senha redefinida', r); ir('/config');
-    }) }, '🔑 Redefinir senha');
+    }) }, icone('chave', { tamanho: 18 }), 'Redefinir senha');
     const ativar = h('button', { class: `btn ${c.ativo ? 'perigo' : ''}`, onclick: () => comBotao(ativar, async () => {
       if (c.ativo && !(await confirmar('Desativar a conta?', `${c.nome} perde o acesso imediatamente. O histórico é mantido.`, { sim: 'Desativar', perigo: true }))) return;
       const r = await admin({ acao: 'alterar', user_id: c.user_id, ativo: !c.ativo });

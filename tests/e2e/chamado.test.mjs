@@ -4,7 +4,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { entrar, limpar, ok, sql } from '../apoio.mjs';
-import { entrarNoApp, escolherPeloBotao, fecharNavegador, imagemFicticia, IPHONE, ir, pronto, subirApp } from './apoio-e2e.mjs';
+import { entrarNoApp, escolherPeloBotao, fecharNavegador, imagemFicticia, IPHONE, ir, pronto, subirApp, semRolagemLateral } from './apoio-e2e.mjs';
 
 let FOTO, plano, zeladoraUid;
 
@@ -24,21 +24,22 @@ after(fecharNavegador);
 
 let chamadoId;
 
-test('portaria no iPhone: atalho → foto → chamado confirmado no servidor (registro + foto lidos de volta), sem duplicar no toque duplo', async () => {
+test('portaria no iPhone: "Abrir chamado" vai direto à foto → chamado confirmado no servidor (registro + foto lidos de volta), sem duplicar no toque duplo', async () => {
   const pg = await entrarNoApp('portaria', IPHONE);
-  await pg.click('[data-teste="atalho-chamado"]');
+  // O primeiro toque abre a câmera; a foto escolhida já chega pronta no formulário.
+  await escolherPeloBotao(pg, '[data-teste="abrir-chamado"]', FOTO);
   await pronto(pg);
-  await escolherPeloBotao(pg, '[data-teste="tirar-foto"]', FOTO);
+  assert.match(await pg.evaluate(() => location.hash), /^#\/chamado\/novo/);
   await pg.waitForSelector('[data-teste="previa-foto"] img');
   // A prévia de uma foto larga não pode empurrar a página para o lado (defeito encontrado neste teste).
-  assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'sem rolagem lateral com a prévia da foto');
+  assert.ok(await semRolagemLateral(pg), 'sem rolagem lateral com a prévia da foto');
   await pg.selectOption('[data-teste="local-tipo"]', 'apartamento');
   await pg.selectOption('[data-teste="bloco"]', '3');
   await pg.fill('[data-teste="apto"]', '101');
   await pg.fill('[data-teste="descricao"]', 'Vazamento no teto do banheiro (teste)');
   await pg.dblclick('[data-teste="enviar-chamado"]');
   await pg.waitForSelector('[data-teste="chamado-confirmado"]', { timeout: 20000 });
-  assert.match(await pg.textContent('[data-teste="chamado-confirmado"]'), /Chamado nº \d+ registrado.*foto foram conferidos no servidor/s);
+  assert.match(await pg.textContent('[data-teste="chamado-confirmado"]'), /Chamado nº \d+ registrado.*A foto foi junto/s);
 
   const portaria = await entrar('portaria');
   const chs = ok(await portaria.from('m360_chamados').select('id, criado_por, bloco, apto, status').eq('descricao', 'Vazamento no teto do banheiro (teste)'));
@@ -53,11 +54,11 @@ test('portaria no iPhone: atalho → foto → chamado confirmado no servidor (re
   assert.equal(sql(`select (metadata->>'size') from storage.objects where bucket_id = 'm360-operacional' and name = '${caminho}'`), String(FOTO.buffer.length));
 
   // Ver o chamado: a foto abre por link temporário; a portaria não muda a situação
-  await pg.click('[data-teste="chamado-confirmado"] >> text=Ver chamado');
+  await pg.click('[data-teste="chamado-confirmado"] >> text=Ver este chamado');
   await pronto(pg);
   await pg.waitForSelector('#tela img[src*="/storage/v1/object/sign/m360-operacional/"]');
   assert.equal(await pg.locator('[data-teste^="status-"]').count(), 0);
-  assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  assert.ok(await semRolagemLateral(pg));
   assert.deepEqual(pg.erros, []);
   await pg.context().close();
 });
@@ -74,9 +75,14 @@ test('rede caiu ao ligar a foto: a tela diz que não confirmou; "Enviar" de novo
     return r.continue();
   });
   await pg.click('[data-teste="enviar-chamado"]');
-  await pg.waitForSelector('text=criado, mas não confirmado');
+  await pg.waitForSelector('text=criado, mas o envio não terminou');
   assert.equal(await pg.locator('[data-teste="chamado-confirmado"]').count(), 0);
-  await pg.click('[data-teste="enviar-chamado"]');
+  // Sem texto técnico do servidor; a foto continua na tela para a nova tentativa.
+  const erro = await pg.textContent('#tela');
+  assert.doesNotMatch(erro, /Failed to fetch|TypeError|NetworkError|status \d{3}|JWT|PGRST/i);
+  assert.match(erro, /A foto e o texto continuam aqui/);
+  assert.equal(await pg.locator('[data-teste="previa-foto"] img').count(), 1);
+  await pg.click('[data-teste="tentar-de-novo"]');
   await pg.waitForSelector('[data-teste="chamado-confirmado"]', { timeout: 20000 });
   assert.equal(sql(`select count(*) from public.m360_chamados where descricao = 'Portão emperrando (teste de rede)'`), '1');
   assert.equal(sql(`select count(*) from public.m360_anexos x join public.m360_chamados c on c.id = x.entidade_id where c.descricao = 'Portão emperrando (teste de rede)'`), '1');

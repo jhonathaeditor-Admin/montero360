@@ -1,6 +1,6 @@
 // Montero360 v2 · início do app: sessão, perfil, troca de senha obrigatória, moldura e rotas.
 import { AMBIENTE, configurado, DOMINIO_LOGIN, mensagemErro, rpc, sb } from './api.js';
-import { estado, ROTULO_PAPEL } from './estado.js';
+import { ehSindico, estado, ROTULO_PAPEL } from './estado.js';
 import { atual, iniciar, ir, resolver, rota } from './rotas.js';
 import { aviso, carregando, entrada, h, limpar, modal, toast, toastErro } from './ui.js';
 import { telaCentral, telaEquipe } from './central.js';
@@ -13,6 +13,8 @@ import { telaManutencoes, telaPreventiva } from './setores/manutencoes.js';
 import { telaObra, telaObras } from './setores/obras.js';
 import { telaConfiguracoes } from './configuracoes.js';
 import { abrirAssistente } from './voz.js';
+import { icone, marcaSVG } from './icones.js';
+import { atualizarArtes, movimentoReduzido } from './arte.js';
 
 const S = ['sindico'];
 const EQUIPE = ['sindico', 'zeladora', 'portaria'];
@@ -36,20 +38,27 @@ rota('/config', telaConfiguracoes, { papeis: S });
 
 const app = document.getElementById('app');
 let telaEl = null;
+let topoEl = null;
+let voltarEl = null;
 let geracao = 0;
+let caminhoAnterior = null;
+let observadorBarra = null;
 
 // ---------------------------------------------------------------------------------------
+const COR_TEMA = { claro: '#F6F2E9', escuro: '#111217' };
 function aplicarTema(t) {
   document.documentElement.dataset.tema = t;
   localStorage.setItem('m360.tema', t);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'claro' ? '#F6F4EE' : '#07080d');
-  const b = document.getElementById('botao-tema');
-  if (b) { b.textContent = t === 'claro' ? '🌙' : '☀️'; b.setAttribute('aria-label', t === 'claro' ? 'Usar tema escuro' : 'Usar tema claro'); }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', COR_TEMA[t]);
+  const v = document.querySelector('#botao-tema .valor-opcao');
+  if (v) v.textContent = t === 'claro' ? 'Claro' : 'Escuro';
+  atualizarArtes();
 }
 function alternarTema() { aplicarTema(document.documentElement.dataset.tema === 'claro' ? 'escuro' : 'claro'); }
 
 function marca() {
-  return h('a', { class: 'marca', href: '#/' }, h('span', { class: 'logo', 'aria-hidden': 'true' }, '🏢'), h('span', {}, 'Montero', h('b', {}, '360')),
+  return h('a', { class: 'marca', href: '#/', 'aria-label': 'Montero360, início' }, marcaSVG(24),
+    h('span', { class: 'nome-marca' }, 'Montero', h('b', {}, '360')),
     AMBIENTE === 'teste' ? h('span', { class: 'selo-teste', title: 'Versão de teste: só dados fictícios' }, 'Teste') : null);
 }
 
@@ -90,7 +99,7 @@ function telaLogin(mensagem) {
   limpar(app, h('div', { class: 'tela-login' }, h('div', { class: 'caixa-login' },
     marca(), h('p', { class: 'sub' }, 'Gestão do Condomínio Spazio Montero'), form,
     h('div', { class: 'acoes', style: { justifyContent: 'center' } },
-      h('button', { class: 'btn discreto pequeno', type: 'button', onclick: alternarTema }, 'Alternar tema claro/escuro')))));
+      h('button', { class: 'btn discreto pequeno', type: 'button', onclick: alternarTema }, icone('lua'), 'Tema claro ou escuro')))));
   usuario.focus();
 }
 
@@ -128,44 +137,83 @@ async function sair() {
 
 // ---------------------------------------------------------------------------------------
 function menuConta() {
+  const opcao = (ico, texto, { classe = '', valor, ...attrs } = {}) => h(attrs.href ? 'a' : 'button', { class: `opcao ${classe}`, type: attrs.href ? null : 'button', ...attrs },
+    icone(ico), h('span', {}, texto), valor ? h('span', { class: 'valor-opcao' }, valor) : null);
   modal((fechar) => [
     h('h2', {}, estado.perfil.nome),
-    h('p', {}, ROTULO_PAPEL[estado.perfil.papel]),
-    h('div', { class: 'campos' },
-      estado.perfil.papel === 'sindico' ? h('a', { class: 'btn largo', href: '#/config', onclick: () => fechar() }, '⚙️ Configurações e contas') : null,
-      h('button', { class: 'btn largo', onclick: () => { fechar(); telaTrocarSenha({ obrigatoria: false }); } }, '🔑 Trocar minha senha'),
-      h('button', { class: 'btn largo', onclick: () => { alternarTema(); } }, '🌓 Alternar tema claro/escuro'),
-      h('button', { class: 'btn perigo largo', onclick: () => { fechar(); sair(); } }, 'Sair')),
-  ], { rotulo: 'Conta' });
+    h('p', { class: 'quem-sou' }, ROTULO_PAPEL[estado.perfil.papel]),
+    h('div', { class: 'opcoes' },
+      opcao(document.documentElement.dataset.tema === 'claro' ? 'sol' : 'lua', 'Tema', {
+        id: 'botao-tema', valor: document.documentElement.dataset.tema === 'claro' ? 'Claro' : 'Escuro', 'aria-label': 'Alternar tema claro ou escuro',
+        onclick: (e) => { alternarTema(); const b = e.currentTarget; b.replaceChild(icone(document.documentElement.dataset.tema === 'claro' ? 'sol' : 'lua'), b.firstChild); } }),
+      estado.perfil.papel === 'sindico' ? opcao('ajustes', 'Configurações e contas', { href: '#/config', onclick: () => fechar() }) : null,
+      opcao('chave', 'Trocar minha senha', { onclick: () => { fechar(); telaTrocarSenha({ obrigatoria: false }); } }),
+      opcao('sair', 'Sair', { classe: 'sair', onclick: () => { fechar(); sair(); } })),
+  ], { rotulo: 'Conta e opções' }).caixa.classList.add('menu-conta');
 }
 
+// Atalhos de um toque. O texto visível é curto; o nome acessível começa por ele e diz a ação inteira.
 function atalhos() {
   const p = estado.perfil.papel;
-  const a = (href, ico, texto, extra = {}) => h('a', { class: `atalho ${extra.destaque ? 'destaque' : ''}`, href, 'data-teste': extra.teste }, h('span', { class: 'ico', 'aria-hidden': 'true' }, ico), h('span', {}, texto));
+  const a = (href, ico, texto, nome, extra = {}) => h('a', { class: `atalho ${extra.destaque ? 'destaque' : ''}`, href, 'aria-label': nome, 'data-teste': extra.teste },
+    h('span', { class: 'ico-fundo' }, icone(ico, { tamanho: 22 })), h('span', {}, texto));
   if (p === 'sindico') {
     return h('nav', { class: 'atalhos', 'aria-label': 'Atalhos' },
-      a('#/enviar', '📄', 'Enviar documento', { destaque: true, teste: 'atalho-enviar' }),
-      a('#/chamado/novo?foto=1', '📷', 'Fotografar e abrir chamado', { teste: 'atalho-chamado' }),
-      a('#/gastos', '💸', 'Gastos e comprovantes do mês', { teste: 'atalho-gastos' }));
+      a('#/enviar', 'documento', 'Documento', 'Documento: enviar documento', { destaque: true, teste: 'atalho-enviar' }),
+      a('#/chamado/novo?foto=1', 'camera', 'Chamado', 'Chamado: fotografar e abrir chamado', { teste: 'atalho-chamado' }),
+      a('#/gastos', 'recibo', 'Gastos do mês', 'Gastos do mês: comprovantes e pagamentos', { teste: 'atalho-gastos' }));
   }
-  return h('nav', { class: 'atalhos', 'aria-label': 'Atalhos' },
-    a('#/chamado/novo?foto=1', '📷', 'Fotografar e abrir chamado', { destaque: true, teste: 'atalho-chamado' }),
-    p === 'zeladora' ? a('#/s/manutencoes?aba=preventivas', '🗓️', 'Preventivas', { teste: 'atalho-preventivas' }) : null,
-    a('#/s/manutencoes?aba=chamados', '🔧', p === 'zeladora' ? 'Meus serviços' : 'Meus chamados', { teste: 'atalho-meus' }));
+  if (p === 'zeladora') {
+    return h('nav', { class: 'atalhos', 'aria-label': 'Atalhos' },
+      a('#/chamado/novo?foto=1', 'camera', 'Chamado', 'Chamado: fotografar e abrir chamado', { destaque: true, teste: 'atalho-chamado' }),
+      a('#/s/manutencoes?aba=preventivas', 'calendario', 'Preventivas', 'Preventivas e checklists', { teste: 'atalho-preventivas' }),
+      a('#/s/manutencoes?aba=chamados', 'lista', 'Meus serviços', 'Meus serviços: chamados atribuídos a mim', { teste: 'atalho-meus' }));
+  }
+  return null; // Portaria: os dois comandos dela ficam na própria tela inicial.
+}
+
+// Para onde o "voltar" do topo leva, conforme a tela e o papel.
+function voltarPara(caminho) {
+  const inicio = { href: '#/', texto: ehSindico() ? 'Central' : 'Início' };
+  if (caminho === '/') return null;
+  if (/^\/(pagamento\/|fechamento$)/.test(caminho)) return { href: '#/s/financeiro', texto: 'Financeiro' };
+  if (caminho.startsWith('/ocorrencia/')) return { href: '#/s/juridico', texto: 'Jurídico' };
+  if (caminho.startsWith('/obra/')) return { href: '#/s/obras', texto: 'Obras' };
+  if (caminho.startsWith('/preventiva/')) return { href: '#/s/manutencoes?aba=preventivas', texto: 'Preventivas' };
+  if (caminho.startsWith('/chamado/') && ehSindico()) return { href: '#/s/manutencoes?aba=chamados', texto: 'Chamados' };
+  if (caminho.startsWith('/documento/')) return { href: '#/s/administrativo', texto: 'Administrativo' };
+  return inicio;
+}
+function atualizarTopo(caminho) {
+  const v = voltarPara(caminho);
+  topoEl.classList.toggle('em-tela', Boolean(v));
+  voltarEl.hidden = !v;
+  if (!v) return;
+  voltarEl.href = v.href;
+  voltarEl.dataset.teste = v.href === '#/' ? 'voltar-central' : 'voltar';
+  voltarEl.setAttribute('aria-label', `Voltar para ${v.texto}`);
+  voltarEl.lastChild.textContent = v.texto;
 }
 
 function montarMoldura() {
-  const botaoTema = h('button', { class: 'icone-btn', id: 'botao-tema', onclick: alternarTema });
   telaEl = h('main', { id: 'tela', tabindex: '-1' });
-  limpar(app,
-    h('header', { class: 'topo' }, marca(), h('div', { class: 'espaco' }),
-      h('div', { class: 'quem' }, estado.perfil.nome, h('small', {}, ROTULO_PAPEL[estado.perfil.papel])),
-      h('button', { class: 'icone-btn', 'aria-label': 'Assistente de voz', title: 'Assistente de voz', onclick: () => abrirAssistente(), 'data-teste': 'abrir-voz' }, '🎙️'),
-      botaoTema,
-      h('button', { class: 'icone-btn', 'aria-label': 'Conta e opções', onclick: menuConta, 'data-teste': 'menu-conta' }, '☰')),
-    telaEl, atalhos());
-  aplicarTema(document.documentElement.dataset.tema || 'escuro');
+  voltarEl = h('a', { class: 'voltar-topo', href: '#/', hidden: true }, icone('seta-esquerda', { tamanho: 20 }), h('span', {}, ''));
+  topoEl = h('header', { class: 'topo' }, marca(), voltarEl, h('div', { class: 'espaco' }),
+    h('button', { class: 'icone-btn', 'aria-label': 'Assistente de voz', title: 'Assistente de voz', onclick: () => abrirAssistente(), 'data-teste': 'abrir-voz' }, icone('microfone', { tamanho: 22 })),
+    h('button', { class: 'icone-btn', 'aria-label': 'Conta e opções', title: 'Conta e opções', onclick: menuConta, 'data-teste': 'menu-conta' }, icone('menu', { tamanho: 22 })));
+  const barra = atalhos();
+  document.body.classList.toggle('com-atalhos', Boolean(barra));
+  // Ordem de leitura: topo, atalhos (navegação) e a tela. A barra é fixa; a ordem no documento não muda o desenho.
+  limpar(app, topoEl, barra, telaEl);
+  // O fim da página reserva a altura real da barra (que cresce com o texto ampliado e a área segura do iPhone).
+  observadorBarra?.disconnect();
+  observadorBarra = barra ? new ResizeObserver(() => document.body.style.setProperty('--altura-atalhos', `${Math.ceil(barra.getBoundingClientRect().height)}px`)) : null;
+  observadorBarra?.observe(barra);
+  aplicarTema(document.documentElement.dataset.tema || 'claro');
 }
+
+// A peça do cartão viaja até o cabeçalho do setor (e volta) quando o navegador sabe fazer a transição.
+const comPeca = (a, b) => (a === '/' && /^\/s\//.test(b)) || (b === '/' && /^\/s\//.test(a));
 
 async function mostrarRota() {
   if (!estado.perfil || !telaEl) return;
@@ -175,23 +223,35 @@ async function mostrarRota() {
   const { caminho, params } = atual();
   const r = resolver(caminho);
   if (!r) { ir('/'); return; }
+  atualizarTopo(caminho);
   if (r.papeis && !r.papeis.includes(estado.perfil.papel)) {
-    limpar(telaEl, aviso('Sem acesso', 'Esta área não faz parte do seu perfil.', 'ambar'), h('div', { class: 'acoes' }, h('a', { class: 'btn', href: '#/' }, 'Voltar à central')));
+    limpar(telaEl, aviso('Sem acesso', 'Esta área não faz parte do seu perfil.', 'ambar'), h('div', { class: 'acoes' }, h('a', { class: 'btn', href: '#/' }, 'Voltar ao início')));
+    caminhoAnterior = caminho;
     pronta();
     return;
   }
-  limpar(telaEl, carregando());
+  // A tela anterior continua à vista (esmaecida, com uma barra fina) enquanto a próxima carrega.
+  const temAnterior = telaEl.childElementCount > 0 && !telaEl.querySelector(':scope > .carregando');
+  let barra = null;
+  const aviso150 = setTimeout(() => { if (minha === geracao) { barra = h('div', { class: 'barra-carga', role: 'progressbar', 'aria-label': 'Carregando' }); document.body.append(barra); } }, 150);
+  if (temAnterior) telaEl.setAttribute('aria-busy', 'true'); else limpar(telaEl, carregando());
+  const fim = () => { clearTimeout(aviso150); barra?.remove(); telaEl.removeAttribute('aria-busy'); };
   try {
     const el = await r.tela({ ...r.args, params });
     if (minha !== geracao) return; // a pessoa já navegou para outra tela
-    limpar(telaEl, el);
-    window.scrollTo(0, 0);
-    pronta();
+    fim();
+    const trocar = () => { limpar(telaEl, el); window.scrollTo(0, 0); pronta(); };
+    if (temAnterior && document.startViewTransition && !movimentoReduzido() && comPeca(caminhoAnterior, caminho)) {
+      await document.startViewTransition(trocar).updateCallbackDone.catch(() => {});
+    } else trocar();
+    caminhoAnterior = caminho;
   } catch (e) {
     if (minha !== geracao) return;
+    fim();
     console.error(e);
     limpar(telaEl, aviso('Não foi possível abrir esta tela', mensagemErro(e), 'verm'),
-      h('div', { class: 'acoes' }, h('button', { class: 'btn', onclick: mostrarRota }, 'Tentar de novo'), h('a', { class: 'btn', href: '#/' }, 'Voltar à central')));
+      h('div', { class: 'acoes' }, h('button', { class: 'btn', onclick: mostrarRota }, 'Tentar de novo'), h('a', { class: 'btn', href: '#/' }, 'Voltar ao início')));
+    caminhoAnterior = caminho;
     pronta();
   }
 }
