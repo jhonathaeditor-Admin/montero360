@@ -14,7 +14,8 @@
     "test": "npm run test:unit && npm run test:regras && npm run test:funcoes && npm run test:e2e && npm run test:migracao",
     "test:funcoes": "node --test --test-concurrency=1 \"tests/funcoes/*.test.mjs\"",
     "test:migracao": "node --test --test-concurrency=1 \"tests/migracao/*.test.mjs\"",
-    "migracao": "node scripts/migracao/migrar.mjs"
+    "migracao": "node scripts/migracao/migrar.mjs",
+    "mes-ficticio": "node scripts/dev/mes-ficticio.mjs"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

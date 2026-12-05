@@ -1,11 +1,17 @@
 // Endereço e chaves do Supabase LOCAL (as chaves de demonstração públicas do `supabase start`).
-// Para outro ambiente, defina SUPABASE_URL, SUPABASE_ANON_KEY e SUPABASE_SERVICE_ROLE_KEY.
+// Para outro Supabase LOCAL (outra porta), defina SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY e SUPABASE_DB_URL.
 import { execFileSync } from 'node:child_process';
 
 let cache = null;
+const local = (u) => { try { return ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(u).hostname); } catch { return false; } };
 export function ambiente() {
   if (cache) return cache;
   if (process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY) {
+    // Mesmo com variáveis definidas (por exemplo, no terminal usado para a migração em produção), os scripts de
+    // desenvolvimento e os testes — que APAGAM dados — só aceitam um Supabase local.
+    if (!local(process.env.SUPABASE_URL) || (process.env.SUPABASE_DB_URL && !local(process.env.SUPABASE_DB_URL))) {
+      throw new Error('Scripts de desenvolvimento e testes só rodam contra o Supabase local (SUPABASE_URL aponta para outro endereço).');
+    }
     cache = { url: process.env.SUPABASE_URL, anon: process.env.SUPABASE_ANON_KEY,
               service: process.env.SUPABASE_SERVICE_ROLE_KEY, db: process.env.SUPABASE_DB_URL };
     return cache;
@@ -13,7 +19,7 @@ export function ambiente() {
   const cli = process.env.SUPABASE_CLI || 'supabase';
   const saida = execFileSync(cli, ['status', '-o', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const j = JSON.parse(saida.slice(saida.indexOf('{')));
-  if (!/127\.0\.0\.1|localhost/.test(j.API_URL)) throw new Error('Scripts de desenvolvimento só rodam contra o Supabase local.');
+  if (!local(j.API_URL)) throw new Error('Scripts de desenvolvimento só rodam contra o Supabase local.');
   cache = { url: j.API_URL, anon: j.ANON_KEY, service: j.SERVICE_ROLE_KEY, db: j.DB_URL };
   return cache;
 }

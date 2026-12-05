@@ -1,4 +1,5 @@
 -- Montero360 v2 · 0500 · Administrativo, Financeiro, Obras e Ideias (exclusivo do síndico)
+-- Reversão: supabase/rollback/20261205000500_m360_financeiro.down.sql
 -- Valores sempre em centavos inteiros (bigint). Datas de pagamento no horário do condomínio.
 
 create table public.m360_fornecedores (

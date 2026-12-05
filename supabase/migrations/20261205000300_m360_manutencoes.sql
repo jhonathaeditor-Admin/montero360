@@ -1,4 +1,5 @@
 -- Montero360 v2 · 0300 · Manutenções: equipamentos, chamados, preventivas e checklists
+-- Reversão: supabase/rollback/20261205000300_m360_manutencoes.down.sql
 
 create table public.m360_equipamentos (
   id               uuid primary key default gen_random_uuid(),

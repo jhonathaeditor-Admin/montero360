@@ -1,4 +1,5 @@
 -- Montero360 v2 · 0600 · Funções de negócio, situação financeira, fechamento e políticas de arquivos
+-- Reversão: supabase/rollback/20261205000600_m360_funcoes.down.sql
 
 -- ===========================================================================
 -- Situação documental

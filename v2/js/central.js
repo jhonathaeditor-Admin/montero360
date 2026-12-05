@@ -25,7 +25,7 @@ export async function telaCentral() {
   const obrasLinhas = o.lista.length
     ? o.lista.slice(0, 3).map((x) => h('div', { class: 'linha-resumo' }, h('span', {}, x.titulo),
         h('span', { class: 'num' }, x.saldo_centavos < 0 ? selo(`excedeu ${brl(-x.saldo_centavos)}`, 'verm') : `saldo ${brl(x.saldo_centavos)}`)))
-    : [linha('Obras em andamento', 'nenhuma')];
+    : [];
   return h('section', { class: 'central' },
     h('div', { class: 'central-titulo' }, h('h1', {}, 'Central'), h('p', { class: 'texto2' }, `Olá, ${estado.perfil.nome}. Escolha um setor.`)),
     h('div', { class: 'cartoes' },
@@ -49,7 +49,7 @@ export async function telaCentral() {
         linha('Urgentes', String(m.urgentes), m.urgentes ? 'verm' : null),
         linha('Próxima preventiva', prox ? `${dataBR(prox.data)} · ${prox.titulo}` : 'nenhuma agendada', prox && prox.data < hoje ? 'verm' : null),
       ]),
-      cartao('obras', [linha('Em andamento', plural(o.em_andamento, 'obra', 'obras')), ...obrasLinhas]),
+      cartao('obras', [linha('Em andamento', o.em_andamento ? plural(o.em_andamento, 'obra', 'obras') : 'nenhuma obra'), ...obrasLinhas]),
     ));
 }
 

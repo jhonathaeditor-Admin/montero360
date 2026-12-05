@@ -1,4 +1,5 @@
 -- Montero360 v2 · 0200 · Arquivos (Storage privado) e anexos
+-- Reversão: supabase/rollback/20261205000200_m360_arquivos.down.sql
 -- Os originais nunca são apagados pelo app: não há política de exclusão no Storage.
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values

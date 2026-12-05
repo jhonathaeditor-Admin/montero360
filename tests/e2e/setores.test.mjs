@@ -24,6 +24,7 @@ async function registrarOcorrencia(pg, { bloco, apto, data, categoria = 'barulho
   await pg.fill('[data-teste="oc-data"]', data);
   await pg.selectOption('[data-teste="oc-categoria"]', categoria);
   await pg.fill('[data-teste="oc-descricao"]', descricao);
+  assert.equal(await pg.locator('[data-teste="oc-revisar"]').count(), 1, 'revisão de texto pela IA disponível na descrição');
   await pg.click('[data-teste="salvar-ocorrencia"]');
 }
 async function aguardarOcorrenciaSalva(pg) {

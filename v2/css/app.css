@@ -166,8 +166,9 @@ th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: v
 tfoot td { font-weight: 700; border-bottom: 0; }
 .metricas { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .metrica { background: var(--sup); border: 1px solid var(--borda); border-radius: 14px; padding: 12px 14px; }
-.metrica span { display: block; font-size: 13px; color: var(--texto2); }
-.metrica strong { font-family: 'DM Mono', monospace; font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 500; }
+.metrica > span, .metrica > small { display: block; font-size: 13px; color: var(--texto2); margin-bottom: 4px; }
+.metrica > strong, .metrica > b { display: block; text-align: left; font-family: 'DM Mono', monospace; font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 500; }
+.metrica > .selo, .metrica > .chips { margin-top: 2px; }
 
 /* ---------- Formulários ---------- */
 .campos { display: grid; gap: 12px; grid-template-columns: 1fr; }
@@ -194,7 +195,8 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 /* ---------- Conferência: original ao lado dos campos ---------- */
 .conferencia { display: grid; gap: 14px; grid-template-columns: 1fr; }
 @media (min-width: 900px) { .conferencia { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } .conferencia .original { position: sticky; top: 140px; align-self: start; } }
-.original { background: var(--sup2); border: 1px solid var(--borda); border-radius: 14px; overflow: hidden; min-height: 260px; display: flex; align-items: center; justify-content: center; }
+.original { background: var(--sup2); border: 1px solid var(--borda); border-radius: 14px; overflow: hidden; min-height: 260px; display: flex; flex-direction: column; align-items: stretch; justify-content: center; }
+.original > .btn, .original > p { align-self: center; margin: 10px; }
 .original img { width: 100%; height: auto; display: block; max-height: 80vh; object-fit: contain; background: #fff; }
 .original iframe, .original object { width: 100%; height: 75vh; border: 0; background: #fff; }
 

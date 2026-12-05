@@ -24,7 +24,11 @@ export async function subirApp() {
 export function pararApp() { servidor?.kill(); servidor = null; }
 
 let navegador = null;
-export async function abrirNavegador() { navegador ??= await chromium.launch(); return navegador; }
+// Navegador em português do Brasil (campos de data em dd/mm/aaaa e hora em 24 h, como no celular do síndico).
+export async function abrirNavegador() {
+  navegador ??= await chromium.launch({ args: ['--lang=pt-BR'], env: { ...process.env, LANG: 'pt_BR.UTF-8', LANGUAGE: 'pt_BR' } });
+  return navegador;
+}
 export async function fecharNavegador() { await navegador?.close(); navegador = null; }
 
 // Nova sessão no app: entra pelo nome de usuário (sem e-mail), como a equipe faz.

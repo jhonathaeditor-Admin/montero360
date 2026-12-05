@@ -1,10 +1,10 @@
 // Jurídico (somente síndico): ocorrências por bloco + apartamento, reincidência × duplicação, notificações.
-import { dados, rpc, sb } from '../api.js';
+import { dados, funcao, rpc, sb } from '../api.js';
 import { galeria } from '../arquivos.js';
 import { itemLista, moldeSetor } from '../molde.js';
 import { ir } from '../rotas.js';
 import {
-  brl, campo, centavosParaCampo, comBotao, dataBR, dataHoraBR, entrada, h, hojeISO, lerCentavos, modal, selo, seletor, toast, toastErro, vazio,
+  brl, campo, centavosParaCampo, comBotao, confirmar, dataBR, dataHoraBR, entrada, h, hojeISO, lerCentavos, modal, selo, seletor, toast, toastErro, vazio,
 } from '../ui.js';
 
 const ABAS = [['ocorrencias', 'Ocorrências'], ['unidades', 'Por unidade'], ['notificacoes', 'A acompanhar']];
@@ -97,6 +97,13 @@ export async function telaOcorrencia({ id }) {
   const multa = entrada({ inputmode: 'decimal', value: centavosParaCampo(o?.multa_centavos) });
   const descricao = h('textarea', { rows: 4, value: o?.descricao ?? '', 'data-teste': 'oc-descricao' });
   const nota = h('textarea', { rows: 2, value: o?.nota_interna ?? '' });
+  // Revisão de ortografia e clareza pela IA (no servidor), sem acrescentar fatos; a pessoa decide se usa.
+  const revisar = h('button', { class: 'btn pequeno', type: 'button', 'data-teste': 'oc-revisar', onclick: () => comBotao(revisar, async () => {
+    if (descricao.value.trim().length < 5) { toast('Escreva a descrição primeiro.'); return; }
+    const { status: st, json } = await funcao('melhorar-texto', { modo: 'revisar_descricao', texto: descricao.value.trim() });
+    if (st !== 200) { toast(json.mensagem || 'Revisão indisponível agora.', 'erro'); return; }
+    if (await confirmar('Usar o texto revisado?', json.texto, { sim: 'Usar este texto', nao: 'Manter o meu' })) descricao.value = json.texto;
+  }, 'Revisando…') }, '✨ Revisar texto');
   const status = seletor(Object.entries(STATUS).map(([k, [t]]) => [k, t]), o?.status ?? 'aberta');
   const juridico = h('input', { type: 'checkbox', checked: Boolean(o?.enviado_juridico) });
   const grupoMulta = campo('Valor da multa (R$)', multa);
@@ -130,7 +137,7 @@ export async function telaOcorrencia({ id }) {
     h('div', { class: 'grade2' }, campo('Bloco', bloco), campo('Apartamento', apto)),
     h('div', { class: 'grade2' }, campo('Data e hora do fato (Brasília)', dataFato), h('label', { class: 'campo' }, h('span', {}, 'Data aproximada'), h('span', {}, aproximada, ' Não sei a hora exata'))),
     h('div', { class: 'grade2' }, campo('Categoria', categoria), campo('Ação tomada', acao)), grupoMulta,
-    campo('Descrição do fato', descricao), campo('Nota interna (só o síndico vê)', nota),
+    campo(h('span', {}, 'Descrição do fato ', revisar), descricao), campo('Nota interna (só o síndico vê)', nota),
     h('div', { class: 'grade2' }, campo('Situação', status), h('label', { class: 'campo' }, h('span', {}, 'Encaminhado ao jurídico'), h('span', {}, juridico, ' Sim'))),
     salvar);
   tela.area.append(form);

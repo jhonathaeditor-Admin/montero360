@@ -1,4 +1,5 @@
 -- Montero360 v2 · 0400 · Jurídico: ocorrências por unidade e notificações (exclusivo do síndico)
+-- Reversão: supabase/rollback/20261205000400_m360_juridico.down.sql
 
 create table public.m360_ocorrencias (
   id                    uuid primary key default gen_random_uuid(),
