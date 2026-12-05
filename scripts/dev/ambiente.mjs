@@ -18,10 +18,11 @@ export function ambiente() {
   return cache;
 }
 
-// Contas FICTÍCIAS de teste (somente no banco local).
+// Contas FICTÍCIAS de teste (somente no banco local). O e-mail segue a convenção do app:
+// usuário `x` entra como `x@contas.montero360.invalid`, então o login digitado é só o usuário.
 export const CONTAS_TESTE = {
-  sindico:   { email: 'sindico@teste.montero360.invalid',   senha: 'Teste-Sindico-2026!',   papel: 'sindico',  nome: 'Síndico (teste)',   login: 'sindico.teste' },
-  zeladora:  { email: 'zeladora@teste.montero360.invalid',  senha: 'Teste-Zeladora-2026!',  papel: 'zeladora', nome: 'Zeladora (teste)',  login: 'zeladora.teste' },
-  portaria:  { email: 'portaria@teste.montero360.invalid',  senha: 'Teste-Portaria-2026!',  papel: 'portaria', nome: 'Portaria (teste)',  login: 'portaria.teste' },
-  portaria2: { email: 'portaria2@teste.montero360.invalid', senha: 'Teste-Portaria2-2026!', papel: 'portaria', nome: 'Portaria noturna (teste)', login: 'portaria2.teste' },
+  sindico:   { email: 'sindico.teste@contas.montero360.invalid',   senha: 'Teste-Sindico-2026!',   papel: 'sindico',  nome: 'Síndico (teste)',   login: 'sindico.teste' },
+  zeladora:  { email: 'zeladora.teste@contas.montero360.invalid',  senha: 'Teste-Zeladora-2026!',  papel: 'zeladora', nome: 'Zeladora (teste)',  login: 'zeladora.teste' },
+  portaria:  { email: 'portaria.teste@contas.montero360.invalid',  senha: 'Teste-Portaria-2026!',  papel: 'portaria', nome: 'Portaria (teste)',  login: 'portaria.teste' },
+  portaria2: { email: 'portaria2.teste@contas.montero360.invalid', senha: 'Teste-Portaria2-2026!', papel: 'portaria', nome: 'Portaria noturna (teste)', login: 'portaria2.teste' },
 };

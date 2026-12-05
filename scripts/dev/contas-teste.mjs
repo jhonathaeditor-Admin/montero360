@@ -8,7 +8,13 @@ export async function criarContasTeste() {
   const { data: lista } = await admin.auth.admin.listUsers({ perPage: 200 });
   const ids = {};
   for (const [chave, c] of Object.entries(CONTAS_TESTE)) {
-    let u = lista.users.find((x) => x.email === c.email);
+    // Procura pelo e-mail ou pelo usuário (a conta pode ter sido criada com outro e-mail antes).
+    const { data: perfil } = await admin.from('m360_perfis').select('user_id').eq('login', c.login).maybeSingle();
+    let u = lista.users.find((x) => x.email === c.email) ?? lista.users.find((x) => x.id === perfil?.user_id);
+    if (u && u.email !== c.email) {
+      const r = await admin.auth.admin.updateUserById(u.id, { email: c.email, email_confirm: true });
+      if (r.error) throw r.error;
+    }
     if (!u) {
       const r = await admin.auth.admin.createUser({ email: c.email, password: c.senha, email_confirm: true });
       if (r.error) throw r.error;
