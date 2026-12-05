@@ -308,3 +308,6 @@ form.bloco.busca > * + * { margin-top: 14px; }
   .metricas.tres .metrica > small { margin: 0; }
   .metricas.tres .metrica > b { font-size: 18px; white-space: nowrap; }
 }
+/* Versão de teste (projeto Supabase separado, dados fictícios). */
+.selo-teste { margin-left: 8px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .02em;
+  color: #fff; background: #c2410c; vertical-align: middle; }

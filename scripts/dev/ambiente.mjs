@@ -1,11 +1,41 @@
 // Endereço e chaves do Supabase LOCAL (as chaves de demonstração públicas do `supabase start`).
 // Para outro Supabase LOCAL (outra porta), defina SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY e SUPABASE_DB_URL.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 let cache = null;
 const local = (u) => { try { return ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(u).hostname); } catch { return false; } };
+
+// Projetos Supabase usados pelos apps PUBLICADOS (lidos do index.html e do vagas-montero.html): nunca são alvo
+// dos scripts de desenvolvimento, que apagam dados.
+export function projetosPublicados() {
+  const refs = new Set();
+  for (const f of ['index.html', 'vagas-montero.html']) {
+    let txt = '';
+    try { txt = readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'); } catch { continue; }
+    for (const m of txt.matchAll(/https:\/\/([a-z0-9]{20})\.supabase\.co/g)) refs.add(m[1]);
+  }
+  return refs;
+}
+
+// Projeto Supabase SEPARADO, só de teste (dados fictícios): M360_PROJETO_TESTE=<ref>, com as chaves do projeto em
+// M360_TESTE_ANON / M360_TESTE_SERVICE e as senhas das contas de teste em M360_TESTE_SENHAS (JSON). Recusa o projeto
+// dos apps publicados. O SQL vai pela API de gerenciamento (o token fica no proxy do ambiente, nunca aqui).
+function projetoTeste() {
+  const ref = process.env.M360_PROJETO_TESTE;
+  if (!/^[a-z0-9]{20}$/.test(ref)) throw new Error('M360_PROJETO_TESTE deve ser o identificador (ref) do projeto de teste.');
+  if (projetosPublicados().has(ref)) throw new Error('Esse é o projeto do app publicado: os scripts de teste nunca rodam nele.');
+  if (!process.env.M360_TESTE_ANON || !process.env.M360_TESTE_SERVICE) throw new Error('Faltam M360_TESTE_ANON e M360_TESTE_SERVICE.');
+  if (!process.env.M360_TESTE_SENHAS) throw new Error('Faltam as senhas das contas de teste (M360_TESTE_SENHAS): as do repositório são públicas.');
+  for (const [chave, senha] of Object.entries(JSON.parse(process.env.M360_TESTE_SENHAS))) {
+    if (CONTAS_TESTE[chave]) CONTAS_TESTE[chave].senha = senha;
+  }
+  return { url: `https://${ref}.supabase.co`, anon: process.env.M360_TESTE_ANON, service: process.env.M360_TESTE_SERVICE, db: null, ref };
+}
+
 export function ambiente() {
   if (cache) return cache;
+  if (process.env.M360_PROJETO_TESTE) return (cache = projetoTeste());
   if (process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY) {
     // Mesmo com variáveis definidas (por exemplo, no terminal usado para a migração em produção), os scripts de
     // desenvolvimento e os testes — que APAGAM dados — só aceitam um Supabase local.

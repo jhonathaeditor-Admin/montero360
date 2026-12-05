@@ -123,6 +123,7 @@ async function capturar(pg, id, papel, titulo, texto) {
 try {
   mkdirSync(SAIDA, { recursive: true });
   await dados();
+  if (process.argv.includes('--so-dados')) { console.log('Dados fictícios dos outros setores prontos.'); process.exit(0); }
 
   let pg = await sessao(null);
   await capturar(pg, 'entrada', 'todos', 'Entrada', 'Usuário e senha; cada pessoa tem a sua conta.');

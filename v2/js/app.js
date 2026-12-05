@@ -1,5 +1,5 @@
 // Montero360 v2 · início do app: sessão, perfil, troca de senha obrigatória, moldura e rotas.
-import { configurado, DOMINIO_LOGIN, mensagemErro, rpc, sb } from './api.js';
+import { AMBIENTE, configurado, DOMINIO_LOGIN, mensagemErro, rpc, sb } from './api.js';
 import { estado, ROTULO_PAPEL } from './estado.js';
 import { atual, iniciar, ir, resolver, rota } from './rotas.js';
 import { aviso, carregando, entrada, h, limpar, modal, toast, toastErro } from './ui.js';
@@ -49,7 +49,8 @@ function aplicarTema(t) {
 function alternarTema() { aplicarTema(document.documentElement.dataset.tema === 'claro' ? 'escuro' : 'claro'); }
 
 function marca() {
-  return h('a', { class: 'marca', href: '#/' }, h('span', { class: 'logo', 'aria-hidden': 'true' }, '🏢'), h('span', {}, 'Montero', h('b', {}, '360')));
+  return h('a', { class: 'marca', href: '#/' }, h('span', { class: 'logo', 'aria-hidden': 'true' }, '🏢'), h('span', {}, 'Montero', h('b', {}, '360')),
+    AMBIENTE === 'teste' ? h('span', { class: 'selo-teste', title: 'Versão de teste: só dados fictícios' }, 'Teste') : null);
 }
 
 // ---------------------------------------------------------------------------------------

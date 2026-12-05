@@ -52,11 +52,26 @@ export type Contexto = {
   perfil: Perfil;
 };
 
+// Chave do projeto: a antiga (JWT) quando existe; senão a nova (publicável / secreta), que o Supabase entrega às
+// funções como JSON {"default": "..."} nos projetos criados sem as chaves antigas.
+function chave(antiga: string, nova: string): string | undefined {
+  const v = Deno.env.get(antiga);
+  if (v) return v;
+  const j = Deno.env.get(nova);
+  if (!j) return undefined;
+  try {
+    const o = JSON.parse(j);
+    return typeof o === 'string' ? o : (o.default ?? Object.values(o)[0]) as string | undefined;
+  } catch {
+    return j;
+  }
+}
+
 // Identifica quem chamou pelo token do Supabase Auth e confere o papel no banco.
 export async function contexto(req: Request, papeis: Perfil['papel'][]): Promise<Contexto> {
   const url = Deno.env.get('SUPABASE_URL');
-  const anon = Deno.env.get('SUPABASE_ANON_KEY');
-  const servico = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const anon = chave('SUPABASE_ANON_KEY', 'SUPABASE_PUBLISHABLE_KEYS');
+  const servico = chave('SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEYS');
   if (!url || !anon || !servico) throw new ErroHttp(500, 'configuracao', 'Servidor sem configuração do Supabase.');
   const auth = req.headers.get('authorization') ?? '';
   if (!/^Bearer\s+\S+/.test(auth)) throw new ErroHttp(401, 'sem_sessao', 'Entre no Montero360 para continuar.');

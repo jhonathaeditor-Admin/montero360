@@ -50,3 +50,4 @@ Rodam contra o Supabase local, um de cada vez (compartilham o banco). Os scripts
 - [docs/MIGRACAO.md](docs/MIGRACAO.md) — migração dos dados do app antigo, com conferência e reversão
 - [docs/ROTEIRO-MES-FICTICIO.md](docs/ROTEIRO-MES-FICTICIO.md) — um mês fictício do envio ao fechamento
 - [docs/PUBLICACAO.md](docs/PUBLICACAO.md) — publicação e virada, com os passos que dependem de autorização
+- [docs/PROJETO-TESTE.md](docs/PROJETO-TESTE.md) — versão de teste no celular, num projeto Supabase separado

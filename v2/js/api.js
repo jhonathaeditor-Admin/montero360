@@ -1,6 +1,10 @@
 // Acesso ao Supabase: cliente, RPCs com mensagens claras, Edge Functions e Storage com progresso.
 import { createClient } from '../../vendor/supabase.js';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
+import * as CONFIG from '../config.js';
+
+const { SUPABASE_URL, SUPABASE_ANON_KEY } = CONFIG;
+// 'teste' num projeto Supabase separado, só com dados fictícios: o app mostra o selo "Teste" ao lado do nome.
+export const AMBIENTE = CONFIG.AMBIENTE === 'teste' ? 'teste' : 'producao';
 
 export const configurado = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 export const DOMINIO_LOGIN = 'contas.montero360.invalid';

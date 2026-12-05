@@ -22,8 +22,24 @@ export function anonimo() {
 }
 
 export function sql(consulta) {
-  const { db } = ambiente();
+  const { db, ref } = ambiente();
+  if (ref) return sqlPelaApi(ref, consulta);
   return execFileSync('psql', [db, '-v', 'ON_ERROR_STOP=1', '-At', '-c', consulta], { encoding: 'utf8' }).trim();
+}
+
+// Projeto de teste remoto: SQL pela API de gerenciamento do Supabase (HTTPS). O cabeçalho leva um token FICTÍCIO;
+// o proxy do ambiente o troca pelo token real, que nunca passa por aqui. Saída no mesmo formato do `psql -At`.
+export const TOKEN_FICTICIO = 'sbp_' + '0'.repeat(40);
+export function sqlPelaApi(ref, consulta) {
+  const r = execFileSync('curl', ['-sS', '--max-time', '120', '-w', '\n%{http_code}', '-X', 'POST',
+    `https://api.supabase.com/v1/projects/${ref}/database/query`, '-H', `Authorization: Bearer ${TOKEN_FICTICIO}`,
+    '-H', 'content-type: application/json', '--data-binary', '@-'], { input: JSON.stringify({ query: consulta }), encoding: 'utf8' });
+  const corte = r.lastIndexOf('\n');
+  const corpo = r.slice(0, corte), status = Number(r.slice(corte + 1));
+  if (status < 200 || status >= 300) throw new Error(`SQL recusado (${status}): ${corpo.slice(0, 400)}`);
+  const linhas = corpo.trim() ? JSON.parse(corpo) : [];
+  const v = (x) => (x === null ? '' : x === true ? 't' : x === false ? 'f' : typeof x === 'object' ? JSON.stringify(x) : String(x));
+  return (Array.isArray(linhas) ? linhas : []).map((l) => Object.values(l).map(v).join('|')).join('\n').trim();
 }
 
 // Zera os dados do Montero360 (não toca nas tabelas antigas nem nas do Vagas).
