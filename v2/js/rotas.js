@@ -39,4 +39,11 @@ export function trocarParams(params) {
 export function iniciar(funcao) {
   aoTrocar = funcao;
   addEventListener('hashchange', funcao);
+  // Link para a tela em que já se está (ex.: "Ver documento" logo depois de salvar) não dispara
+  // hashchange: redesenha mesmo assim, para mostrar o estado atualizado.
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a[href^="#"]');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (a.getAttribute('href') === location.hash) { e.preventDefault(); funcao(); }
+  });
 }

@@ -169,11 +169,14 @@ function montarMoldura() {
 async function mostrarRota() {
   if (!estado.perfil || !telaEl) return;
   const minha = ++geracao;
+  const pronta = () => { if (minha === geracao) telaEl.dataset.rota = location.hash || '#/'; };
+  delete telaEl.dataset.rota;
   const { caminho, params } = atual();
   const r = resolver(caminho);
   if (!r) { ir('/'); return; }
   if (r.papeis && !r.papeis.includes(estado.perfil.papel)) {
     limpar(telaEl, aviso('Sem acesso', 'Esta área não faz parte do seu perfil.', 'ambar'), h('div', { class: 'acoes' }, h('a', { class: 'btn', href: '#/' }, 'Voltar à central')));
+    pronta();
     return;
   }
   limpar(telaEl, carregando());
@@ -182,11 +185,13 @@ async function mostrarRota() {
     if (minha !== geracao) return; // a pessoa já navegou para outra tela
     limpar(telaEl, el);
     window.scrollTo(0, 0);
+    pronta();
   } catch (e) {
     if (minha !== geracao) return;
     console.error(e);
     limpar(telaEl, aviso('Não foi possível abrir esta tela', mensagemErro(e), 'verm'),
       h('div', { class: 'acoes' }, h('button', { class: 'btn', onclick: mostrarRota }, 'Tentar de novo'), h('a', { class: 'btn', href: '#/' }, 'Voltar à central')));
+    pronta();
   }
 }
 // Telas podem pedir para recarregar (após salvar algo).
