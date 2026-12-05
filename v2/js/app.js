@@ -43,6 +43,7 @@ let voltarEl = null;
 let geracao = 0;
 let caminhoAnterior = null;
 let observadorBarra = null;
+let rolagemInicio = 0; // onde a pessoa estava na tela inicial, para voltar ao mesmo ponto (e a peça voltar ao seu cartão)
 
 // ---------------------------------------------------------------------------------------
 const COR_TEMA = { claro: '#F6F2E9', escuro: '#111217' };
@@ -221,6 +222,7 @@ async function mostrarRota() {
   const pronta = () => { if (minha === geracao) telaEl.dataset.rota = location.hash || '#/'; };
   delete telaEl.dataset.rota;
   const { caminho, params } = atual();
+  if (caminhoAnterior === '/' && caminho !== '/') rolagemInicio = window.scrollY;
   const r = resolver(caminho);
   if (!r) { ir('/'); return; }
   atualizarTopo(caminho);
@@ -240,7 +242,7 @@ async function mostrarRota() {
     const el = await r.tela({ ...r.args, params });
     if (minha !== geracao) return; // a pessoa já navegou para outra tela
     fim();
-    const trocar = () => { limpar(telaEl, el); window.scrollTo(0, 0); pronta(); };
+    const trocar = () => { limpar(telaEl, el); window.scrollTo(0, caminho === '/' && caminhoAnterior && caminhoAnterior !== '/' ? rolagemInicio : 0); pronta(); };
     if (temAnterior && document.startViewTransition && !movimentoReduzido() && comPeca(caminhoAnterior, caminho)) {
       await document.startViewTransition(trocar).updateCallbackDone.catch(() => {});
     } else trocar();

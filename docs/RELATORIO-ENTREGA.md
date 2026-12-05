@@ -12,9 +12,9 @@ No computador de desenvolvimento: `supabase start`, `npm run dev`, abrir **http:
 
 | O que | Onde abrir (`#/…`) | Código |
 |---|---|---|
-| **Central** com exatamente 5 cartões, resumo real e "Entrar" | `#/` | `v2/js/central.js` |
+| **Central** com a maquete dos 4 blocos, a faixa "Pede atenção" e exatamente 5 cartões com o número decisivo primeiro (o cartão inteiro abre o setor) | `#/` | `v2/js/central.js` |
 | "Voltar à central" em todas as telas · tema claro/escuro lembrado · cor por setor · alertas sempre com texto | todas | `v2/js/ui.js`, `v2/css/app.css` |
-| Atalhos: **📄 Enviar documento** (todas as telas); no iPhone também **📷 Fotografar e abrir chamado** e **💸 Gastos e comprovantes do mês** | barra fixa | `v2/js/app.js` |
+| Atalhos do síndico: **Documento**, **Chamado** e **Gastos do mês** (nome completo para leitor de tela), barra fixa no iPhone com área segura; no computador, no topo · **Portaria**: "Abrir chamado" vai direto à foto, "Meus chamados" com a situação por extenso | barra fixa / `#/` | `v2/js/app.js`, `v2/js/central.js` |
 | **Enviar documento**: câmera, imagem ou PDF; progresso; envio, leitura e vínculo em etapas separadas | `#/enviar` | `v2/js/enviar.js` |
 | Conferência lado a lado: original × campos, origem de cada campo (lido pela IA, IA corrigido, manual), histórico de correções; emitente, pagador e favorecido separados; "ler de novo" ou "Preencher manualmente" quando a leitura falha | `#/documento/:id` | `v2/js/enviar.js` |
 | **Administrativo**: a classificar, busca (assunto, fornecedor, lançamento), contratos com lembrete, fornecedores | `#/s/administrativo` | `v2/js/setores/administrativo.js` |
@@ -25,11 +25,13 @@ No computador de desenvolvimento: `supabase start`, `npm run dev`, abrir **http:
 | **Manutenções**: chamados com foto, equipamentos, calendário preventivo com checklist | `#/s/manutencoes`, `#/chamado/novo`, `#/chamado/:id`, `#/preventiva/:id` | `v2/js/setores/manutencoes.js`, `v2/js/chamados.js` |
 | **Obras e Melhorias**: aprovado × pago × saldo (excesso destacado); ideias com arquivar/restaurar | `#/s/obras`, `#/obra/:id` | `v2/js/setores/obras.js` |
 | **Configurações e contas** (síndico): criar conta, ativar/desativar, papel, redefinir senha; "Trocar minha senha" | `#/config` | `v2/js/configuracoes.js` |
-| **Assistente de voz 🎙️** com as permissões do perfil (funciona digitando) | topo | `v2/js/voz.js` |
+| **Assistente de voz** (microfone no topo) com as permissões do perfil (funciona digitando) | topo | `v2/js/voz.js` |
 | Regras no banco (RLS, fechamento, vínculo automático, resumos) | — | `supabase/migrations/` |
 | IA e contas no servidor | — | `supabase/functions/ler-documento`, `melhorar-texto`, `admin-contas` |
 
-Cada função do app antigo e o lugar dela na versão nova: [MAPA-FUNCOES.md](MAPA-FUNCOES.md).
+Cada função do app antigo e o lugar dela na versão nova: [MAPA-FUNCOES.md](MAPA-FUNCOES.md). O redesenho visual (maquete e
+peças 3D pré-renderizadas, ícones, tipografia, testes de acessibilidade, capturas antes/depois e prévia navegável) está
+em [REDESENHO.md](REDESENHO.md); a versão anterior a ele ficou no commit `e074606`.
 
 ## 2. O que vi no código × o que estava só no levantamento
 
@@ -86,7 +88,6 @@ decidido pelo síndico.
 | Pendência | Quem / o quê | Sem isso |
 |---|---|---|
 | **Revogar a chave da IA exposta no app antigo** | Você, em console.anthropic.com | A chave continua utilizável por qualquer pessoa |
-| Enviar o branch para o GitHub | Reconectar o app do Claude no GitHub com acesso ao repositório (o envio foi recusado com 403) | O trabalho fica só nesta sessão (commits locais) |
 | Aplicar as migrações no Supabase publicado | Sua autorização + backup | — |
 | Chave **nova** da IA no servidor (serviço pago) | Sua autorização; `supabase secrets set` | Tudo funciona com preenchimento manual. **A leitura por IA real ainda não foi testada com a API de verdade** — só com a API simulada |
 | Publicar as Edge Functions | Sua autorização | Envio de documento funciona, sem leitura automática; contas só pelo painel |

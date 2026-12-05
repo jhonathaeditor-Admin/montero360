@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Montero360 · prévia do redesenho</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600&display=swap">
+<style>
+/* VOICE: calma e objetiva, como a entrega de um estúdio ao cliente; em português, sem jargão.
+   IDEA: um balcão de mostruário: o aparelho de verdade em cima, a ficha técnica ao lado.
+   PICTURE: o próprio app (telas reais capturadas) dentro do iPhone ou do monitor, tocável.
+   COLOUR and TYPE: o marfim e o grafite do app, sem cor extra; Outfit nos títulos e Inter no texto, como no app.
+   LAYOUT: aparelho e controles na primeira tela; abaixo, antes/depois, gravação, movimento reduzido e como foi feito. */
+:root{color-scheme:light dark;--bg:light-dark(#ECE7DC,#0E0F13);--sup:light-dark(#F8F5EE,#17181D);--ink:light-dark(#1D1F25,#ECEBE6);--mut:light-dark(#5A5C63,#A4A4A1);--linha:light-dark(#D6CFC0,#2A2C33);--moldura:light-dark(#1D1F25,#000);--foco:#3D6FD9}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2{font-family:Outfit,Inter,system-ui,sans-serif;font-weight:600;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(28px,3.6vw,40px)}h2{font-size:clamp(24px,3vw,32px)}
+p{margin:0}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.cab{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between;max-width:1240px;margin:0 auto}
+.cab p{color:var(--mut);max-width:60ch}
+.palco{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;max-width:1240px;margin:16px auto 0;align-items:start}
+.palco.comp{grid-template-columns:minmax(0,1fr);gap:20px}
+.palco.comp .ficha{order:-1;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));align-items:end;max-width:none}
+.palco.comp .ficha>.largo{grid-column:1/-1}
+.aparelho-area{display:flex;justify-content:center}
+/* iPhone: moldura escura, tela 390 × 664 em escala */
+.iphone{--s:1;width:min(414px,100%);padding:12px;border-radius:56px;background:var(--moldura);box-shadow:0 30px 60px -30px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.06) inset}
+.iphone .vp{border-radius:44px;aspect-ratio:390/664}
+.monitor{--s:1;width:min(100%,calc((100svh - 230px) * 1.6),1180px);padding:12px 12px 14px;border-radius:16px;background:var(--moldura);box-shadow:0 30px 60px -30px rgba(0,0,0,.45)}
+.monitor .vp{border-radius:6px;aspect-ratio:1440/900}
+.monitor::after{content:'';display:block;width:22%;height:14px;margin:14px auto -14px;border-radius:0 0 10px 10px;background:color-mix(in srgb,var(--moldura) 80%,#888)}
+.vp{position:relative;overflow:hidden;background:#F6F2E9;isolation:isolate}
+.rolo{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.rolo::-webkit-scrollbar{display:none}
+.pagina{position:relative;transition:opacity .18s}
+.pagina.saindo{opacity:0}
+.pagina img.tela{display:block;width:100%;height:auto}
+.fixo{position:absolute;left:0;right:0;z-index:3;background-repeat:no-repeat;background-size:100% auto}
+.fixo.topo{top:0}
+.fixo.barra{background-size:100% 100%}
+.alvo{position:absolute;z-index:2;display:block;padding:0;margin:0;border:0;background:transparent;border-radius:10px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.alvo:focus-visible{outline:3px solid var(--foco);outline-offset:1px}
+.mostrar .alvo{background:rgba(61,111,217,.16);box-shadow:0 0 0 2px rgba(61,111,217,.55) inset}
+.abertura{position:absolute;z-index:1;overflow:hidden;pointer-events:none;transition:opacity .32s}
+.abertura video{width:100%;height:100%;object-fit:cover;object-position:70% 50%;display:block}
+.abertura i{position:absolute;inset:0}
+/* Ficha ao lado do aparelho */
+.ficha{display:grid;gap:18px}
+.grupo{display:grid;gap:8px}
+.grupo>span{font-size:14px;font-weight:600;color:var(--mut)}
+.seg{display:flex;padding:4px;border-radius:14px;background:var(--sup);border:1px solid var(--linha)}
+.seg button{flex:1;min-height:44px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:500 15px Inter,system-ui,sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+.seg button:focus-visible,.acao:focus-visible,.trilha button:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+.onde{padding:14px 16px;border-radius:14px;background:var(--sup);border:1px solid var(--linha)}
+.onde b{display:block;font-family:Outfit,Inter,sans-serif;font-size:20px;font-weight:600}
+.onde small{color:var(--mut);font-size:14px}
+.acoes{display:flex;gap:8px;flex-wrap:wrap}
+.acao{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--linha);background:var(--sup);color:var(--ink);font:500 15px Inter,system-ui,sans-serif;cursor:pointer}
+.acao:disabled{opacity:.45;cursor:default}
+.dica{font-size:14px;color:var(--mut)}
+.trilha{display:flex;flex-wrap:wrap;gap:6px}
+.trilha button{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--linha);background:transparent;color:var(--ink);font:500 14px Inter,system-ui,sans-serif;cursor:pointer}
+.trilha button[aria-current=true]{background:var(--sup);border-color:var(--ink)}
+/* Seções abaixo */
+.secao{max-width:1240px;margin:0 auto;display:grid;gap:16px}
+.secao>p{color:var(--mut);max-width:70ch}
+.carrossel{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+.carrossel figure{flex:none;width:min(860px,88vw);margin:0;scroll-snap-align:start}
+.carrossel img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--linha)}
+figcaption{font-size:14px;color:var(--mut);margin-top:8px}
+.par{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;align-items:start}
+.par video,.par img{display:block;width:100%;max-width:390px;border-radius:24px;border:1px solid var(--linha);background:#000}
+.nav-car{display:flex;gap:8px}
+dl{display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr);gap:10px 24px;margin:0;max-width:980px}
+dt{font-weight:600}dd{margin:0;color:var(--mut)}
+@media(max-width:900px){.palco{grid-template-columns:minmax(0,1fr)}.ficha{max-width:520px;margin:0 auto;width:100%}}
+@media(max-width:600px){dl{grid-template-columns:minmax(0,1fr)}dd{margin-bottom:8px}.iphone{padding:8px;border-radius:48px}.iphone .vp{border-radius:40px}}
+@media(prefers-reduced-motion:reduce){.pagina,.abertura{transition:none}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0;padding-top:clamp(20px,3vw,40px)">
+  <div class="cab">
+    <div><h1>Montero360: o redesenho, tocável</h1></div>
+    <p>Telas reais do app em desenvolvimento, com dados fictícios. Toque no aparelho como tocaria no celular: os cartões, os atalhos e o voltar levam às mesmas telas que o app abre.</p>
+  </div>
+</header>
+
+<main>
+<section class="band" style="padding-top:8px">
+  <div class="palco" id="palco">
+    <div class="aparelho-area"><div class="iphone" id="aparelho"><div class="vp" id="vp"><div class="rolo" id="rolo"></div></div></div></div>
+    <aside class="ficha" aria-label="Controles da prévia">
+      <div class="onde" aria-live="polite"><small id="onde-quem">Síndico · iPhone · claro</small><b id="onde-tela">Central</b></div>
+      <div class="grupo"><span>Quem usa</span><div class="seg" data-chave="papel"><button data-v="sindico">Síndico</button><button data-v="portaria">Portaria</button></div></div>
+      <div class="grupo"><span>Aparelho</span><div class="seg" data-chave="aparelho"><button data-v="iphone">iPhone</button><button data-v="computador">Computador</button></div></div>
+      <div class="grupo"><span>Tema do app</span><div class="seg" data-chave="tema"><button data-v="claro">Claro</button><button data-v="escuro">Escuro</button></div></div>
+      <div class="acoes"><button class="acao" id="voltar" type="button">Voltar</button><button class="acao" id="inicio" type="button">Início</button><button class="acao" id="mostrar" type="button">Onde tocar</button></div>
+      <div class="grupo largo"><span>Ir direto para</span><div class="trilha" id="trilha"></div></div>
+      <p class="dica largo">Um toque fora das áreas ativas mostra, por um instante, onde dá para tocar. A abertura da maquete roda na primeira vez de cada tema, como no app; com “reduzir movimento” ligado no seu aparelho, aparece o quadro final parado.</p>
+    </aside>
+  </div>
+</section>
+
+<section class="band">
+  <div class="secao">
+    <h2>Antes e depois, com os mesmos dados</h2>
+    <p>Mesmo tamanho de tela (iPhone 13, 390 × 664, e computador 1440 × 900) e os mesmos dados fictícios. À esquerda, a versão anterior (commit e074606), preservada no histórico.</p>
+    <div class="nav-car"><button class="acao" type="button" id="car-ant" aria-label="Comparação anterior">Anterior</button><button class="acao" type="button" id="car-prox" aria-label="Próxima comparação">Próxima</button></div>
+    <div class="carrossel" id="carrossel" tabindex="0" aria-label="Comparações antes e depois"></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="secao">
+    <h2>Em movimento e parado</h2>
+    <div class="par">
+      <figure style="margin:0"><video id="gravacao" src="gravacao.mp4" controls muted playsinline preload="metadata" poster="movimento-reduzido.jpg"></video>
+        <figcaption>Central → Manutenções → Central: abertura da maquete na primeira vez, um toque no cartão, a peça vai ao cabeçalho e volta ao seu cartão. Gravado no Chromium em emulação de iPhone 13, em tempo real.</figcaption></figure>
+      <figure style="margin:0"><img src="movimento-reduzido.jpg" alt="Central no iPhone com a maquete parada no quadro final" loading="lazy">
+        <figcaption>Com “reduzir movimento”: sem vídeo de abertura e sem transição entre telas; a maquete aparece direto no quadro final.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="secao">
+    <h2>Como foi feito e o que ainda não foi visto</h2>
+    <dl>
+      <dt>Arte 3D</dt><dd>Pré-renderizada, não desenhada em 3D no aparelho. A maquete e as peças foram modeladas e iluminadas no computador e viraram imagens (WebP e AVIF, por tema) e um vídeo curto de abertura. O celular só mostra imagens.</dd>
+      <dt>Maquete</dt><dd>A implantação dos 4 blocos segue a planta usada no app de vagas. Alturas e fachadas são conceituais (8 pavimentos), sem inventar locais.</dd>
+      <dt>Onde foi testado</dt><dd>No Chromium emulando o iPhone 13 e um computador 1440 × 900. Não foi testado num iPhone de verdade nem no Safari (WebKit), que não pôde ser instalado neste ambiente. Vale abrir no seu iPhone antes de aprovar.</dd>
+      <dt>Esta prévia</dt><dd>É feita de capturas das telas reais, com as áreas de toque medidas no próprio app. Botões que gravam algo (enviar, salvar) não funcionam aqui; no app, sim. Nada foi publicado: o app roda só no ambiente de desenvolvimento.</dd>
+      <dt>Testes</dt><dd>86 testes automáticos passando, incluindo Portaria com 0, 2 e 10 chamados, foco pelo teclado, áreas de toque de 44 px, texto ampliado a 200% e “reduzir movimento”.</dd>
+      <dt>Dados</dt><dd>Todos fictícios: contas de teste, fornecedores e valores inventados para o mês de demonstração.</dd>
+    </dl>
+  </div>
+</section>
+</main>
+
+<script>
+{
+  const rolo = document.getElementById('rolo'), vp = document.getElementById('vp'), aparelho = document.getElementById('aparelho'), palco = document.getElementById('palco');
+  const menosMov = matchMedia('(prefers-reduced-motion: reduce)');
+  const NOMES = { sindico: 'Síndico', portaria: 'Portaria', iphone: 'iPhone', computador: 'Computador', claro: 'claro', escuro: 'escuro' };
+  const LARG = { iphone: 390, computador: 1440 };
+  const est = { papel: 'sindico', aparelho: 'iphone', tema: 'claro', rota: '#/' };
+  let TELAS = [], pilha = [], rolagemInicio = 0, aberturasVistas = new Set(), atual = null;
+
+  const doGrupo = () => TELAS.filter((x) => x.papel === est.papel && x.aparelho === est.aparelho && x.tema === est.tema);
+  function achar(rota) {
+    const g = doGrupo();
+    return g.find((t) => t.rota === rota) || g.find((t) => t.rota.split('?')[0] === rota.split('?')[0]) || null;
+  }
+  const pct = (v, total) => `${(v / total) * 100}%`;
+  const el = (tag, attrs = {}) => Object.assign(document.createElement(tag), attrs);
+
+  function alvo(l, ir) {
+    const b = el('button', { className: 'alvo', type: 'button' });
+    b.setAttribute('aria-label', l.nome);
+    b.addEventListener('click', (e) => { e.stopPropagation(); ir(l.href); });
+    return b;
+  }
+
+  function escala() {
+    const s = vp.clientWidth / LARG[est.aparelho];
+    aparelho.style.setProperty('--s', s);
+    return s;
+  }
+
+  function desenhar(tela, { voltarRolagem = 0 } = {}) {
+    atual = tela;
+    const W = LARG[tela.aparelho];
+    vp.style.background = tela.tema === 'escuro' ? '#111217' : '#F6F2E9';
+    vp.querySelectorAll('.fixo').forEach((f) => f.remove());
+    const pagina = el('div', { className: 'pagina' });
+    const img = el('img', { className: 'tela', src: tela.img, alt: `${tela.titulo || 'Tela'} — captura do app`, decoding: 'async' });
+    pagina.append(img);
+    const s = escala();
+    for (const l of tela.links.filter((x) => x.area === 'tela')) {
+      if (!achar(l.href)) continue;
+      const b = alvo(l, navegar);
+      Object.assign(b.style, { left: pct(l.x, W), top: pct(l.y, tela.altura), width: pct(l.l, W), height: pct(l.a, tela.altura) });
+      if (l.cartao) b.style.zIndex = 1;
+      pagina.append(b);
+    }
+    // Abertura da maquete: só na primeira vez de cada aparelho e tema, e nunca com "reduzir movimento".
+    const chave = `${tela.aparelho}-${tela.tema}`;
+    if (tela.maquete && tela.rota === '#/' && !menosMov.matches && !aberturasVistas.has(chave)) {
+      aberturasVistas.add(chave);
+      const m = tela.maquete, caixa = el('div', { className: 'abertura' });
+      Object.assign(caixa.style, { left: pct(m.x, W), top: pct(m.y, tela.altura), width: pct(m.l, W), height: pct(m.a, tela.altura) });
+      const v = el('video', { src: `maquete-${tela.aparelho}-${tela.tema}.mp4`, muted: true, playsInline: true, autoplay: true, preload: 'auto' });
+      v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+      const grad = el('i'); grad.style.backgroundImage = m.gradiente;
+      const sai = () => { caixa.style.opacity = 0; setTimeout(() => caixa.remove(), 340); };
+      v.addEventListener('ended', sai); v.addEventListener('error', () => caixa.remove());
+      setTimeout(() => { if (!v.currentTime) caixa.remove(); }, 1500);
+      caixa.append(v, grad); pagina.append(caixa);
+      v.play?.().catch(() => caixa.remove());
+    }
+    // Topo e barra de atalhos ficam fixos, como no app.
+    if (tela.topo) {
+      const topo = el('div', { className: 'fixo topo' });
+      Object.assign(topo.style, { height: `${tela.topo * s}px`, backgroundImage: `url("${tela.img}")` });
+      for (const l of tela.links.filter((x) => x.area === 'topo')) {
+        const b = alvo(l, navegar);
+        Object.assign(b.style, { left: pct(l.x, W), top: `${l.y * s}px`, width: pct(l.l, W), height: `${l.a * s}px` });
+        topo.append(b);
+      }
+      vp.append(topo);
+    }
+    if (tela.barra) {
+      const b0 = tela.barra, barra = el('div', { className: 'fixo barra' });
+      const emBaixo = b0.y > 100;
+      Object.assign(barra.style, { backgroundImage: `url("${b0.img}")`, height: `${b0.altura * s}px`, left: pct(b0.x, W), width: pct(b0.largura, W), right: 'auto' });
+      if (emBaixo) barra.style.bottom = 0; else barra.style.top = `${b0.y * s}px`;
+      for (const l of tela.links.filter((x) => x.area === 'barra')) {
+        if (!achar(l.href)) continue;
+        const b = alvo(l, navegar);
+        Object.assign(b.style, { left: pct(l.x, b0.largura), top: `${l.y * s}px`, width: pct(l.l, b0.largura), height: `${l.a * s}px` });
+        barra.append(b);
+      }
+      vp.append(barra);
+    }
+    const velha = rolo.firstElementChild;
+    const trocar = () => { rolo.replaceChildren(pagina); rolo.scrollTop = voltarRolagem; };
+    // A tela nova entra já decodificada (sem piscar em branco); a anterior esmaece enquanto isso.
+    const pronta = Promise.race([img.decode().catch(() => {}), new Promise((ok) => setTimeout(ok, 1200))]);
+    if (velha && !menosMov.matches) { velha.classList.add('saindo'); Promise.all([pronta, new Promise((ok) => setTimeout(ok, 170))]).then(trocar); } else pronta.then(trocar);
+    atualizarFicha();
+  }
+
+  function navegar(href, { semPilha = false } = {}) {
+    const t = achar(href);
+    if (!t) return piscar();
+    if (!semPilha && atual) pilha.push(atual.rota);
+    const deInicio = atual && atual.rota === '#/' && t.rota !== '#/';
+    if (deInicio) rolagemInicio = rolo.scrollTop;
+    est.rota = t.rota;
+    desenhar(t, { voltarRolagem: t.rota === '#/' && atual && atual.rota !== '#/' ? rolagemInicio : 0 });
+  }
+
+  function piscar() {
+    vp.classList.add('mostrar');
+    clearTimeout(piscar.t);
+    piscar.t = setTimeout(() => vp.classList.remove('mostrar'), 900);
+  }
+
+  function atualizarFicha() {
+    for (const g of document.querySelectorAll('.seg')) for (const b of g.querySelectorAll('button')) b.setAttribute('aria-pressed', String(est[g.dataset.chave] === b.dataset.v));
+    document.getElementById('onde-quem').textContent = `${NOMES[est.papel]} · ${NOMES[est.aparelho]} · tema ${NOMES[est.tema]}`;
+    document.getElementById('onde-tela').textContent = atual?.titulo || 'Início';
+    document.getElementById('voltar').disabled = !pilha.length;
+    const trilha = document.getElementById('trilha');
+    const vistos = new Set();
+    trilha.replaceChildren(...doGrupo().filter((t) => !t.rota.includes('?') && !vistos.has(t.titulo) && vistos.add(t.titulo)).map((t) => {
+      const b = el('button', { type: 'button', textContent: t.rota === '#/' ? `${t.titulo} (início)` : t.titulo });
+      b.setAttribute('aria-current', String(atual?.id === t.id));
+      b.addEventListener('click', () => navegar(t.rota));
+      return b;
+    }));
+    aparelho.className = est.aparelho === 'iphone' ? 'iphone' : 'monitor';
+    palco.classList.toggle('comp', est.aparelho === 'computador');
+  }
+
+  for (const g of document.querySelectorAll('.seg')) g.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    est[g.dataset.chave] = b.dataset.v;
+    if (g.dataset.chave !== 'tema') { pilha = []; est.rota = '#/'; rolagemInicio = 0; }
+    aparelho.className = est.aparelho === 'iphone' ? 'iphone' : 'monitor';
+    palco.classList.toggle('comp', est.aparelho === 'computador');
+    const t = achar(est.rota) || achar('#/');
+    const r = g.dataset.chave === 'tema' ? rolo.scrollTop : 0;
+    atual = null; desenhar(t, { voltarRolagem: r });
+  });
+  document.getElementById('voltar').addEventListener('click', () => { const r = pilha.pop(); if (r) navegar(r, { semPilha: true }); });
+  document.getElementById('inicio').addEventListener('click', () => navegar('#/'));
+  document.getElementById('mostrar').addEventListener('click', piscar);
+  rolo.addEventListener('click', piscar);
+  let largura = 0;
+  const observador = new ResizeObserver(() => {
+    if (!atual || Math.abs(vp.clientWidth - largura) < 2) return;
+    largura = vp.clientWidth;
+    const r = rolo.scrollTop, a = atual; atual = null; aberturasVistas.add(`${a.aparelho}-${a.tema}`); desenhar(a, { voltarRolagem: r });
+  });
+  observador.observe(vp);
+
+  // Antes e depois
+  const COMPARAR = [['central', 'Central do síndico · iPhone · claro'], ['central-escuro', 'Central do síndico · iPhone · escuro'], ['portaria', 'Portaria · iPhone · claro'],
+    ['portaria-escuro', 'Portaria · iPhone · escuro'], ['central-desktop', 'Central · computador · claro'], ['central-desktop-escuro', 'Central · computador · escuro'],
+    ['portaria-desktop', 'Portaria · computador'], ['manutencoes', 'Manutenções · iPhone'], ['financeiro', 'Financeiro · iPhone'], ['administrativo', 'Administrativo · iPhone'],
+    ['juridico', 'Jurídico · iPhone'], ['obras', 'Obras · iPhone']];
+  const car = document.getElementById('carrossel');
+  car.append(...COMPARAR.map(([id, t]) => { const f = el('figure'); f.append(el('img', { src: `comparacao/${id}.jpg`, alt: `Antes e depois: ${t}`, loading: 'lazy' }), el('figcaption', { textContent: t })); return f; }));
+  const passo = (d) => { const f = car.querySelector('figure'); car.scrollBy({ left: d * (f.getBoundingClientRect().width + 16), behavior: menosMov.matches ? 'auto' : 'smooth' }); };
+  document.getElementById('car-ant').addEventListener('click', () => passo(-1));
+  document.getElementById('car-prox').addEventListener('click', () => passo(1));
+  car.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); passo(1); } if (e.key === 'ArrowLeft') { e.preventDefault(); passo(-1); } });
+
+  fetch('telas.json').then((r) => r.json()).then((j) => { TELAS = j.telas; largura = vp.clientWidth; desenhar(achar('#/')); })
+    .catch(() => { rolo.textContent = 'Não foi possível carregar as telas da prévia.'; });
+}
+</script>
+</body>
+</html>

@@ -253,6 +253,9 @@ test('movimento normal: abertura só na primeira vez da sessão; a peça viaja d
   await pg.click('[data-teste="voltar-central"]');
   await pronto(pg);
   assert.equal(await pg.evaluate(() => window.__transicoes), 2, 'ida e volta com transição');
+  // De volta à Central no mesmo ponto: o cartão de onde a pessoa saiu está à vista (a peça volta para ele).
+  const volta = await pg.locator('[data-teste="cartao-manutencoes"]').boundingBox();
+  assert.ok(volta.y >= 0 && volta.y < IPHONE.viewport.height - 100, `cartão de Manutenções à vista ao voltar (y=${volta.y})`);
   assert.equal(await pg.evaluate(() => window.__abertura), 1, 'ao voltar à Central a abertura não se repete');
   assert.equal(await pg.locator('[data-teste="cartao-manutencoes"] .peca').evaluate((e) => e.style.viewTransitionName), 'peca-manutencoes');
   await pg.context().close();

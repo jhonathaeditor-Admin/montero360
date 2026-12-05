@@ -45,6 +45,7 @@ Rodam contra o Supabase local, um de cada vez (compartilham o banco). Os scripts
 ## Documentação
 
 - [docs/RELATORIO-ENTREGA.md](docs/RELATORIO-ENTREGA.md) — o que foi feito, onde abrir, o que foi testado, o que falta
+- [docs/REDESENHO.md](docs/REDESENHO.md) — redesenho visual: o que mudou, arte 3D, testes, capturas e prévia
 - [docs/MAPA-FUNCOES.md](docs/MAPA-FUNCOES.md) — cada função do app antigo e onde ela está na versão nova
 - [docs/MIGRACOES.md](docs/MIGRACOES.md) — migrações do banco: ordem, aplicação e reversão
 - [docs/MIGRACAO.md](docs/MIGRACAO.md) — migração dos dados do app antigo, com conferência e reversão
