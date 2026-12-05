@@ -4,7 +4,8 @@ import { estado, ROTULO_PAPEL } from './estado.js';
 import { brl, dataBR, h, hojeISO, ICONES_SETOR, ROTULOS_SETOR, selo } from './ui.js';
 
 function linha(rotulo, valor, tom) {
-  return h('div', { class: 'linha-resumo' }, h('span', {}, rotulo), tom ? selo(valor, tom) : h('span', { class: 'num' }, valor));
+  return h('div', { class: 'linha-resumo' }, h('span', {}, rotulo), tom ? selo(valor, tom)
+    : h('span', { class: /[a-zà-ú]/i.test(String(valor).replace(/^R\$/, '')) ? 'texto-valor' : 'num' }, valor));
 }
 
 function cartao(setor, linhas, alerta) {

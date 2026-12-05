@@ -130,6 +130,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .cartao .resumo { display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .linha-resumo { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 15px; color: var(--texto2); }
 .linha-resumo strong { color: var(--texto); font-family: 'DM Mono', monospace; font-variant-numeric: tabular-nums; font-weight: 500; }
+.linha-resumo .texto-valor { color: var(--texto); text-align: right; }
 .cartao .entrar { margin-top: 4px; background: color-mix(in srgb, var(--cor-setor) 22%, var(--sup)); border: 1px solid var(--cor-setor); color: var(--texto); }
 .cartao .entrar:hover { background: color-mix(in srgb, var(--cor-setor) 34%, var(--sup)); }
 
