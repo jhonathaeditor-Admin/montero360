@@ -114,6 +114,7 @@ test('fechar novembro: justificativa obrigatória, confirmação única (idempot
   const indice = execFileSync('unzip', ['-p', zip, 'indice.csv'], { encoding: 'utf8' });
   assert.ok(indice.startsWith('﻿'), 'CSV com BOM para abrir certo no Excel');
   assert.match(indice, /"Nota pendente";"Jardineiro emite a nota até o dia 10 \(teste\)"/);
+  assert.match(indice, /"Jardinagem Fictícia";"\d{2}\.\d{3}\.\d{3}\/0001-\d{2}"/, 'CNPJ formatado (o Excel não converte em número)');
   // PDF do conselho: totais, pendências destacadas com justificativa, quem fechou
   const [dp] = await Promise.all([pg.waitForEvent('download'), pg.click('[data-teste="baixar-pdf"]')]);
   const texto = execFileSync('pdftotext', ['-layout', await dp.path(), '-'], { encoding: 'utf8' });

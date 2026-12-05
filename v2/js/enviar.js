@@ -272,6 +272,7 @@ export async function telaConferencia({ id, params }) {
     else if (r.resultado?.startsWith('ja_')) linhas.push('Este documento já tinha sido conferido.');
     else {
       linhas.push('Documento conferido e salvo.');
+      if (r.pagamento_id && (r.retroativo || r.pagamento_status === 'em_revisao')) tom = 'ambar';
       if (r.pagamento_id) linhas.push(r.retroativo ? 'Pagamento com data de um caixa já encerrado: foi para revisão (não entrou no caixa sem sua decisão).' : r.pagamento_status === 'em_revisao' ? 'Pagamento registrado, mas foi para revisão (possível duplicidade).' : 'Pagamento registrado no caixa pela data efetiva.');
       const a = r.associacao?.resultado;
       if (a === 'vinculado') linhas.push(`Vínculo automático feito: ${r.associacao.motivo ?? 'valor, CPF/CNPJ e datas compatíveis, único candidato.'}`);
@@ -279,7 +280,7 @@ export async function telaConferencia({ id, params }) {
       else if (a === 'sem_par' && r.pagamento_id) linhas.push('Ainda sem nota correspondente: aparece como “Nota pendente” até a nota chegar.');
       else if (a === 'sem_par') linhas.push('Ainda sem pagamento correspondente: a nota fica aguardando pagamento.');
     }
-    limpar(tela.area, etapas(3), aviso(r.resultado === 'duplicado' ? 'Já registrado' : 'Pronto', linhas.join(' '), tom),
+    limpar(tela.area, etapas(3), aviso(r.resultado === 'duplicado' ? 'Já registrado' : tom === 'ambar' ? 'Salvo — falta uma decisão sua' : 'Pronto', linhas.join(' '), tom),
       h('div', { class: 'acoes', 'data-teste': 'resultado-conferencia' },
         h('a', { class: 'btn', href: `#/documento/${id}` }, 'Ver documento'),
         r.pagamento_id ? h('a', { class: 'btn', href: `#/pagamento/${r.pagamento_id}` }, 'Ver pagamento') : null,

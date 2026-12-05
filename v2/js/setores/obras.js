@@ -120,11 +120,17 @@ async function abaIdeias(area, params) {
       if (status !== 200) { toast(json.mensagem || 'Não foi possível expandir agora.', 'erro'); return; }
       expansao.textContent = json.texto; toast('Ideia desenvolvida.', 'ok');
     }, 'Pensando…') }, i.expansao_ia ? '✨ Desenvolver de novo' : '✨ Desenvolver com IA');
+    // Trocar a categoria depois de salva (como no app antigo).
+    const categoria = seletor(Object.entries(CATEGORIAS), i.categoria, { class: 'seletor-pequeno', 'aria-label': 'Categoria da ideia', 'data-teste': 'ideia-mudar-categoria' });
+    categoria.addEventListener('change', async () => {
+      try { dados(await sb.from('m360_ideias').update({ categoria: categoria.value }).eq('id', i.id)); toast('Categoria alterada.', 'ok'); }
+      catch (e) { categoria.value = i.categoria; toastErro(e); }
+    });
     const alternar = async () => {
       try { dados(await sb.from('m360_ideias').update({ arquivada: !arquivadas, arquivada_em: arquivadas ? null : new Date().toISOString() }).eq('id', i.id)); toast(arquivadas ? 'Ideia restaurada.' : 'Ideia arquivada.', 'ok'); ir('/s/obras', { aba: 'ideias', arquivadas: arquivadas ? '1' : '' }); } catch (e) { toastErro(e); }
     };
     area.append(h('div', { class: 'bloco', 'data-teste': 'item-ideia' },
-      h('div', { class: 'chips' }, selo(CATEGORIAS[i.categoria]), h('small', { class: 'texto2' }, dataHoraBR(i.criado_em)), i.autor_desconhecido ? selo('autor desconhecido') : null),
+      h('div', { class: 'chips' }, arquivadas ? selo(CATEGORIAS[i.categoria]) : categoria, h('small', { class: 'texto2' }, dataHoraBR(i.criado_em)), i.autor_desconhecido ? selo('autor desconhecido') : null),
       h('p', { style: { whiteSpace: 'pre-wrap' } }, i.texto), expansao,
       h('div', { class: 'acoes' }, arquivadas ? null : bExp, h('button', { class: 'btn pequeno', 'data-teste': arquivadas ? 'restaurar-ideia' : 'arquivar-ideia', onclick: alternar }, arquivadas ? '↩︎ Restaurar' : '🗄️ Arquivar'))));
   }

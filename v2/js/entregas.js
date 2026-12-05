@@ -8,6 +8,9 @@ import { PageSizes, PDFDocument, rgb, StandardFonts } from '../../vendor/pdf-lib
 const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 export const brl = (c) => fmtBRL.format(Number(c) / 100).replace(/ /g, ' ');
 export const dataBR = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
+// CPF/CNPJ com pontuação: no índice CSV, só dígitos virariam número no Excel (notação científica, zero à esquerda perdido).
+export const docFiscal = (d) => (!d ? '' : d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
+  : d.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : d);
 const FORMA = { pix: 'Pix', boleto: 'Boleto', transferencia: 'Transferência', dinheiro: 'Dinheiro', cartao: 'Cartão', debito_automatico: 'Débito automático', outro: 'Outro' };
 const SITUACAO = { conferido: 'Conferido', nota_pendente: 'Nota pendente', nota_parcial: 'Nota parcial' };
 const TIPO = { nota_fiscal: 'Nota fiscal', cupom_fiscal: 'Cupom fiscal', comprovante_pix: 'Comprovante Pix', comprovante_pagamento: 'Comprovante', boleto: 'Boleto', recibo: 'Recibo', contrato: 'Contrato', orcamento: 'Orçamento', outro: 'Outro' };
@@ -31,7 +34,7 @@ export function planoZip(retrato) {
   const linhas = [['Lançamento', 'Data do pagamento', 'Favorecido', 'CPF/CNPJ', 'Valor', 'Forma', 'Situação', 'Justificativa', 'Arquivo', 'Tipo do arquivo', 'Nº nota', 'Emissão'].map(csv).join(';')];
   for (const p of retrato.pagamentos) {
     const pasta = `${seq3(p.seq)} - ${p.data_pagamento} - ${nomeSeguro(p.favorecido, 40)} - ${brl(p.valor_centavos).replace(/[^\d,]/g, '')}`;
-    const base = [seq3(p.seq), dataBR(p.data_pagamento), p.favorecido, p.favorecido_doc ?? '', brl(p.valor_centavos), FORMA[p.forma] ?? p.forma, SITUACAO[p.situacao] ?? p.situacao, p.justificativa ?? p.justificativa_manual ?? ''];
+    const base = [seq3(p.seq), dataBR(p.data_pagamento), p.favorecido, docFiscal(p.favorecido_doc), brl(p.valor_centavos), FORMA[p.forma] ?? p.forma, SITUACAO[p.situacao] ?? p.situacao, p.justificativa ?? p.justificativa_manual ?? ''];
     if (!p.documentos.length) linhas.push([...base, '(sem arquivo)', '', '', ''].map(csv).join(';'));
     for (const [i, d] of p.documentos.entries()) {
       if (!d.arquivo) { linhas.push([...base, '(original indisponível)', TIPO[d.tipo] ?? d.tipo, d.numero ?? '', dataBR(d.data_emissao)].map(csv).join(';')); continue; }

@@ -263,10 +263,15 @@ begin
     end if;
     v_dias := p.data_pagamento - d.data_emissao;
     v_motivo := format('Associação automática: valor igual (%s); CPF/CNPJ do emitente da nota igual ao do favorecido (%s); '
-                       || 'pagamento %s após a emissão (%s → %s); único par possível.',
-                       public.m360_brl(p.valor_centavos), d.emitente_doc,
-                       case when v_dias = 0 then 'no mesmo dia' when v_dias > 0 then v_dias || ' dia(s)'
-                            else abs(v_dias) || ' dia(s) antes' end,
+                       || '%s (%s → %s); único par possível.',
+                       public.m360_brl(p.valor_centavos),
+                       case length(d.emitente_doc)
+                         when 14 then regexp_replace(d.emitente_doc, '^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$', '\1.\2.\3/\4-\5')
+                         when 11 then regexp_replace(d.emitente_doc, '^(\d{3})(\d{3})(\d{3})(\d{2})$', '\1.\2.\3-\4')
+                         else d.emitente_doc end,
+                       case when v_dias = 0 then 'pagamento no mesmo dia da emissão'
+                            when v_dias > 0 then 'pagamento ' || v_dias || ' dia(s) após a emissão'
+                            else 'pagamento ' || abs(v_dias) || ' dia(s) antes da emissão' end,
                        to_char(d.data_emissao, 'DD/MM/YYYY'), to_char(p.data_pagamento, 'DD/MM/YYYY'));
     v := public.m360_criar_vinculo(d.id, p.id, p.valor_centavos, 'automatico', v_motivo);
     return jsonb_build_object('resultado', 'vinculado', 'vinculo_id', v.id, 'documento_id', d.id,

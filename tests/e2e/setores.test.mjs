@@ -97,6 +97,9 @@ test('Obras: aprovado × pago × saldo, excesso destacado; ideias arquivadas e r
   await pg.click('[data-teste="salvar-ideia"]');
   const ideia = pg.locator('[data-teste="item-ideia"]', { hasText: 'Bicicletário coberto' });
   await ideia.waitFor();
+  await ideia.locator('[data-teste="ideia-mudar-categoria"]').selectOption('eventos');
+  await pg.waitForSelector('text=Categoria alterada.');
+  assert.equal(sql(`select categoria from public.m360_ideias where texto like 'Bicicletário%'`), 'eventos', 'categoria trocada depois de salva');
   await ideia.locator('[data-teste="arquivar-ideia"]').click();
   await ideia.waitFor({ state: 'detached' });
   await pg.click('[data-teste="ver-arquivadas"]');
