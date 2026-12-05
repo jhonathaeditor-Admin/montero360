@@ -286,3 +286,25 @@ details.bloco[open] > summary::after { content: '▴'; }
 @media (max-width: 480px) { main { padding: 12px; } .setor-cab h1 { font-size: 21px; } .quem { display: none; } }
 @media print { .topo, .atalhos, .voltar-central { display: none !important; } body { padding: 0; } }
 select.seletor-pequeno { width: auto; min-height: 34px; padding: 2px 10px; font-size: 14px; font-weight: 600; border-radius: 20px; background: var(--sup2); border: 1px solid var(--borda); color: var(--texto); }
+
+/* Campos fora de .campo (filtros, buscas): o mesmo desenho, com especificidade zero para não sobrepor estilos próprios. */
+:where(input:not([type=checkbox], [type=radio], [type=file], [type=hidden], [type=range]), select, textarea) {
+  min-height: 48px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--borda2); background: var(--sup2);
+  color: var(--texto); font: inherit; font-size: 16px;
+}
+:where(input:not([type=checkbox], [type=radio], [type=file], [type=hidden], [type=range]), select, textarea):focus {
+  outline: none; border-color: var(--ouro); box-shadow: 0 0 0 3px var(--ouro-fundo);
+}
+.acoes + .chips { margin-top: 12px; }
+/* Busca do Administrativo: linhas de campos ocupam a largura toda. */
+form.bloco.busca { display: block; }
+form.bloco.busca > * + * { margin-top: 14px; }
+.aviso + .bloco { margin-top: 12px; }
+/* Aprovado · Pago · Saldo: três colunas; no celular, uma linha cada (rótulo à esquerda, valor à direita). */
+.metricas.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 520px) {
+  .metricas.tres { grid-template-columns: 1fr; gap: 6px; }
+  .metricas.tres .metrica { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 10px 14px; }
+  .metricas.tres .metrica > small { margin: 0; }
+  .metricas.tres .metrica > b { font-size: 18px; white-space: nowrap; }
+}

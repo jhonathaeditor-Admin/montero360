@@ -15,7 +15,8 @@
     "test:funcoes": "node --test --test-concurrency=1 \"tests/funcoes/*.test.mjs\"",
     "test:migracao": "node --test --test-concurrency=1 \"tests/migracao/*.test.mjs\"",
     "migracao": "node scripts/migracao/migrar.mjs",
-    "mes-ficticio": "node scripts/dev/mes-ficticio.mjs"
+    "mes-ficticio": "node scripts/dev/mes-ficticio.mjs",
+    "vitrine-iphone": "node scripts/dev/vitrine-iphone.mjs"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

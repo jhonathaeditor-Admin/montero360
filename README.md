@@ -26,6 +26,8 @@ npm run dev               # http://127.0.0.1:8360/v2/
 
 Para ver um mês inteiro pronto para fechar: `npm run mes-ficticio` (zera os dados `m360` do banco **local** e monta
 novembro/2026 com documentos fictícios) e siga [docs/ROTEIRO-MES-FICTICIO.md](docs/ROTEIRO-MES-FICTICIO.md).
+Depois dele, `npm run vitrine-iphone` acrescenta dados fictícios aos outros setores e grava as telas no tamanho do
+iPhone em `saida/iphone/`.
 
 As funções de IA usam a chave `ANTHROPIC_API_KEY` **só no servidor** (Supabase Secrets). Sem ela, tudo funciona com
 preenchimento manual.

@@ -21,7 +21,7 @@ export async function telaObras({ params }) {
 }
 
 function numerosObra(o) {
-  return h('div', { class: 'metricas' },
+  return h('div', { class: 'metricas tres' },
     h('div', { class: 'metrica' }, h('small', {}, 'Aprovado'), h('b', { class: 'num' }, brl(o.valor_aprovado_centavos))),
     h('div', { class: 'metrica' }, h('small', {}, 'Pago'), h('b', { class: 'num' }, brl(o.pago_centavos))),
     h('div', { class: 'metrica' }, h('small', {}, o.excesso_centavos > 0 ? 'Excedeu' : 'Saldo'),
