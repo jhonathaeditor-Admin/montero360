@@ -59,14 +59,14 @@ const mb = (bytes) => `${(bytes / 1048576).toLocaleString('pt-BR', { maximumFrac
 // ---------------------------------------------------------------------------------------------------------------
 // Vista LEVE: quadros da órbita carregados por proximidade do ângulo atual; vídeos para as tomadas.
 //
-// Camadas da .palco-cena, de baixo para cima: a vista da órbita, o quadro final (repouso) de uma tomada, os dois
-// vídeos (buffer duplo das sequências) e o quadro congelado. O quadro final só acende no POUSO real (por baixo do
-// último quadro do vídeo, que é o mesmo) — nunca por baixo de um vídeo em curso, onde um quadro sem pintura o
-// deixaria à mostra no meio do voo. Um trecho interrompido (outro destino, Central) congela o último quadro decodificado num
+// Camadas da .palco-cena, de baixo para cima: a vista da órbita, o quadro final (repouso) de uma tomada, os dois vídeos
+// (buffer duplo das sequências) e o quadro congelado. O quadro final só acende no POUSO real (por baixo do último
+// quadro do vídeo, que é o mesmo) — nunca por baixo de um vídeo em curso, onde um quadro sem pintura o deixaria à
+// mostra no meio do voo. Um trecho interrompido (outro destino, Central) congela o último quadro decodificado num
 // canvas por cima de tudo, e a chegada seguinte dissolve a partir dele: o destino abandonado não acende.
 //
-// Quanto antes do fim do ÚLTIMO trecho de uma chegada o título e o dado entram: o evento 'desacelerando' na
-// .palco-cena (chegarAoSetor escuta). É quando a câmera desacelera para o pouso; o 3D em alta dispara o mesmo evento no mesmo
+// Quanto antes do fim do ÚLTIMO trecho de uma chegada o título e o dado entram: o evento 'desacelerando' na .palco-cena
+// (chegarAoSetor escuta). É quando a câmera desacelera para o pouso; o 3D em alta dispara o mesmo evento no mesmo
 // elemento quando faltam esses segundos da animação da tomada. Sem vídeo (ou com movimento reduzido), na hora.
 export const DESACELERACAO = 0.8;
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -191,7 +191,8 @@ class VistaLeve {
   avisarDesaceleracao(nome) { this.caixa.dispatchEvent(new CustomEvent('desacelerando', { detail: { tomada: nome } })); }
   /**
    * Vigia o vídeo `v` (o ÚLTIMO trecho de uma chegada) e avisa a desaceleração quando faltam DESACELERACAO s para o
-   * fim, uma vez. `agora()` avisa já (se ainda não avisou: fim sem o aviso); `cancelar()` desiste (trecho interrompido).
+   * fim, uma vez. `agora()` avisa já (se ainda não avisou: fim sem o aviso); `cancelar()` desiste (trecho
+   * interrompido).
    */
   vigiarDesaceleracao(v, nome) {
     let feito = false;
