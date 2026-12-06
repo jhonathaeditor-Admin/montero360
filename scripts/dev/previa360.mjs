@@ -9,7 +9,7 @@
 // o condomínio, Explorar, chegadas, gesto lateral, qualidade Leve/Alta, Jurídico (busca e toque; histórico das unidades
 // gravadas). Escritas (enviar documento, abrir chamado, salvar) respondem "prévia: nada é gravado".
 import { createRequire } from 'node:module';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONTAS_TESTE } from '../../tests/apoio.mjs';
 import { montarEntrega } from './entrega360.mjs';
@@ -139,6 +139,31 @@ function montar() {
   for (const d of ['css', 'js', 'fontes', 'icones', 'arte', 'cena']) if (existsSync(join(RAIZ, 'v2', d))) cpSync(join(RAIZ, 'v2', d), join(SAIDA, 'v2', d), { recursive: true });
   // nada de arquivos de teste/perfil do 3D na prévia
   rmSync(join(SAIDA, 'v2/cena/alta/_perfil.js'), { force: true });
+  // só WebP na arte antiga (o visualizador de artefatos não revisa AVIF para compartilhar fora da organização)
+  const arteJs = join(SAIDA, 'v2/js/arte.js');
+  const arteSrc = readFileSync(arteJs, 'utf8');
+  if (!arteSrc.includes('function fonte(modelo, tipo, media) {\n')) throw new Error('arte.js mudou: revisar o filtro de AVIF da prévia');
+  writeFileSync(arteJs, arteSrc.replace('function fonte(modelo, tipo, media) {\n', "function fonte(modelo, tipo, media) {\n  if (tipo === 'image/avif') return null; // prévia: só WebP\n"));
+  for (const f of readdirSync(join(SAIDA, 'v2/arte'))) if (f.endsWith('.avif')) rmSync(join(SAIDA, 'v2/arte', f));
+  // Só o que o app carrega: os módulos da cena chegam empacotados no 3D em alta (unidades/projeção ficam soltos) e a
+  // arte antiga de maquete, peças e portão não é mais usada (o visualizador de artefatos limita 512 arquivos).
+  for (const d of ['v2/js/cena/modelo', 'v2/js/cena/pecas']) rmSync(join(SAIDA, d), { recursive: true, force: true });
+  for (const f of ['v2/js/cena/pecas.mjs', 'v2/js/cena/tomadas.mjs', 'v2/js/cena/visor3d.js']) rmSync(join(SAIDA, f), { force: true });
+  for (const f of readdirSync(join(SAIDA, 'v2/arte'))) if (/^(maquete|peca|portao)-/.test(f)) rmSync(join(SAIDA, 'v2/arte', f));
+  // 3D em alta sem as texturas pré-assadas (pacotes .bin não são servidos pelo visualizador de artefatos): o visor
+  // gera as mesmas texturas no navegador. O tamanho anunciado no aviso desconta os pacotes.
+  const TEX = join(SAIDA, 'v2/cena/alta/tex');
+  if (existsSync(TEX)) {
+    const indice = JSON.parse(readFileSync(join(TEX, 'indice.json'), 'utf8'));
+    const manArq = join(SAIDA, 'v2/cena/manifesto.json'), man = JSON.parse(readFileSync(manArq, 'utf8'));
+    if (man.alta && indice.pacotes) {
+      man.alta.bytes -= indice.pacotes.cheia?.bytes ?? 0;
+      man.alta.bytes_celular -= indice.pacotes.meia?.bytes ?? 0;
+      man.alta.texturas_pre_assadas = false;
+      writeFileSync(manArq, JSON.stringify(man, null, 1));
+    }
+    rmSync(TEX, { recursive: true, force: true });
+  }
   cpSync(join(RAIZ, 'v2/manifest.webmanifest'), join(SAIDA, 'v2/manifest.webmanifest'));
   mkdirSync(join(SAIDA, 'vendor'), { recursive: true });
   for (const f of ['supabase.js', 'jszip.js', 'pdf-lib.js']) cpSync(join(RAIZ, 'vendor', f), join(SAIDA, 'vendor', f));
@@ -151,7 +176,7 @@ function montar() {
   let html = readFileSync(join(RAIZ, 'v2/index.html'), 'utf8');
   html = html.replace('<link rel="stylesheet" href="css/app.css">', '<script src="previa.js"></script>\n<link rel="stylesheet" href="css/app.css">');
   // aviso permanente: prévia com dados fictícios
-  html = html.replace('</body>', '<div style="position:fixed;left:8px;top:calc(62px + env(safe-area-inset-top));z-index:30;font:600 11px/1.3 system-ui,sans-serif;padding:3px 8px;border-radius:999px;background:#c2410c;color:#fff;pointer-events:none">Prévia · dados fictícios · nada é gravado</div>\n</body>');
+  html = html.replace('</body>', '<div style="position:fixed;right:8px;bottom:calc(var(--atalhos-h, 0px) + 8px + env(safe-area-inset-bottom));z-index:30;font:600 11px/1.3 system-ui,sans-serif;padding:3px 8px;border-radius:999px;background:#c2410c;color:#fff;pointer-events:none">Prévia · dados fictícios · nada é gravado</div>\n</body>');
   writeFileSync(join(SAIDA, 'v2/index.html'), html);
   // página de entrada: abrir a Central, renders mestres, gravação e câmera C (sem material privado)
   return montarEntrega(SAIDA).then((r) => console.log(`prévia montada em ${SAIDA} (${Object.keys(g.respostas).length} respostas gravadas; entrada: ${r.mestres} mestres, ${r.videos} gravações${r.percurso ? ', percurso' : ''})`));

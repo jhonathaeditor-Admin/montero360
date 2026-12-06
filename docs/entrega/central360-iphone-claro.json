@@ -1,0 +1,39 @@
+{
+ "aparelho": "iPhone 13 emulado (390 × 664, DPR 3, Chromium/Playwright)",
+ "tema": "claro",
+ "qualidade": "leve",
+ "roteiro": [
+  {
+   "nome": "primeiro quadro da Central",
+   "s": 0
+  },
+  {
+   "nome": "giro",
+   "s": 4.6
+  },
+  {
+   "nome": "entrada direta no Financeiro",
+   "s": 7.2
+  },
+  {
+   "nome": "gesto lateral → Jurídico",
+   "s": 11.1
+  },
+  {
+   "nome": "Jurídico: busca B3-204 (unidade com histórico fictício)",
+   "s": 15.5
+  },
+  {
+   "nome": "Manutenções",
+   "s": 21.8
+  },
+  {
+   "nome": "Manutenções → Obras",
+   "s": 23.3
+  },
+  {
+   "nome": "fim",
+   "s": 25.8
+  }
+ ]
+}

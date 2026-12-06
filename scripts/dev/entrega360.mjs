@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
 const sharp = require('sharp');
@@ -33,7 +34,8 @@ export async function montarEntrega(SAIDA) {
   }
   const perc = join(RAIZ, 'saida/cena360/inspecao/claro/percurso.mp4');
   const temPercurso = existsSync(perc);
-  if (temPercurso) copyFileSync(perc, join(E, 'percurso-claro.mp4'));
+  // câmera C: o mestre de inspeção (≈ 16 MB) é recomprimido para a prévia e para o Git
+  if (temPercurso) execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', perc, '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(E, 'percurso-claro.mp4')]);
 
   const heroi = mestres.find((m) => m.arq === 'mestre-4k-claro'), heroiN = mestres.find((m) => m.arq === 'mestre-4k-escuro');
   const cartaoMestre = (m) => `<figure class="cartao${m.l < m.a ? ' alto' : ''}"><a href="entrega/${m.arq}.jpg"><img src="entrega/${m.arq}-tela.jpg" alt="${esc(m.titulo)}" loading="lazy" width="${m.l}" height="${m.a}"></a>
@@ -146,6 +148,6 @@ ${temPercurso ? `<section class="band" id="percurso"><div class="max">
     copyFileSync(join(E, `${v.nome}.mp4`), join(DOCS, `${v.nome}.mp4`));
     if (existsSync(join(G, `${v.nome}.json`))) copyFileSync(join(G, `${v.nome}.json`), join(DOCS, `${v.nome}.json`));
   }
-  if (temPercurso) copyFileSync(perc, join(DOCS, 'percurso-claro.mp4'));
+  if (temPercurso) copyFileSync(join(E, 'percurso-claro.mp4'), join(DOCS, 'percurso-claro.mp4'));
   return { mestres: mestres.length, videos: videos.length, percurso: temPercurso };
 }

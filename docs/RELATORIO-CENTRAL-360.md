@@ -4,9 +4,11 @@ Branch `claude/central-360`. Nada foi publicado em produção nem contratado. De
 
 ## 1. Onde abrir
 
-- **Prévia navegável** (sem servidor; respostas gravadas de um banco local com dados fictícios; nada é gravado): página
-  privada no claude.ai, link na mensagem de entrega. A página de entrada tem “Abrir a Central”, os renders mestres, a
-  gravação curta e a câmera C. Montada por `node scripts/dev/previa360.mjs`.
+- **Prévia navegável** (sem servidor; respostas gravadas de um banco local com dados fictícios; nada é gravado):
+  https://claude.ai/artifact/KkZwhcV8RPVRehwf4Z22La — página privada (só o dono abre até compartilhar). A entrada tem
+  “Abrir a Central”, os renders mestres, as gravações e a câmera C. Montada por `node scripts/dev/previa360.mjs`. Na
+  prévia o 3D em alta gera as texturas no navegador (o visualizador não serve os pacotes `.bin`), por isso anuncia
+  1,0 MB em vez de 1,8/4,1 MB.
 - **App de desenvolvimento** (Supabase local): `supabase start`, `npm run mes-ficticio`, `npm run dev`, abrir
   http://127.0.0.1:8360/v2/ e entrar como `sindico.teste` (senha de teste em `scripts/dev/ambiente.mjs`). A página
   inicial já é a Central 360°.
@@ -15,7 +17,9 @@ Branch `claude/central-360`. Nada foi publicado em produção nem contratado. De
   `v2/cena/manifesto.json`. 3D em alta em `v2/cena/alta/`.
 - **Mestres de inspeção**: `docs/entrega/mestre-4k-<tema>.jpg` (3840 × 2160) e `mestre-vertical-<tema>.jpg`
   (1080 × 1920); os PNG originais ficam em `saida/cena360/mestres/` ao rodar o render.
-- **Gravação curta**: `docs/entrega/central360-iphone-claro.mp4` (roteiro com tempos no `.json` ao lado).
+- **Gravações curtas**: `docs/entrega/central360-iphone-claro.mp4` (27 s) e `central360-computador-claro.mp4`
+  (roteiro com tempos no `.json` ao lado): giro, entrada direta no Financeiro, gesto lateral até o Jurídico, busca da
+  B3-204 com a ficha, Manutenções → Obras. Câmera C: `docs/entrega/percurso-claro.mp4`.
 - **Cena-mestre**: código em `v2/js/cena/` (fonte editável) + `node scripts/cena360/exportar-glb.mjs` →
   `saida/cena360/mestre/spazio-montero.glb` (metros, 99 malhas, 17 câmeras nomeadas A–E). Reprodução completa em
   `docs/CENTRAL-360.md`.
@@ -62,7 +66,44 @@ câmera baixa (2,1–2,5 m do chão), sem colisões.
 
 ## 3. Medições
 
-MEDICOES
+### Leve × 3D em alta na mesma câmera (`node scripts/dev/comparar360.mjs`)
+
+Captura da cena do app sem a interface, primeiro no modo leve (quadro pré-renderizado) e depois no 3D em alta, no
+mesmo lugar. Chromium com WebGL por software, tema claro.
+
+| Caso | Palco | Deslocamento | Correlação de bordas | Luminância média (leve × alta) | R − B (leve × alta) |
+|---|---|---|---|---|---|
+| Central, computador | 1148 × 630 | 0 px | 0,994 | 136,0 × 134,9 | 6,5 × 7,7 |
+| Central, iPhone 13 emulado | 390 × 536 pt | 0 px | 0,979 | 129,1 × 127,7 | 0,1 × 1,6 |
+| Obras (fileira coberta) | 1148 × 522 | 0 px | 0,992 | 90,8 × 91,3 | −10,8 × −11,3 |
+| Jurídico (volumetria) | 1148 × 522 | 0 px | 0,996 | 140,6 × 138,9 | 9,7 × 10,7 |
+
+A primeira rodada mostrou desvios de 5 a 29 px nos setores: o 3D em alta enquadrava para a proporção do palco, e o
+quadro leve é uma imagem 3:4 ou 16:9 recortada pelo CSS. O visor passou a calcular as tomadas na proporção da imagem
+e a aplicar o mesmo recorte; as folhas lado a lado ficam em `saida/comparacao-360/`.
+
+### Abertura, giro, Explorar e 3D em alta (`node scripts/dev/medir360.mjs`)
+
+Chromium (Playwright) sem GPU, WebGL por software; servidor de desenvolvimento sem compressão; cache desligado.
+**Não equivale a um iPhone físico, que não foi testado.**
+
+| Aparelho | Rede | CPU | 1º quadro da Central | Bytes até ele | Toque → nova vista | Giro arrastado | Explorar (toque → vídeo) | 3D em alta (Baixar → cena) |
+|---|---|---|---|---|---|---|---|---|
+| iPhone 13 emulado (390 × 664) | 4G lenta (150 ms, 1,6 Mbps) | 4× mais lenta | 4,5 s | 693 KB | 6 ms | 60 qps, maior intervalo 33 ms, 30 vistas | 1,5 s | 15,9 s, 1,86 MB |
+| iPhone 13 emulado | Wi-Fi (20 ms, 30 Mbps) | 4× mais lenta | 0,6 s | 729 KB | 7 ms | 60 qps, 17 ms, 30 vistas | 0,6 s | 10,4 s, 1,86 MB |
+| Computador 1440 × 900 | sem limite | sem limite | 0,16 s | 722 KB | 1 ms | 60 qps, 17 ms, 30 vistas | 0,56 s | 9,0 s, 4,17 MB |
+
+Antes desta rodada o primeiro quadro na 4G lenta levava 7,2 s (1,21 MB): JSZip e pdf-lib (≈ 520 KB) eram baixados na
+abertura e agora só vêm quando uma entrega é gerada. O tempo do 3D em alta aqui é dominado pela renderização por
+software; num aparelho com GPU deve ser menor, mas isso não foi medido.
+
+### Testes
+
+- Unidade 21/21, regras do banco 19/19, funções 14/14, migração 5/5, ponta a ponta 42/42 (Playwright, iPhone e
+  computador), mais o fechamento (ZIP/PDF) depois do carregamento sob demanda.
+- Renders: 60 vídeos conferidos (quadros e cadência 24/s), 15 tomadas e 9 poses do Jurídico por tema e formato.
+- Prévia: aberta no visualizador de artefatos — Central no modo leve e busca da B3-204 com o histórico fictício, sem
+  erros; o 3D em alta foi conferido na prévia servida localmente.
 
 ## 4. Pendências e a fonte que resolve cada uma
 
