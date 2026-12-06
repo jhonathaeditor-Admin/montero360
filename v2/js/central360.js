@@ -61,12 +61,12 @@ const mb = (bytes) => `${(bytes / 1048576).toLocaleString('pt-BR', { maximumFrac
 //
 // Camadas da .palco-cena, de baixo para cima: a vista da órbita, o quadro final (repouso) de uma tomada, os dois
 // vídeos (buffer duplo das sequências) e o quadro congelado. O quadro final só acende no POUSO real (por baixo do
-// último quadro do vídeo, que é o mesmo) — nunca por baixo de um vídeo em curso, onde um quadro sem pintura o deixaria
-// à mostra no meio do voo. Um trecho interrompido (outro destino, Central) congela o último quadro decodificado num
+// último quadro do vídeo, que é o mesmo) — nunca por baixo de um vídeo em curso, onde um quadro sem pintura o
+// deixaria à mostra no meio do voo. Um trecho interrompido (outro destino, Central) congela o último quadro decodificado num
 // canvas por cima de tudo, e a chegada seguinte dissolve a partir dele: o destino abandonado não acende.
 //
-// Quanto antes do fim do ÚLTIMO trecho de uma chegada o título e o dado entram: o evento 'desacelerando' na .palco-cena
-// (chegarAoSetor escuta). É quando a câmera desacelera para o pouso; o 3D em alta dispara o mesmo evento no mesmo
+// Quanto antes do fim do ÚLTIMO trecho de uma chegada o título e o dado entram: o evento 'desacelerando' na
+// .palco-cena (chegarAoSetor escuta). É quando a câmera desacelera para o pouso; o 3D em alta dispara o mesmo evento no mesmo
 // elemento quando faltam esses segundos da animação da tomada. Sem vídeo (ou com movimento reduzido), na hora.
 export const DESACELERACAO = 0.8;
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -90,7 +90,8 @@ class VistaLeve {
     // segundo vídeo (buffer duplo): o trecho seguinte de uma sequência já carregado e parado no 1º quadro
     this.video2 = h('video', { class: 'vista-video', muted: true, playsInline: true, preload: 'auto', 'aria-hidden': 'true', tabindex: '-1', disablepictureinpicture: '' });
     this.video2.setAttribute('muted', ''); this.video2.setAttribute('playsinline', '');
-    // quadro congelado: o que estava na tela quando um trecho foi interrompido (ou no pouso, até o quadro final decodificar)
+    // quadro congelado: o que estava na tela quando um trecho foi interrompido (ou no pouso, até o quadro final
+    // decodificar)
     this.congelado = h('canvas', { class: 'vista-congelado', 'aria-hidden': 'true', width: 0, height: 0 });
     caixa.append(this.img, this.sobre, this.video, this.video2, this.congelado);
     // atual: a tomada cujo repouso está na tela (null em movimento); vez: conta os pedidos (um pouso que termina depois
@@ -189,8 +190,8 @@ class VistaLeve {
   /** Avisa a desaceleração (o título e o dado entram): evento 'desacelerando' na .palco-cena. */
   avisarDesaceleracao(nome) { this.caixa.dispatchEvent(new CustomEvent('desacelerando', { detail: { tomada: nome } })); }
   /**
-   * Vigia o vídeo `v` (o ÚLTIMO trecho de uma chegada) e avisa a desaceleração quando faltam DESACELERACAO s para o fim,
-   * uma vez. `agora()` avisa já (se ainda não avisou: fim sem o aviso); `cancelar()` desiste (trecho interrompido).
+   * Vigia o vídeo `v` (o ÚLTIMO trecho de uma chegada) e avisa a desaceleração quando faltam DESACELERACAO s para o
+   * fim, uma vez. `agora()` avisa já (se ainda não avisou: fim sem o aviso); `cancelar()` desiste (trecho interrompido).
    */
   vigiarDesaceleracao(v, nome) {
     let feito = false;
@@ -1191,10 +1192,10 @@ export async function chegarAoSetor(setor, { titulo }) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // CHEGADA A UM SETOR: o palco sobe ao cabeçalho do setor. Título e dado principal entram na desaceleração da câmera
-// (chegarAoSetor); a lista operacional entra quando a câmera estabiliza (ou em 2,5 s, se um ativo visual atrasar: os controles não esperam a
-// cena). Na área de exploração (só nela) o gesto lateral, as setas e os botões ‹ › trazem o setor vizinho; a ordem dos
-// cinco fica à vista. `acoes` (atalhos para as seções do setor) ficam junto do título, na zona limpa do quadro, nítidas
-// e tocáveis. `navegacao: false` (equipe, que só tem Manutenções): sem a ordem dos cinco, sem troca de setor e sem a
+// (chegarAoSetor); a lista operacional entra quando a câmera estabiliza (ou em 2,5 s, se um ativo visual atrasar: os
+// controles não esperam a cena). Na área de exploração (só nela) o gesto lateral, as setas e os botões ‹ › trazem o
+// setor vizinho; a ordem dos cinco fica à vista. `acoes` (atalhos para as seções do setor) ficam junto do título, na
+// zona limpa do quadro, nítidas e tocáveis desde o clique. `navegacao: false` (equipe, que só tem Manutenções): sem a ordem dos cinco, sem troca de setor e sem a
 // escolha de qualidade.
 const CONTROLES_SEM_CENA = 2500;
 const SALAS_SETOR = new Set(['administrativo', 'manutencoes']);

@@ -144,8 +144,9 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .chegada { position: absolute; left: 16px; right: 16px; bottom: calc(36% + 14px); z-index: 3; pointer-events: none; }
 /* Foco de leitura no pouso (central360.js: focarLeitura). Camada do palco acima do render e abaixo de toda a interface:
    desfoca só o que está atrás do texto da chegada e soma um véu da cor de fundo (o JS calibra --leitura-veu pelo quadro
-   final). A máscara elíptica chega a transparente antes das bordas da caixa: nenhum recorte retangular. O desfoque é
-   medido no tamanho final da tela: menor no celular, maior no computador largo. Acima da cor de ambientação do setor
+   final). A máscara elíptica chega a transparente antes das bordas da caixa: nenhum recorte retangular. O desfoque parte
+   do tamanho final da tela (menor no celular, maior no computador largo) e o JS o calibra no pouso, de 3 a 5 px, pela
+   textura do fundo atrás do texto e pelo tema. Acima da cor de ambientação do setor
    (::after, z 1) e abaixo da área de toque (z 2, depois no documento), da interface e da camada do Jurídico (z 3). */
 /* Registradas para poderem esmaecer: a cor do véu e o desfoque (recalibrados com o foco aceso) e o halo das letras
    (entra e sai com o foco). Sem @property (navegador antigo), mudam de uma vez, como antes. */
@@ -206,8 +207,8 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   font-weight: 600; font-size: .875rem; text-decoration: none; white-space: nowrap; box-shadow: var(--sombra-cartao); }
 @media (hover: hover) { .chegada-acao:hover { background: var(--sup); border-color: var(--texto3); } }
 .chegada-acao:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; border-radius: 999px; }
-/* Chegada (central360.js: chegarAoSetor): desde o clique ('chegando') só os atalhos aparecem — e já respondem —; ordem,
-   nome e dado esperam a desaceleração da câmera ('entrando') e entram com ela, não com o clique. O espaço do texto fica
+/* Chegada (central360.js: chegarAoSetor): desde o clique ('chegando') só os atalhos aparecem — e já respondem —;
+   ordem, nome e dado esperam a desaceleração da câmera ('entrando') e entram com ela, não com o clique. O espaço do texto fica
    reservado (opacidade), então os atalhos não pulam quando ele entra. */
 .chegada.chegando:not(.entrando):not(.entrou) > :not(.chegada-acoes) { opacity: 0; }
 .chegada.chegando .chegada-acoes { animation: chegar-dado .45s cubic-bezier(.2, .7, .2, 1) both; }
