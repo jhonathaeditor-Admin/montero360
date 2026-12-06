@@ -104,7 +104,7 @@ e recuo até a fileira coberta, como antes.
 
 **Colisões** (`node scripts/cena360/colisoes.mjs`; esfera de folga em 26 direções, trecho entre quadros sem
 atravessar nada, câmera sempre acima do piso; portas abrindo como na tomada): **45 trajetórias, 0 problema**. As 12
-que passam pela base da zeladora foram refeitas depois da troca do pouso (`saida/cena360/colisoes-zeladoria.json`; o
+que passam pela base da zeladora foram refeitas depois da troca do pouso (saída local, fora do git: `saida/cena360/colisoes-zeladoria.json`; o
 restante em `saida/cena360/colisoes-completo.json`).
 
 | Trajetórias | Folga mínima (exigida) | Menor altura sobre o piso |
