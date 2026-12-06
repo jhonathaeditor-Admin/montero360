@@ -255,6 +255,8 @@ export function obterPalco() {
   new MutationObserver(() => { palco.vista.atualizarBase?.(); calibrarLeitura(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] });
   addEventListener('resize', () => { clearTimeout(palco.tRes); palco.tRes = setTimeout(() => { palco.vista.atualizarBase?.(); posicionarLeitura(); calibrarLeitura(); }, 200); });
   escutarLeitura(el);
+  // outra vista (Leve ↔ 3D em alta): outro fundo para a calibragem do foco de leitura
+  el.addEventListener('vista-trocada', () => { acompanharQuadros(palco); calibrarLeitura(); });
   return palco;
 }
 
@@ -439,18 +441,22 @@ function corRGBA(s) {
 }
 
 /**
- * Réplica reduzida do que fica atrás da camada: o quadro final (object-fit: cover, na posição do quadro leve — o 3D em
- * alta tem o mesmo enquadramento) e a ambientação do palco por cima (.palco::after em central360.css: o degradê do
- * topo e, num setor, a cor dele na base). Uma amostra a cada `passo` px faz as vezes do fundo já desfocado.
+ * Réplica reduzida do que fica atrás da camada: o render (no Leve, o quadro final com object-fit: cover na posição do
+ * quadro; no 3D em alta, a cópia do próprio canvas, que ocupa o palco inteiro) e a ambientação do palco por cima
+ * (.palco::after em central360.css: o degradê do topo e, num setor, a cor dele na base). Uma amostra a cada `passo` px
+ * faz as vezes do fundo já desfocado.
  */
-function fundoDoPalco(p, img, passo) {
+function fundoDoPalco(p, fonte, passo) {
   const W = p.el.clientWidth, H = p.el.clientHeight, cw = Math.max(1, Math.ceil(W / passo)), ch = Math.max(1, Math.ceil(H / passo));
   const cv = h('canvas', { width: cw, height: ch }), cx = cv.getContext('2d', { willReadFrequently: true });
   cx.imageSmoothingQuality = 'high';
-  const quadro = p.cena.querySelector('img');
-  const [px, py] = (quadro ? getComputedStyle(quadro).objectPosition : innerWidth >= 760 ? '50% 40%' : '50% 0%').split(' ').map((v) => parseFloat(v) / 100);
-  const iw = img.naturalWidth, ih = img.naturalHeight, s = Math.max(W / iw, H / ih);
-  cx.drawImage(img, ((W - iw * s) * px) / passo, ((H - ih * s) * py) / passo, (iw * s) / passo, (ih * s) / passo);
+  if (fonte instanceof HTMLCanvasElement) cx.drawImage(fonte, 0, 0, cw, ch);
+  else {
+    const quadro = p.cena.querySelector('img');
+    const [px, py] = (quadro ? getComputedStyle(quadro).objectPosition : innerWidth >= 760 ? '50% 40%' : '50% 0%').split(' ').map((v) => parseFloat(v) / 100);
+    const iw = fonte.naturalWidth, ih = fonte.naturalHeight, s = Math.max(W / iw, H / ih);
+    cx.drawImage(fonte, ((W - iw * s) * px) / passo, ((H - ih * s) * py) / passo, (iw * s) / passo, (ih * s) / passo);
+  }
   cx.scale(1 / passo, 1 / passo);
   const comAlfa = (cor, a) => (cor ? `rgba(${cor[0]}, ${cor[1]}, ${cor[2]}, ${a})` : 'transparent');
   const fundo = corRGBA(getComputedStyle(document.body).backgroundColor);
@@ -470,12 +476,39 @@ function fundoDoPalco(p, img, passo) {
   return { dados: cx.getImageData(0, 0, cw, ch).data, cw, ch };
 }
 
+// 3D em alta: o fundo da calibragem é o próprio render. Logo depois de um quadro desenhado com a câmera parada (é
+// quando o conteúdo do canvas WebGL ainda pode ser lido), uma cópia reduzida fica guardada com a pose em que foi feita;
+// com o foco aceso, a cópia nova recalibra o véu. Nada é copiado durante as animações, e a mesma pose é copiada de novo
+// no máximo uma vez por segundo (texturas que terminam de carregar; destaques do Jurídico não pedem mais que isso).
+const chaveCamera = (e) => `${e.base}|${e.tomada}|${e.t}|${e.zoom}`;
+const cameraAlta = (p) => { const e = p.vista.estado?.(); return e ? chaveCamera(e) : null; };
+function acompanharQuadros(p) {
+  p.pararQuadros?.(); p.pararQuadros = null; p.quadroAlta = null;
+  const vista = p.vista;
+  if (!vista.aoQuadro || !vista.canvas) return;
+  p.pararQuadros = vista.aoQuadro((agora) => {
+    if (p.vista !== vista) return;
+    const e = vista.estado?.();
+    if (!e || e.animando) return;
+    const fonte = vista.canvas, w = Math.max(1, Math.round(fonte.clientWidth / 3)), alt = Math.max(1, Math.round(fonte.clientHeight / 3));
+    const camera = chaveCamera(e), tm = tema(), q = p.quadroAlta;
+    if (q && q.camera === camera && q.tema === tm && q.cv.width === w && q.cv.height === alt && agora - q.em < 1000) return;
+    const cv = q && q.cv.width === w && q.cv.height === alt ? q.cv : h('canvas', { width: w, height: alt });
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(fonte, 0, 0, w, alt);
+    p.quadroAlta = { cv, camera, tema: tm, em: agora };
+    if (p.foco) { clearTimeout(p.foco.tCal); p.foco.tCal = setTimeout(calibrarLeitura, 60); }
+  });
+}
+
 /**
  * Véu de luminância calibrado pelo fundo. Cada linha do texto (inclusive os valores em alerta) pede o menor véu que lhe
  * dá contraste WCAG — 3:1 no título grande, 4,5:1 em todo o resto (dado principal, rótulos e valores), com margem —
  * sobre o fundo real deste pouso, tolerando no máximo 4% das amostras abaixo. A elipse recebe o maior pedido, dentro do
- * mínimo e do máximo do tema; a linha que pede mais que o máximo ganha um reforço local só atrás dela. No 3D em alta
- * o quadro leve é uma aproximação do render: a margem é maior.
+ * mínimo e do máximo do tema; a linha que pede mais que o máximo ganha um reforço local só atrás dela. O fundo é o
+ * quadro final do Leve ou, no 3D em alta, o último quadro desenhado com a câmera parada nesta pose (acompanharQuadros);
+ * enquanto ele não existe, o quadro leve serve de aproximação, com margem maior, e o próximo quadro recalibra.
  */
 async function calibrarLeitura() {
   const p = palco, f = p?.foco;
@@ -484,23 +517,29 @@ async function calibrarLeitura() {
   const tm = tema(), [vmin, vmax] = VEU[tm];
   const aplicar = (v, reforcos = []) => {
     p.leitura.style.setProperty('--leitura-veu', `${Math.round(v * 100)}%`); p.leitura.dataset.veu = v.toFixed(2);
+    p.leitura.dataset.fundo = real ? 'render' : 'quadro-leve';
     f.reforcos = reforcos; desenharReforcos(f);
   };
-  const a = ativosAtuais();
-  if (a && !a.tomadas?.[f.tomada]) { aplicar((vmin + vmax) / 2); return; } // sem o quadro para medir: um véu médio
-  const img = new Image(); img.decoding = 'async'; img.src = `${RAIZ}leve/${tm}/${formatoTela()}/${f.tomada}-final.webp`;
-  try { await img.decode(); } catch { if (p.foco === f && n === f.calibragem) aplicar((vmin + vmax) / 2); return; }
+  const real = p.vista.modo === 'alta' && p.quadroAlta?.camera === cameraAlta(p) && p.quadroAlta?.tema === tm ? p.quadroAlta.cv : null;
+  let fonte = real;
+  if (!fonte) {
+    const a = ativosAtuais();
+    if (a && !a.tomadas?.[f.tomada]) { aplicar((vmin + vmax) / 2); return; } // sem o quadro para medir: um véu médio
+    const img = new Image(); img.decoding = 'async'; img.src = `${RAIZ}leve/${tm}/${formatoTela()}/${f.tomada}-final.webp`;
+    try { await img.decode(); } catch { if (p.foco === f && n === f.calibragem) aplicar((vmin + vmax) / 2); return; }
+    fonte = img;
+  }
   if (p.foco !== f || n !== f.calibragem || tema() !== tm) return;
   posicionarLeitura(); // a geometria de agora (o texto pode ter mudado durante a decodificação)
   const fundo = corRGBA(getComputedStyle(document.body).backgroundColor);
-  const margem = p.vista.modo === 'alta' ? 0.4 : 0;
+  const margem = p.vista.modo === 'alta' && !real ? 0.4 : 0;
   const linhas = f.linhas.map((l) => {
     const cor = corRGBA(getComputedStyle(l.el).color);
     return cor && { ...l, L: luminancia(cor), alvo: (l.el.closest('h1') ? 3.3 : 4.8) + margem };
   }).filter(Boolean);
   if (!linhas.length || !fundo) return;
   const passo = Math.max(3, 1.5 * (parseFloat(getComputedStyle(p.el).getPropertyValue('--leitura-desfoque')) || 3));
-  const { dados, cw, ch } = fundoDoPalco(p, img, passo);
+  const { dados, cw, ch } = fundoDoPalco(p, fonte, passo);
   for (const l of linhas) {
     const amostras = [];
     for (let y = Math.max(0, Math.floor(l.y / passo)); y < Math.min(ch, Math.ceil((l.y + l.h) / passo)); y++) {
@@ -532,7 +571,7 @@ function escutarLeitura(el) {
   let g = null;
   const ponteiros = new Set();
   // instantâneo da câmera do 3D em alta (pose-base, tomada, ângulo e aproximação); no Leve, null
-  const camera = () => { const e = palco.vista.estado?.(); return e ? `${e.base}|${e.tomada}|${e.t}|${e.zoom}` : null; };
+  const camera = () => cameraAlta(palco);
   el.addEventListener('pointerdown', (e) => {
     ponteiros.add(e.pointerId);
     // dois dedos sobre a cena: no 3D em alta a pinça aproxima a câmera — o foco sai de vez

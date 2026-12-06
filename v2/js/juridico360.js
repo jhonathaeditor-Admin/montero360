@@ -13,13 +13,22 @@
 // palco e não cai sob a ficha. A câmera (zoom do quadro no leve, pose no 3D) deixa a unidade na área que a ficha não
 // cobre e reenquadra quando a ficha expande ou recolhe. No 3D em alta a silhueta é redesenhada a cada quadro em que a
 // câmera muda (visor.projetarFaces + visor.aoQuadro).
+//
+// Oclusão (igual nos dois níveis, unidades.mjs: recortarFaces): a silhueta, o preenchimento, o furo do véu e as
+// regiões tocáveis cobrem só a parte da unidade À VISTA — o próprio bloco (a saliência da escada nos fundos), os outros
+// blocos visíveis e as coberturas das vagas ficam por cima. Se a unidade fica quase toda escondida nesta vista, o
+// contorno inteiro aparece tracejado (linha de "oculto", sem preenchimento) e a ficha avisa numa linha discreta.
+//
+// Área livre: o palco à vista menos a ficha (no estado em que ela vai parar), a busca e a barra de atalhos. Ela nunca
+// avança sobre a ficha: com pouco espaço, a ficha recolhe e a unidade fica menor. Em paisagem baixa (celular deitado,
+// janela baixa) a busca sobe para a linha do seletor de qualidade e a ficha vira painel lateral, como no computador.
 import { dados as lerDados, sb } from './api.js';
 import { ehSindico } from './estado.js';
 import { h, brl, dataBR, selo, toastErro } from './ui.js';
 import { icone } from './icones.js';
 import { movimentoReduzido } from './arte.js';
 import { itemLista } from './molde.js';
-import { regioesDasUnidades, localizar, facesVisiveis, contornoDaUniao } from './cena/unidades.mjs';
+import { regioesDasUnidades, localizar, facesVisiveis, contornoDaUniao, areaPoligono, oclusoresDaCena, recortarFaces } from './cena/unidades.mjs';
 import { projetor, acomodacao } from './cena/projecao.mjs';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -29,13 +38,44 @@ const FACE = { frente: 'fachada de entrada', fundos: 'fachada dos fundos' };
 const MARGEM = 10;        // px entre a unidade (ou a etiqueta) e as bordas da área livre
 const AFASTAMENTO = 14;   // px entre a silhueta e a etiqueta (o filete-guia cobre essa distância)
 const ZOOM_MAX = 3;       // aproximação máxima do quadro leve
+const VISIVEL_MIN = 0.6;  // abaixo desta fração à vista: contorno inteiro tracejado e aviso na ficha
+const ESMAECER = 56;      // px de tela: a borda descoberta do quadro leve esmaece no fundo do tema
+// celular deitado ou janela baixa: a busca sobe para a linha do seletor de qualidade e a ficha vira painel lateral
+// (a mesma condição de juridico360.css)
+const PAISAGEM_BAIXA = '(orientation: landscape) and (max-height: 500px)';
+const paisagemBaixa = () => typeof matchMedia === 'function' && matchMedia(PAISAGEM_BAIXA).matches;
+/** A ficha é painel lateral (computador, paisagem baixa) ou folha inferior (celular em pé)? */
+const fichaLateral = () => innerWidth >= 760 || paisagemBaixa();
 
-let cadastro = null; // { dados, unidades }
+let cadastro = null; // { dados, unidades, oclusores }
 async function carregarCadastro() {
   cadastro ??= fetch(new URL('../cena/dados/condominio.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
-    .then((d) => ({ dados: d, unidades: regioesDasUnidades(d) }))
+    .then((d) => ({ dados: d, unidades: regioesDasUnidades(d), oclusores: oclusoresDaCena(d) }))
     .catch(() => { cadastro = null; return null; });
   return cadastro;
+}
+/**
+ * Faces da unidade à vista na pose de um quadro leve, recortadas pelo que fica na frente (o próprio bloco e as
+ * coberturas das vagas; os outros blocos ficam escondidos nas tomadas do Jurídico). As poses leves são fixas: guardado.
+ */
+const recortes = new Map();
+function recorteLeve(c, u, pose) {
+  const chave = `${u.id}|${pose.pos.map((v) => v.toFixed(3)).join(',')}`;
+  let r = recortes.get(chave);
+  if (!r) {
+    const faces = facesVisiveis(u, pose.pos);
+    const oc = c.oclusores.filter((o) => o.tipo !== 'torre' || o.bloco === u.bloco);
+    r = { faces, ...recortarFaces(faces, pose.pos, oc) };
+    if (recortes.size > 600) recortes.clear();
+    recortes.set(chave, r);
+  }
+  return r;
+}
+/** Texto discreto da ficha quando a unidade está quase toda escondida nesta vista (ou null). */
+function textoOculta(area) {
+  if (!area?.total || area.visivel / area.total >= VISIVEL_MIN) return null;
+  const quem = (area.escondida?.cobertura ?? 0) >= (area.escondida?.torre ?? 0) ? 'a cobertura das vagas' : 'o bloco';
+  return `Nesta vista, ${quem} esconde ${area.visivel / area.total < 0.15 ? 'quase toda a' : 'boa parte da'} unidade: o contorno tracejado mostra onde ela fica.`;
 }
 /** Sem o cadastro da cena (falha de rede), a busca textual continua: valida pela regra das pranchas (101 a 808). */
 function unidadePelaRegra(bloco, apto) {
@@ -88,7 +128,7 @@ export function montarJuridico(palco, ctx) {
   palco.el.append(camada, barra);
   document.body.append(ficha.el);
 
-  const est = { vista: 'chegada-juridico', bloco: null, face: null, sel: null, zoom: null, adquirida: null };
+  const est = { vista: 'chegada-juridico', bloco: null, face: null, sel: null, zoom: null, adquirida: null, aspecto: null, padrao: null, lateral: fichaLateral() };
   let fim = false;
 
   const leve = () => palco.vista.modo !== 'alta';
@@ -97,7 +137,9 @@ export function montarJuridico(palco, ctx) {
   async function poseDe(nome) {
     const m = await ctx.manifesto();
     const f = ctx.formato(), t = ctx.tema();
-    return m?.leve?.[t]?.[f]?.poses?.[nome] ?? null;
+    const pose = m?.leve?.[t]?.[f]?.poses?.[nome] ?? null;
+    if (pose?.aspecto) est.aspecto = pose.aspecto;
+    return pose;
   }
   function textoVirar(face) {
     virar.setAttribute('aria-label', face === 'frente' ? 'Ver os fundos' : 'Ver a entrada');
@@ -106,26 +148,91 @@ export function montarJuridico(palco, ctx) {
   }
 
   function mostrarAviso(texto) { aviso.textContent = texto ?? ''; aviso.hidden = !texto; }
-  function zoom(k = 1, tx = 0, ty = 0) {
-    est.zoom = k === 1 ? null : { k, tx, ty };
-    for (const el of [palco.cena, svg]) { el.style.transformOrigin = '0 0'; el.style.translate = k === 1 ? '' : `${tx}px ${ty}px`; el.style.scale = k === 1 ? '' : String(k); }
+
+  // --- zoom do quadro leve -------------------------------------------------------------------------------------
+  // No espaço da IMAGEM inteira (iw × ih: a imagem na escala do object-fit, antes do recorte): tela = k·p + T. O
+  // recorte (object-position, variável --jur-recorte) acompanha a janela visível, então a imagem toda serve — não só a
+  // parte que o CSS mostra por padrão (palco largo e baixo). As regiões tocáveis são desenhadas nesse mesmo espaço
+  // (translate T, scale k). Se a unidade só cabe na área livre descobrindo a borda do quadro, a borda descoberta
+  // esmaece no fundo do tema (classe jur-borda; --jur-esmaecer-*).
+  function medidasQuadro(aspecto = est.aspecto) {
+    const img = imagem();
+    if (!img || !aspecto) return null;
+    const W = img.clientWidth, H = img.clientHeight, s = Math.max(W / aspecto, H);
+    if (!W || !H) return null;
+    return { img, W, H, iw: aspecto * s, ih: s };
+  }
+  const lerPosicao = (img) => (getComputedStyle(img).objectPosition || '50% 50%').split(' ').map((v) => { const n = parseFloat(v) / 100; return Number.isFinite(n) ? n : 0.5; });
+  /** Recorte padrão (o do CSS, sem o nosso): [ex, ey] = canto do quadro dentro da imagem. */
+  function recortePadrao(m) {
+    if (!palco.el.classList.contains('jur-recorte')) est.padrao = lerPosicao(m.img);
+    const [px, py] = est.padrao ?? [0.5, 0.5];
+    return [(m.iw - m.W) * px, (m.ih - m.H) * py];
+  }
+  /** Do zoom (k, T) no espaço da imagem: o recorte que contém a janela visível, a translação do quadro e a borda descoberta. */
+  function realizar(m, k, Tx, Ty) {
+    const [e0x, e0y] = recortePadrao(m);
+    const eixo = (T, lado, total, e0) => {
+      if (total - lado < 0.5) return 0;
+      const w0 = Math.max(0, -T / k), w1 = Math.min(total, (lado - T) / k);
+      let lo = Math.max(0, w1 - lado), hi = Math.min(total - lado, w0);
+      if (lo > hi) lo = hi = Math.min(total - lado, Math.max(0, (w0 + w1 - lado) / 2));
+      return Math.min(hi, Math.max(lo, e0));
+    };
+    const ex = eixo(Tx, m.W, m.iw, e0x), ey = eixo(Ty, m.H, m.ih, e0y);
+    const tx = Tx + k * ex, ty = Ty + k * ey;
+    const borda = { e: Math.max(0, tx), d: Math.max(0, m.W - (tx + k * m.W)), c: Math.max(0, ty), b: Math.max(0, m.H - (ty + k * m.H)) };
+    return { k, Tx, Ty, ex, ey, tx, ty, borda, px: m.iw - m.W > 0.5 ? ex / (m.iw - m.W) : 0.5, py: m.ih - m.H > 0.5 ? ey / (m.ih - m.H) : 0.5 };
+  }
+  /** Aplica um zoom de realizar() (ou nenhum: null). */
+  function zoom(z) {
+    est.zoom = z ?? null;
+    const el = palco.cena, pe = palco.el;
+    if (!z) {
+      el.style.translate = ''; el.style.scale = '';
+      pe.classList.remove('jur-recorte', 'jur-borda'); pe.style.removeProperty('--jur-recorte');
+      for (const l of ['e', 'd', 'c', 'b']) pe.style.removeProperty(`--jur-esmaecer-${l}`);
+    } else {
+      pe.classList.add('jur-recorte'); pe.style.setProperty('--jur-recorte', `${(z.px * 100).toFixed(3)}% ${(z.py * 100).toFixed(3)}%`);
+      el.style.transformOrigin = '0 0'; el.style.translate = `${z.tx.toFixed(2)}px ${z.ty.toFixed(2)}px`; el.style.scale = String(z.k);
+      const b = z.borda;
+      pe.classList.toggle('jur-borda', b.e + b.d + b.c + b.b > 0.5);
+      for (const [l, v] of Object.entries(b)) pe.style.setProperty(`--jur-esmaecer-${l}`, `${v > 0.5 ? (ESMAECER / z.k).toFixed(1) : 0}px`);
+    }
+    transformarAlvos();
+  }
+  /** As regiões tocáveis (espaço da imagem) acompanham o zoom; sem zoom, o recorte padrão. */
+  function transformarAlvos() {
+    const z = est.zoom;
+    let k = 1, tx = 0, ty = 0;
+    if (z) ({ k, Tx: tx, Ty: ty } = z);
+    else { const m = medidasQuadro(); if (m) { const [ex, ey] = recortePadrao(m); tx = -ex; ty = -ey; } }
+    svg.style.transformOrigin = '0 0';
+    svg.style.translate = tx || ty ? `${tx.toFixed(2)}px ${ty.toFixed(2)}px` : '';
+    svg.style.scale = k === 1 ? '' : String(k);
   }
   // Zoom do quadro leve com uma transição curta (a silhueta acompanha quadro a quadro); pronto em movimento reduzido.
   let animZoom = 0, fimZoom = null;
   /** Interrompe a transição de zoom em curso (a promessa dela se resolve: quem esperava segue ou desiste). */
   function pararZoom() { cancelAnimationFrame(animZoom); animZoom = 0; const f = fimZoom; fimZoom = null; f?.(); }
-  function zoomPara(k = 1, tx = 0, ty = 0, { duracao = 360 } = {}) {
+  /** Vai ao zoom `alvo` ({ k, Tx, Ty } no espaço da imagem) ou, com null, volta ao quadro inteiro sem zoom. */
+  function zoomPara(alvo, { duracao = 360 } = {}) {
     pararZoom();
-    const de = est.zoom ?? { k: 1, tx: 0, ty: 0 };
-    if (movimentoReduzido() || !duracao || (Math.abs(de.k - k) < 1e-3 && Math.abs(de.tx - tx) < 0.5 && Math.abs(de.ty - ty) < 0.5)) {
-      zoom(k, tx, ty); redesenharSelecao(); return Promise.resolve();
+    const m = medidasQuadro();
+    if (!m) { zoom(null); redesenharSelecao(); return Promise.resolve(); }
+    const [e0x, e0y] = recortePadrao(m);
+    const id = { k: 1, Tx: -e0x, Ty: -e0y };
+    const para = alvo ?? id, de = est.zoom ?? id;
+    const final = () => zoom(alvo ? realizar(m, para.k, para.Tx, para.Ty) : null);
+    if (movimentoReduzido() || !duracao || (Math.abs(de.k - para.k) < 1e-3 && Math.abs(de.Tx - para.Tx) < 0.5 && Math.abs(de.Ty - para.Ty) < 0.5)) {
+      final(); redesenharSelecao(); return Promise.resolve();
     }
     const t0 = performance.now();
     return new Promise((ok) => {
       fimZoom = ok;
       const passo = (agora) => {
         const t = Math.min(1, (agora - t0) / duracao), w = suave(t);
-        zoom(de.k + (k - de.k) * w, de.tx + (tx - de.tx) * w, de.ty + (ty - de.ty) * w);
+        if (t < 1) zoom(realizar(m, de.k + (para.k - de.k) * w, de.Tx + (para.Tx - de.Tx) * w, de.Ty + (para.Ty - de.Ty) * w)); else final();
         redesenharSelecao();
         if (t < 1 && !fim) animZoom = requestAnimationFrame(passo); else { animZoom = 0; fimZoom = null; ok(); }
       };
@@ -133,45 +240,83 @@ export function montarJuridico(palco, ctx) {
     });
   }
 
-  // --- área livre: o palco menos a ficha (no estado em que ela vai parar) e a barra da busca ---
+  // --- área livre: o palco à vista menos a ficha (no estado em que ela vai parar), a busca e a barra de atalhos ---
+  /** Fim do palco à vista (px de viewport): a janela e, no celular, a barra de atalhos fixa embaixo. */
+  function fundoVisivel() {
+    let y = innerHeight;
+    const at = document.querySelector('nav.atalhos')?.getBoundingClientRect();
+    if (at?.height && at.top > innerHeight * 0.5) y = Math.min(y, at.top);
+    return y;
+  }
   function areaLivre() {
     const P = palco.el.getBoundingClientRect(), W = P.width, H = P.height;
     const a = { x0: MARGEM, y0: MARGEM, x1: W - MARGEM, y1: H - MARGEM, W, H };
-    const celular = innerWidth < 760;
-    const f = ficha.retanguloFinal();
-    if (f) {
-      if (celular) a.y1 = Math.min(a.y1, f.top - P.top - MARGEM);
-      else if (f.left < P.right) a.x1 = Math.min(a.x1, f.left - P.left - 2 * MARGEM);
+    a.y0 = Math.max(a.y0, -P.top + MARGEM);
+    a.y1 = Math.min(a.y1, fundoVisivel() - P.top - MARGEM);
+    const lateral = fichaLateral(), f = ficha.retanguloFinal();
+    if (f && f.left < P.right && f.top < P.bottom && f.bottom > P.top) {
+      if (lateral) a.x1 = Math.min(a.x1, f.left - P.left - 2 * MARGEM);
+      else a.y1 = Math.min(a.y1, f.top - P.top - MARGEM);
     }
-    const ui = palco.el.querySelector('.palco-ui')?.getBoundingClientRect();
-    if (celular) {
-      // no alto: a linha do seletor de qualidade (com os botões de navegação) e, se à vista, a busca
+    if (innerWidth < 760) {
+      // no alto: a linha do seletor de qualidade (com os botões de navegação)
+      const ui = palco.el.querySelector('.palco-ui')?.getBoundingClientRect();
       if (ui?.height) a.y0 = Math.max(a.y0, ui.bottom - P.top + 6);
-      if (!palco.el.classList.contains('ficha-expandida')) {
-        const b = busca.getBoundingClientRect();
-        if (b.height) a.y0 = Math.max(a.y0, b.bottom - P.top + MARGEM);
-      }
-    } else {
-      const b = barra.getBoundingClientRect();
-      if (b.height && b.top - P.top > H * 0.5) a.y1 = Math.min(a.y1, b.top - P.top - MARGEM);
     }
-    // nunca menor que uma faixa útil (palco muito baixo): a unidade fica visível, ainda que encostada
-    if (a.y1 - a.y0 < 90) a.y1 = Math.min(H - 4, a.y0 + 90);
-    if (a.x1 - a.x0 < 160) a.x1 = Math.min(W - 4, a.x0 + 160);
+    // a barra da busca: no alto (celular, paisagem baixa) a área começa abaixo dela; embaixo (computador), termina acima
+    if (!palco.el.classList.contains('ficha-expandida')) {
+      const b = barra.getBoundingClientRect();
+      if (b.height) {
+        if (b.top - P.top < H * 0.5) a.y0 = Math.max(a.y0, b.bottom - P.top + MARGEM);
+        else a.y1 = Math.min(a.y1, b.top - P.top - MARGEM);
+      }
+    }
+    // espaço mínimo: NUNCA às custas da ficha ou da busca (a ficha recolhe antes; ver garantirEspaco). Se ainda faltar,
+    // a faixa fica como está e o enquadramento afasta a unidade até ela caber.
+    if (a.y1 - a.y0 < 8) a.y1 = a.y0 + 8;
+    if (a.x1 - a.x0 < 8) a.x1 = a.x0 + 8;
     return a;
   }
-  /** Obstáculos da etiqueta (palco, px): a ficha no estado final e os controles sobre a cena. */
+  /** Celular em pé com a ficha expandida e a faixa livre baixa demais: a ficha recolhe (a unidade continua à vista). */
+  function garantirEspaco() {
+    if (fichaLateral() || !ficha.el.classList.contains('aberta')) return false;
+    const a = areaLivre();
+    if (a.y1 - a.y0 >= 90) return false;
+    ficha.definirAberta(false);
+    return true;
+  }
+  /** Ficha no palco (px do palco), no estado final, ou null. */
+  function fichaNoPalco() {
+    const f = ficha.retanguloFinal();
+    if (!f) return null;
+    const P = palco.el.getBoundingClientRect();
+    return { x0: f.left - P.left, y0: f.top - P.top, x1: f.right - P.left, y1: f.bottom - P.top };
+  }
+  /** Obstáculos da etiqueta (palco, px): a ficha no estado final, a barra de atalhos e os controles sobre a cena. */
   function obstaculos() {
     const P = palco.el.getBoundingClientRect(), lista = [];
     const r = (b) => (b && b.width && b.height ? { x0: b.left - P.left - 4, y0: b.top - P.top - 4, x1: b.right - P.left + 4, y1: b.bottom - P.top + 4 } : null);
     const f = ficha.retanguloFinal();
     if (f) lista.push({ x0: f.left - P.left - 6, y0: f.top - P.top - 6, x1: f.right - P.left + 6, y1: f.bottom - P.top + 6, ficha: true });
-    const expandida = palco.el.classList.contains('ficha-expandida') && innerWidth < 760;
+    const fv = fundoVisivel();
+    if (fv < P.bottom) lista.push({ x0: -1e4, y0: fv - P.top - 4, x1: 1e4, y1: 1e4, ficha: true }); // atalhos / fim da janela
+    const expandida = palco.el.classList.contains('ficha-expandida');
     for (const el of [expandida ? null : busca, todos.hidden ? null : todos, virar.hidden ? null : virar, aviso.hidden ? null : aviso, ...palco.el.querySelectorAll('.palco-ui .qualidade, .palco-ui .giro-btn')]) {
       const b = el && r(el.getBoundingClientRect());
       if (b) lista.push(b);
     }
     return lista;
+  }
+  /**
+   * Computador: a barra (embaixo, à esquerda) não passa por baixo da ficha lateral; sem largura para os rótulos
+   * longos, os curtos ("Blocos", "Fundos"); se nem assim couber, a navegação passa para a linha de cima da busca.
+   */
+  function ajustarBarra() {
+    const f = est.sel && innerWidth >= 760 && !paisagemBaixa() ? ficha.retanguloFinal() : null;
+    if (!f) { barra.style.maxWidth = ''; barra.classList.remove('curta'); return; }
+    const b = barra.getBoundingClientRect(), livre = f.left - b.left - 12;
+    barra.style.maxWidth = `${Math.max(240, Math.round(livre))}px`;
+    barra.classList.toggle('curta', livre < 700);
   }
 
   // --- regiões tocáveis (modo leve) ---
@@ -185,15 +330,19 @@ export function montarJuridico(palco, ctx) {
     if (minha !== geracao || fim) return; // outro desenho mais novo já está em curso
     const focado = document.activeElement?.dataset?.unidade ?? document.activeElement?.dataset?.teste;
     limpar();
-    if (!pose || !img || !c) return; // sem a vista pronta: a busca textual continua valendo
+    const m = pose && img && c ? medidasQuadro(pose.aspecto) : null;
+    if (!m) return; // sem a vista pronta: a busca textual continua valendo
     const { unidades, dados } = c;
-    // a acomodação é a da IMAGEM visível (object-position dela), não a do contêiner
-    const proj = projetor(pose, pose.aspecto), aco = acomodacao(img, pose.aspecto);
-    const tela = (p) => aco.paraTela(proj(p));
+    // o SVG das regiões fica no espaço da IMAGEM inteira (transformarAlvos: recorte e zoom); os rótulos (HTML) ficam
+    // no quadro sem zoom (a vista geral não se aproxima)
+    const proj = projetor(pose, pose.aspecto);
+    const naImagem = (p) => { const [uu, vv] = proj(p); return [uu * m.iw, vv * m.ih]; };
+    transformarAlvos();
     if (est.vista === 'chegada-juridico') {
+      const aco = acomodacao(img, pose.aspecto), tela = (p) => aco.paraTela(proj(p));
       for (const t of dados.torres) {
         const base = t.piso_terreo - 580.1, cantos = [];
-        for (const [sx, sz] of [[-6.1, -20.4], [6.1, -20.4], [6.1, 20.4], [-6.1, 20.4]]) for (const y of [base, base + 22.9]) cantos.push(tela([t.x + sx, y, t.z + sz]));
+        for (const [sx, sz] of [[-6.1, -20.4], [6.1, -20.4], [6.1, 20.4], [-6.1, 20.4]]) for (const y of [base, base + 22.9]) cantos.push(naImagem([t.x + sx, y, t.z + sz]));
         const pol = alvo(caminho(envoltoria(cantos)), 'alvo bloco', `Bloco ${t.bloco}: ver as unidades`, () => irParaBloco(t.bloco, 'frente'), { focavel: false });
         pol.dataset.teste = `bloco-${t.bloco}`; svg.append(pol);
         const topo = tela([t.x, base + 22.9, t.z]); // centro do telhado: o rótulo fica sobre o próprio bloco
@@ -201,12 +350,13 @@ export function montarJuridico(palco, ctx) {
           onclick: () => irParaBloco(t.bloco, 'frente') }, `Bloco ${t.bloco}`));
       }
     } else {
-      // uma região por unidade (todas as faces dela à vista num caminho só: sem linhas internas no realce)
+      // uma região por unidade: só a parte à vista (recortada pelo próprio bloco e pelas coberturas das vagas), todas
+      // as faces num caminho só (sem linhas internas); a unidade inteira escondida não tem região (só a busca a acha)
       for (const u of unidades) {
         if (u.bloco !== est.bloco) continue;
-        const faces = facesVisiveis(u, pose.pos);
-        if (!faces.length) continue;
-        const d = faces.map((f) => caminho(f.quad.map(tela))).join('');
+        const r = recorteLeve(c, u, pose);
+        if (!r.pecas.length) continue;
+        const d = r.pecas.map((q) => caminho(q.map(naImagem))).join('');
         const pol = alvo(d, 'alvo unidade', `${rotulo(u)}, ${u.pavimento}º pavimento, ${FACE[u.face]}`, () => selecionar(u, { origem: 'toque' }));
         pol.dataset.unidade = u.id; pol.dataset.teste = `unidade-${u.id}`;
         if (est.sel?.id === u.id) pol.setAttribute('aria-current', 'true');
@@ -224,20 +374,27 @@ export function montarJuridico(palco, ctx) {
   }
 
   // --- silhueta da unidade selecionada (os dois níveis) ---
-  /** Polígonos de tela (palco, px) das faces da unidade voltadas para a câmera, e as âncoras 3D (só no 3D em alta). */
+  /**
+   * Polígonos de tela (palco, px) da unidade: `poligonos` = os pedaços À VISTA (recortados pelo que fica na frente),
+   * `inteiras` = as faces voltadas para a câmera sem recorte, `area` (m²: total, visível, escondida por tipo) e as
+   * âncoras 3D (só no 3D em alta).
+   */
   async function facesNaTela(u) {
     if (!u || u.semCena) return null;
     if (alta()) {
       const r = palco.vista.projetarFaces(u.id);
-      return r ? { poligonos: r.poligonos, ancoras: r.ancoras } : null;
+      return r ? { poligonos: r.poligonos, inteiras: r.inteiras ?? r.poligonos, area: r.area ?? null, ancoras: r.ancoras } : null;
     }
     if (!leve() || est.vista !== nomeVista(u)) return null;
-    const pose = await poseDe(est.vista), img = imagem();
-    if (!pose || !img) return null;
-    const proj = projetor(pose, pose.aspecto), aco = acomodacao(img, pose.aspecto);
-    const z = est.zoom ?? { k: 1, tx: 0, ty: 0 };
-    const tela = (p) => { const [x, y] = aco.paraTela(proj(p)); return [x * z.k + z.tx, y * z.k + z.ty]; };
-    return { poligonos: facesVisiveis(u, pose.pos).map((f) => f.quad.map(tela)), ancoras: null };
+    const pose = await poseDe(est.vista), c = await carregarCadastro();
+    const m = pose && c ? medidasQuadro(pose.aspecto) : null;
+    if (!m) return null;
+    const proj = projetor(pose, pose.aspecto);
+    let z = est.zoom;
+    if (!z) { const [ex, ey] = recortePadrao(m); z = { k: 1, Tx: -ex, Ty: -ey }; }
+    const tela = (p) => { const [uu, vv] = proj(p); return [z.k * uu * m.iw + z.Tx, z.k * vv * m.ih + z.Ty]; };
+    const r = recorteLeve(c, u, pose);
+    return { poligonos: r.pecas.map((q) => q.map(tela)), inteiras: r.faces.map((f) => f.quad.map(tela)), area: r.area, ancoras: null };
   }
   let pedidoSel = 0;
   /** Redesenha a silhueta e a etiqueta da unidade já adquirida (câmera ou zoom mudaram); sem a animação de entrada. */
@@ -248,10 +405,14 @@ export function montarJuridico(palco, ctx) {
     const meu = ++pedidoSel;
     const r = await facesNaTela(u);
     if (meu !== pedidoSel || fim || est.sel !== u) return;
-    const contorno = r ? contornoDaUniao(r.poligonos, { passo: 0.5, tolerancia: 0.8 }) : null;
-    if (!contorno) { selecao.ocultar(); return; }
+    const contorno = r?.poligonos.length ? contornoDaUniao(r.poligonos, { passo: 0.5, tolerancia: 0.8 }) : null;
+    // quase toda escondida nesta vista: o contorno inteiro, tracejado (e o aviso discreto na ficha)
+    const nota = textoOculta(r?.area);
+    const inteiro = nota && r.inteiras?.length ? contornoDaUniao(r.inteiras, { passo: 0.5, tolerancia: 0.8 }) : null;
+    ficha.nota(r ? nota : null);
+    if (!contorno && !inteiro) { selecao.ocultar(); return; }
     const P = palco.el.getBoundingClientRect();
-    selecao.desenhar(contorno, { W: P.width, H: P.height, unidade: u, aquisicao, ancoras3d: r.ancoras, obstaculos: obstaculos() });
+    selecao.desenhar(contorno, { W: P.width, H: Math.min(P.height, fundoVisivel() - P.top), Hpalco: P.height, unidade: u, aquisicao, ancoras3d: r.ancoras, obstaculos: obstaculos(), inteiro });
     if (aquisicao) est.adquirida = u.id;
   }
   // 3D em alta: a cada quadro desenhado (a câmera mudou), a silhueta acompanha — no mesmo quadro de animação
@@ -264,7 +425,7 @@ export function montarJuridico(palco, ctx) {
   // --- percursos ---
   async function irParaBloco(b, face, { unidade } = {}) {
     const sinal = ctx.novaTrajetoria();
-    pararZoom(); zoom(1); mostrarAviso('');
+    pararZoom(); zoom(null); mostrarAviso('');
     est.bloco = b; est.face = face; est.vista = `juridico-ir-B${b}-${face}`;
     todos.hidden = false; virar.hidden = false; textoVirar(face);
     svg.replaceChildren(); camada.querySelectorAll('.rotulo-bloco').forEach((n) => n.remove());
@@ -278,7 +439,7 @@ export function montarJuridico(palco, ctx) {
     return true;
   }
   function voltarVisao() {
-    ctx.novaTrajetoria(); pararZoom(); zoom(1);
+    ctx.novaTrajetoria(); pararZoom(); zoom(null);
     est.vista = 'chegada-juridico'; est.bloco = null; est.face = null;
     todos.hidden = true; virar.hidden = true;
     if (palco.vista.tocarTomada) palco.vista.tocarTomada('chegada-juridico', { setor: 'juridico', direto: true });
@@ -293,43 +454,69 @@ export function montarJuridico(palco, ctx) {
     return { x0: a.x0 / a.W, y0: a.y0 / a.H, x1: a.x1 / a.W, y1: a.y1 / a.H };
   }
   /**
-   * Modo leve: aproxima o quadro (zoom da imagem) para que a unidade — com folga para a etiqueta — fique dentro da
-   * área livre. A imagem sempre cobre o palco (sem bordas vazias): se a unidade está perto da borda da imagem, a
-   * aproximação cresce só o necessário para caber na área livre; entre as posições possíveis, a mais centrada.
+   * Modo leve: aproxima o quadro (zoom da imagem) para que a unidade INTEIRA — com folga para a etiqueta — fique na
+   * área livre (restrição que manda: nunca sob a ficha). Entre os zooms possíveis, prefere: a imagem cobrindo o palco
+   * (sem borda descoberta à vista), o zoom mais perto do desejado e lugar para a etiqueta em cima. Quando a unidade
+   * fica na borda do quadro pré-renderizado (as pontas do lado da ficha), descobre a borda — o mínimo, e o que cair sob
+   * a ficha não conta —, que esmaece no fundo do tema. Se nem o zoom 1 cabe, afasta (k < 1): o maior k que cabe.
    */
   async function enquadrarUnidade(u, opcoes) {
     if (!leve() || !u || u.semCena) return;
     const pose = await poseDe(nomeVista(u)), img = imagem();
     if (!pose || !img || fim || est.vista !== nomeVista(u)) return;
-    const proj = projetor(pose, pose.aspecto), aco = acomodacao(img, pose.aspecto);
+    const m = medidasQuadro(pose.aspecto);
+    if (!m) return;
+    const proj = projetor(pose, pose.aspecto);
     const faces = facesVisiveis(u, pose.pos);
-    const pts = (faces.length ? faces : u.faces).flatMap((f) => f.quad).map((p) => aco.paraTela(proj(p)));
-    const c = caixaDe(pts), W = aco.W, H = aco.H, L = areaLivre();
+    const pts = (faces.length ? faces : u.faces).flatMap((f) => f.quad).map((p) => { const [uu, vv] = proj(p); return [uu * m.iw, vv * m.ih]; });
+    const c = caixaDe(pts), L = areaLivre(), F = fichaNoPalco();
+    const P = palco.el.getBoundingClientRect(), Hvis = Math.max(1, Math.min(m.H, fundoVisivel() - P.top));
     const bw = Math.max(16, c.x1 - c.x0), bh = Math.max(12, c.y1 - c.y0), cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2;
     const lw = L.x1 - L.x0, lh = L.y1 - L.y0, lx = (L.x0 + L.x1) / 2, ly = (L.y0 + L.y1) / 2;
     // tamanho desejado: a unidade com ~36% da largura e ~28% da altura livres (vizinhos à vista, lugar para a etiqueta);
-    // no celular a faixa livre é baixa e estreita: um pouco mais de aproximação
-    const [fw, fh] = innerWidth < 760 ? [0.5, 0.34] : [0.36, 0.28];
+    // com a ficha embaixo (celular em pé) a faixa livre é baixa e estreita: um pouco mais de aproximação
+    const [fw, fh] = fichaLateral() ? [0.36, 0.28] : [0.5, 0.34];
     const kDesejado = Math.max(1, Math.min(ZOOM_MAX, (lw * fw) / bw, (lh * fh) / bh));
     // folgas: em cima cabe a etiqueta (afastamento + altura + respiro); nos outros lados, a margem
-    const folga = (k, rigor) => ({ x: MARGEM, cima: rigor ? AFASTAMENTO + 36 : MARGEM, baixo: MARGEM, k });
-    const intervalo = (a0, a1) => (a0 <= a1 + 1e-6 ? [a0, a1] : null);
-    const tentar = (k, rigor) => {
-      const f = folga(k, rigor);
-      const ix = intervalo(Math.max(W - W * k, L.x0 + f.x - k * c.x0), Math.min(0, L.x1 - f.x - k * c.x1));
-      const iy = intervalo(Math.max(H - H * k, L.y0 + f.cima - k * c.y0), Math.min(0, L.y1 - f.baixo - k * c.y1));
-      if (!ix || !iy) return null;
-      const lim = (v, [a, b]) => Math.min(b, Math.max(a, v));
-      return { k, tx: lim(lx - k * cx, ix), ty: lim(ly - k * cy, iy) };
+    const folga = (rigor) => ({ x: MARGEM, cima: rigor ? AFASTAMENTO + 36 : MARGEM, baixo: MARGEM });
+    // dentro do intervalo `u` (a unidade na área livre), o ponto mais perto do ideal que mantém a imagem cobrindo o
+    // palco (intervalo `cobre`); sem interseção, o ponto de `u` mais perto de `cobre` (o mínimo de borda descoberta)
+    const escolher = ([u0, u1], [c0, c1], ideal) => {
+      const lim = (v, a, b) => Math.min(b, Math.max(a, v));
+      if (c0 > c1) return lim(ideal, u0, u1);
+      const a = Math.max(u0, c0), b = Math.min(u1, c1);
+      if (a <= b + 1e-6) return lim(ideal, a, Math.max(a, b));
+      return u1 < c0 ? u1 : u0;
     };
-    let escolha = null;
-    for (const rigor of [true, false]) {
-      for (let k = kDesejado; k <= ZOOM_MAX + 1e-6 && !escolha; k *= 1.04) escolha = tentar(Math.min(k, ZOOM_MAX), rigor);
-      if (escolha) break;
+    // borda descoberta À VISTA (px²): o palco visível fora do quadro, menos o que fica sob a ficha
+    const descoberta = (r) => {
+      const qx0 = r.tx, qx1 = r.tx + r.k * m.W, qy0 = r.ty, qy1 = r.ty + r.k * m.H;
+      const faixas = [[0, 0, Math.min(m.W, qx0), Hvis], [Math.max(0, qx1), 0, m.W, Hvis],
+        [Math.max(0, qx0), 0, Math.min(m.W, qx1), Math.min(Hvis, qy0)], [Math.max(0, qx0), Math.max(0, qy1), Math.min(m.W, qx1), Hvis]];
+      let soma = 0;
+      for (const [x0, y0, x1, y1] of faixas) {
+        if (x1 <= x0 || y1 <= y0) continue;
+        soma += (x1 - x0) * (y1 - y0);
+        if (F) { const ix = Math.min(x1, F.x1) - Math.max(x0, F.x0), iy = Math.min(y1, F.y1) - Math.max(y0, F.y0); if (ix > 0 && iy > 0) soma -= ix * iy; }
+      }
+      return Math.max(0, soma);
+    };
+    const ks = new Set([kDesejado, 1, ZOOM_MAX]);
+    for (let k = 0.5; k < ZOOM_MAX; k *= 1.04) ks.add(k);
+    let melhor = null;
+    for (const rigor of [true, false]) for (const k of ks) {
+      const f = folga(rigor);
+      const ux = [L.x0 + f.x - k * c.x0, L.x1 - f.x - k * c.x1], uy = [L.y0 + f.cima - k * c.y0, L.y1 - f.baixo - k * c.y1];
+      if (ux[0] > ux[1] + 1e-6 || uy[0] > uy[1] + 1e-6) continue;
+      const Tx = escolher(ux, [m.W - k * m.iw, 0], lx - k * cx), Ty = escolher(uy, [m.H - k * m.ih, 0], ly - k * cy);
+      const r = realizar(m, k, Tx, Ty), d = descoberta(r);
+      // nota (menor é melhor): borda à vista pesa mais que qualquer zoom razoável; afastar (k < 1) só em último caso
+      const nota = (d > 4 ? 1.5 + (12 * d) / (m.W * Hvis) : 0) + Math.abs(Math.log(k / kDesejado)) + (rigor ? 0 : 0.35) + (k < 1 ? 2 : 0);
+      if (!melhor || nota < melhor.nota) melhor = { ...r, nota };
     }
-    // sem posição que caiba (palco muito pequeno): o mais perto do centro da área livre, sem descobrir a borda
-    escolha ??= { k: kDesejado, tx: Math.min(0, Math.max(W - W * kDesejado, lx - kDesejado * cx)), ty: Math.min(0, Math.max(H - H * kDesejado, ly - kDesejado * cy)) };
-    await zoomPara(escolha.k, escolha.tx, escolha.ty, opcoes);
+    // nada cabe (área livre menor que a unidade): o maior k com a unidade inteira na área livre, centrada nela
+    if (!melhor) { const k = Math.max(0.2, Math.min((lw - 2) / bw, (lh - 2) / bh)); melhor = realizar(m, k, lx - k * cx, ly - k * cy); }
+    await zoomPara(melhor, opcoes);
   }
   /** Reenquadra a unidade escolhida (a ficha mudou de tamanho, a tela girou, o quadro trocou). */
   function reenquadrar(opcoes) {
@@ -345,7 +532,8 @@ export function montarJuridico(palco, ctx) {
     svg.querySelectorAll('[aria-current]').forEach((n) => n.removeAttribute('aria-current'));
     palco.el.classList.add('com-unidade');
     ficha.abrir(u, { parcial: true });
-    palco.el.classList.toggle('ficha-expandida', ficha.el.classList.contains('aberta') && innerWidth < 760);
+    palco.el.classList.toggle('ficha-expandida', ficha.el.classList.contains('aberta') && !fichaLateral());
+    ajustarBarra();
     bloco.value = String(u.bloco); if (origem === 'toque') apto.value = u.apto;
     if (u.semCena) return; // sem a cena: só a ficha
     if (palco.vista.irParaUnidade) {
@@ -389,12 +577,14 @@ export function montarJuridico(palco, ctx) {
     palco.el.classList.remove('com-unidade', 'ficha-expandida');
     svg.querySelectorAll('[aria-current]').forEach((n) => n.removeAttribute('aria-current'));
     palco.vista.destacarUnidade?.(null);
+    ajustarBarra();
   }
   function fechar() { soltarSelecao(); ficha.fechar(); desenhar(); }
-  ficha.aoFechar = () => { soltarSelecao(); zoomPara(1); desenhar(); };
+  ficha.aoFechar = () => { soltarSelecao(); zoomPara(null); desenhar(); };
   // a ficha expandiu ou recolheu (iPhone): a unidade continua visível na área que sobra
   ficha.aoMudar = (aberta) => {
-    palco.el.classList.toggle('ficha-expandida', aberta && innerWidth < 760);
+    palco.el.classList.toggle('ficha-expandida', aberta && !fichaLateral());
+    ajustarBarra();
     if (!est.sel) return;
     reenquadrar();
     if (alta()) redesenharSelecao();
@@ -407,7 +597,7 @@ export function montarJuridico(palco, ctx) {
   palco.cena.addEventListener('unidade', aoUnidade);
   const aoTrocar = () => {
     // troca de qualidade: o mesmo lugar no outro nível; a unidade escolhida é reenquadrada e readquirida
-    pararZoom(); zoom(1); palco.vista.selecaoUnidades?.(true);
+    pararZoom(); zoom(null); palco.vista.selecaoUnidades?.(true);
     ligarQuadros();
     const u = est.sel;
     if (u && !u.semCena) {
@@ -433,7 +623,16 @@ export function montarJuridico(palco, ctx) {
   palco.cena.addEventListener('base-trocada', aoBase);
   const aoRedim = () => {
     clearTimeout(est.tRedim);
-    est.tRedim = setTimeout(() => { if (fim) return; palco.el.classList.toggle('ficha-expandida', ficha.el.classList.contains('aberta') && innerWidth < 760 && !!est.sel); reenquadrar({ duracao: 0 }); desenhar(); redesenharSelecao(); }, 150);
+    est.tRedim = setTimeout(() => {
+      if (fim) return;
+      // a ficha trocou de forma (lateral ↔ inferior: girou o celular, a janela cruzou 760 px): volta ao estado inicial
+      // dessa forma — lateral inteira, inferior recolhida (a unidade fica à vista acima dela)
+      const lateral = fichaLateral();
+      if (lateral !== est.lateral) { est.lateral = lateral; if (ficha.unidade) ficha.definirAberta(lateral, { avisar: false }); }
+      palco.el.classList.toggle('ficha-expandida', ficha.el.classList.contains('aberta') && !lateral && !!est.sel);
+      garantirEspaco();
+      ajustarBarra(); reenquadrar({ duracao: 0 }); desenhar(); redesenharSelecao();
+    }, 150);
   };
   addEventListener('resize', aoRedim);
   // a etiqueta e o véu acompanham o tema (as cores vêm do CSS); no 3D em alta, a troca de tema redesenha o quadro
@@ -447,7 +646,7 @@ export function montarJuridico(palco, ctx) {
   return {
     localizar: async (b, a) => { bloco.value = String(b); apto.value = String(a); await buscar(); },
     destruir() {
-      fim = true; pararZoom(); zoom(1); palco.el.classList.remove('com-unidade', 'ficha-expandida');
+      fim = true; pararZoom(); zoom(null); palco.el.classList.remove('com-unidade', 'ficha-expandida');
       clearTimeout(est.tRedim); soltarQuadro?.(); obsTema.disconnect();
       palco.cena.removeEventListener('unidade', aoUnidade); palco.el.removeEventListener('vista-trocada', aoTrocar); palco.cena.removeEventListener('base-trocada', aoBase); removeEventListener('resize', aoRedim);
       palco.vista.selecaoUnidades?.(false); palco.vista.destacarUnidade?.(null);
@@ -481,10 +680,12 @@ function criarSelecao() {
   defs.append(filtro, mascara);
   const veu = svgEl('path', { class: 'sel-veu', 'fill-rule': 'evenodd' });
   const preench = svgEl('path', { class: 'sel-preench' });
+  // unidade quase toda escondida nesta vista: o contorno inteiro, tracejado e sem preenchimento (linha de "oculto")
+  const oculta = svgEl('path', { class: 'sel-oculta', 'data-teste': 'silhueta-oculta' });
   const brilho = svgEl('path', { class: 'sel-brilho', mask: 'url(#juridico-sel-fora)', filter: 'url(#juridico-sel-brilho)' });
   const filete = svgEl('path', { class: 'sel-filete', 'data-teste': 'silhueta-unidade', pathLength: '1' });
   const guia = svgEl('line', { class: 'sel-guia' });
-  svg.append(defs, veu, preench, brilho, filete, guia);
+  svg.append(defs, veu, preench, oculta, brilho, filete, guia);
   const etiqueta = h('div', { class: 'etiqueta-unidade', 'data-teste': 'etiqueta-unidade', 'aria-hidden': 'true', hidden: true });
   svg.style.display = 'none';
 
@@ -493,20 +694,22 @@ function criarSelecao() {
   api.limpar = () => {
     clearTimeout(tFim);
     svg.style.display = 'none'; svg.classList.remove('visivel', 'adquirindo');
-    for (const p of [veu, preench, brilho, filete, furoMascara]) p.removeAttribute('d');
-    filete.removeAttribute('data-unidade');
+    for (const p of [veu, preench, brilho, filete, furoMascara, oculta]) p.removeAttribute('d');
+    filete.removeAttribute('data-unidade'); delete oculta.dataset.unidade;
     etiqueta.hidden = true; etiqueta.textContent = '';
   };
   api.ocultar = () => { svg.style.display = 'none'; etiqueta.hidden = true; };
   /**
-   * contorno: [[x, y], …] (palco, px). opções: W, H (palco), unidade, aquisicao (o filete percorre a silhueta uma vez),
-   * ancoras3d (3D em alta: { acima: { oculta }, … }), obstaculos ([{ x0, y0, x1, y1, ficha? }]).
+   * contorno: [[x, y], …] (palco, px) da parte À VISTA (ou null, se nada fica à vista). opções: W, H (palco à vista),
+   * Hpalco, unidade, aquisicao (o filete percorre a silhueta uma vez), ancoras3d (3D em alta: { acima: { oculta }, … }),
+   * obstaculos ([{ x0, y0, x1, y1, ficha? }]), inteiro (contorno sem recorte, tracejado, quando quase tudo se esconde).
    */
-  api.desenhar = (contorno, { W, H, unidade, aquisicao, ancoras3d, obstaculos = [] }) => {
-    const d = caminho(contorno);
-    veu.setAttribute('d', `M-2 -2H${(W + 2).toFixed(1)}V${(H + 2).toFixed(1)}H-2Z${d}`);
-    for (const p of [preench, brilho, filete, furoMascara]) p.setAttribute('d', d);
+  api.desenhar = (contorno, { W, H, Hpalco = H, unidade, aquisicao, ancoras3d, obstaculos = [], inteiro = null }) => {
+    const d = contorno ? caminho(contorno) : '';
+    veu.setAttribute('d', `M-2 -2H${(W + 2).toFixed(1)}V${(Hpalco + 2).toFixed(1)}H-2Z${d}`);
+    for (const p of [preench, brilho, filete, furoMascara]) { if (d) p.setAttribute('d', d); else p.removeAttribute('d'); }
     filete.dataset.unidade = unidade.id;
+    if (inteiro) { oculta.setAttribute('d', caminho(inteiro)); oculta.dataset.unidade = unidade.id; } else { oculta.removeAttribute('d'); delete oculta.dataset.unidade; }
     svg.style.display = '';
     if (aquisicao) {
       clearTimeout(tFim);
@@ -518,14 +721,17 @@ function criarSelecao() {
       }
     } else svg.classList.add('visivel');
     if (etiqueta.textContent !== etiquetaCurta(unidade)) etiqueta.textContent = etiquetaCurta(unidade);
-    posicionarEtiqueta(contorno, { W, H, ancoras3d, obstaculos });
+    // a etiqueta se apoia na parte à vista; se ela é mínima, no contorno inteiro (tracejado). A caixa a evitar é a da
+    // unidade inteira (a etiqueta não cobre nem a parte escondida)
+    const apoio = contorno && (!inteiro || Math.abs(areaPoligono(contorno)) > 160) ? contorno : inteiro;
+    posicionarEtiqueta(apoio, { W, H, ancoras3d, obstaculos, evitar: inteiro ? caixaDe([...inteiro, ...(contorno ?? [])]) : null });
   };
 
   /** Escolhe o primeiro lado (acima, à direita, à esquerda, abaixo) que cabe no palco, fora da ficha e da unidade. */
-  function posicionarEtiqueta(contorno, { W, H, ancoras3d, obstaculos }) {
+  function posicionarEtiqueta(contorno, { W, H, ancoras3d, obstaculos, evitar }) {
     etiqueta.hidden = false;
     const ew = etiqueta.offsetWidth || 76, eh = etiqueta.offsetHeight || 28;
-    const caixa = caixaDe(contorno), unid = { x0: caixa.x0 - 3, y0: caixa.y0 - 3, x1: caixa.x1 + 3, y1: caixa.y1 + 3 };
+    const caixa = caixaDe(contorno), ev = evitar ?? caixa, unid = { x0: ev.x0 - 3, y0: ev.y0 - 3, x1: ev.x1 + 3, y1: ev.y1 + 3 };
     const cx = (caixa.x0 + caixa.x1) / 2, cy = (caixa.y0 + caixa.y1) / 2; // eixo da unidade (os degraus não o puxam)
     const palcoUtil = { x0: 4, y0: 4, x1: W - 4, y1: H - 4 };
     // ponto da silhueta onde a guia encosta: o extremo do contorno naquela direção, perto do eixo do centro
@@ -545,10 +751,10 @@ function criarSelecao() {
     const candidatos = ['acima', 'direita', 'esquerda', 'abaixo'].map((lado) => {
       const [ax, ay] = borda(lado);
       let x, y;
-      if (lado === 'acima') { x = ax - ew / 2; y = Math.min(ay, caixa.y0) - AFASTAMENTO - eh; }
-      else if (lado === 'abaixo') { x = ax - ew / 2; y = Math.max(ay, caixa.y1) + AFASTAMENTO; }
-      else if (lado === 'direita') { x = Math.max(ax, caixa.x1) + AFASTAMENTO; y = ay - eh / 2; }
-      else { x = Math.min(ax, caixa.x0) - AFASTAMENTO - ew; y = ay - eh / 2; }
+      if (lado === 'acima') { x = ax - ew / 2; y = Math.min(ay, ev.y0) - AFASTAMENTO - eh; }
+      else if (lado === 'abaixo') { x = ax - ew / 2; y = Math.max(ay, ev.y1) + AFASTAMENTO; }
+      else if (lado === 'direita') { x = Math.max(ax, ev.x1) + AFASTAMENTO; y = ay - eh / 2; }
+      else { x = Math.min(ax, ev.x0) - AFASTAMENTO - ew; y = ay - eh / 2; }
       // desliza ao longo do lado para caber no palco, sem perder o contato com a silhueta
       if (lado === 'acima' || lado === 'abaixo') x = Math.max(palcoUtil.x0 + 2, Math.min(palcoUtil.x1 - 2 - ew, x));
       else y = Math.max(palcoUtil.y0 + 2, Math.min(palcoUtil.y1 - 2 - eh, y));
@@ -590,6 +796,14 @@ function criarFicha() {
     el.classList.toggle('aberta', v); expandir.setAttribute('aria-expanded', String(v)); expandir.textContent = v ? 'Recolher' : 'Ver histórico';
     if (avisar && antes !== v) api.aoMudar?.(v);
   };
+  api.definirAberta = setAberta;
+  /** Linha discreta logo abaixo do resumo (ex.: a unidade quase toda escondida nesta vista); null tira. */
+  api.nota = (texto) => {
+    let p = corpo.querySelector('[data-teste="ficha-oculta"]');
+    if (!texto || el.hidden) { p?.remove(); return; }
+    if (!p) { p = h('p', { class: 'ficha-nota', 'data-teste': 'ficha-oculta' }); const r = corpo.querySelector('.ficha-resumo'); if (r) r.after(p); else corpo.prepend(p); }
+    if (p.textContent !== texto) p.textContent = texto;
+  };
   expandir.onclick = () => setAberta(!el.classList.contains('aberta'));
   alca.onclick = () => setAberta(!el.classList.contains('aberta'));
   fecharBtn.onclick = () => { api.fechar(); api.aoFechar?.(); };
@@ -613,7 +827,7 @@ function criarFicha() {
     let dx = 0, dy = 0;
     if (tr && tr !== 'none') { const m = new DOMMatrixReadOnly(tr); dx = m.m41; dy = m.m42; }
     const x = r.left - dx, y = r.top - dy; // posição de layout (sem o deslocamento da transição em curso)
-    if (innerWidth >= 760) return { left: x, top: y, right: x + r.width, bottom: y + r.height };
+    if (fichaLateral()) return { left: x, top: y, right: x + r.width, bottom: y + r.height };
     const visivel = el.classList.contains('aberta') ? r.height : Math.min(r.height, sonda.offsetHeight || r.height);
     return { left: x, top: y + r.height - visivel, right: x + r.width, bottom: y + r.height };
   };
@@ -624,7 +838,7 @@ function criarFicha() {
     api.unidade = u;
     voltarFoco = document.activeElement instanceof HTMLElement && !el.contains(document.activeElement) ? document.activeElement : voltarFoco;
     titulo.textContent = rotulo(u);
-    el.hidden = false; void el.offsetWidth; el.classList.add('visivel'); setAberta(!parcial || innerWidth >= 760, { avisar: false });
+    el.hidden = false; void el.offsetWidth; el.classList.add('visivel'); setAberta(!parcial || fichaLateral(), { avisar: false });
     corpo.replaceChildren(h('p', { class: 'ficha-resumo' }, `${u.pavimento}º pavimento · final ${u.final} · ${FACE[u.face]}`), h('p', { class: 'texto2' }, 'Carregando o histórico…'));
     if (!ehSindico()) { corpo.lastChild.textContent = 'O histórico das unidades é exclusivo do síndico.'; return; }
     try {

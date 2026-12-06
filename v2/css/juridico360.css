@@ -40,6 +40,11 @@
 .juridico-selecao .sel-brilho { fill: none; stroke: var(--sel-unidade-brilho); stroke-width: 7; stroke-linejoin: round; opacity: 0; transition: opacity .3s ease; }
 .juridico-selecao .sel-filete { fill: none; stroke: var(--sel-unidade); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .juridico-selecao .sel-guia { stroke: var(--sel-unidade); stroke-width: 1.5; stroke-linecap: round; opacity: 0; transition: opacity .25s ease; }
+/* parte escondida (unidade quase toda atrás da cobertura das vagas ou do bloco): o contorno inteiro em linha de
+   "oculto" — tracejada, fina, sem preenchimento; o que está na frente continua por cima, à vista */
+.juridico-selecao .sel-oculta { fill: none; stroke: var(--sel-unidade); stroke-width: 1.5; stroke-dasharray: 5 4; stroke-linejoin: round; opacity: 0; transition: opacity .3s ease; }
+.juridico-selecao.visivel .sel-oculta { opacity: .9; }
+.juridico-selecao.adquirindo .sel-oculta { transition-delay: .45s; }
 .juridico-selecao.visivel .sel-veu, .juridico-selecao.visivel .sel-preench, .juridico-selecao.visivel .sel-guia { opacity: 1; }
 .juridico-selecao.visivel .sel-brilho { opacity: var(--sel-unidade-brilho-forca, .6); }
 /* aquisição: o filete percorre a silhueta uma vez (≈600 ms) e estabiliza; brilho, guia e etiqueta chegam no fim */
@@ -54,6 +59,22 @@
   border-radius: 999px; background: var(--sel-unidade-etiqueta); color: var(--sel-unidade-etiqueta-texto); font-weight: 700; font-size: .8125rem; line-height: 1;
   letter-spacing: .01em; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .14); }
 .etiqueta-unidade[hidden] { display: none; }
+
+/* aviso discreto na ficha: a unidade quase toda escondida nesta vista (o traço repete o contorno tracejado) */
+.ficha-nota { display: flex; gap: 8px; align-items: baseline; margin: -4px 0 10px; color: var(--texto2); font-size: .8125rem; line-height: 1.35; }
+.ficha-nota::before { content: ''; flex: 0 0 16px; height: 0; border-top: 1.5px dashed var(--sel-unidade); transform: translateY(-.25em); }
+
+/* quadro leve: recorte que acompanha a unidade (a imagem inteira serve, não só a parte que o CSS mostra por padrão) e,
+   quando a unidade só cabe descobrindo a borda do quadro, a borda descoberta esmaece num fundo do tema */
+.palco.jur-recorte .palco-cena > img.vista-quadro { object-position: var(--jur-recorte, 50% 40%); }
+.palco.jur-borda { background: linear-gradient(to bottom, color-mix(in srgb, var(--fundo, #f4f1ea) 55%, #aeb6bf), color-mix(in srgb, var(--fundo, #f4f1ea) 70%, #6f747a)); }
+[data-tema="escuro"] .palco.jur-borda { background: linear-gradient(to bottom, color-mix(in srgb, var(--fundo, #121214) 70%, #2b3440), color-mix(in srgb, var(--fundo, #121214) 80%, #1b1d22)); }
+.palco.jur-borda .palco-cena {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--jur-esmaecer-e, 0px), #000 calc(100% - var(--jur-esmaecer-d, 0px)), transparent),
+    linear-gradient(to bottom, transparent, #000 var(--jur-esmaecer-c, 0px), #000 calc(100% - var(--jur-esmaecer-b, 0px)), transparent);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent, #000 var(--jur-esmaecer-e, 0px), #000 calc(100% - var(--jur-esmaecer-d, 0px)), transparent),
+    linear-gradient(to bottom, transparent, #000 var(--jur-esmaecer-c, 0px), #000 calc(100% - var(--jur-esmaecer-b, 0px)), transparent);
+  mask-composite: intersect; }
 
 /* barra: rótulos longos; no celular, com uma unidade escolhida, "Blocos" e "Fundos/Entrada" sobem para a linha do
    seletor de qualidade e a busca fica numa linha só (sobra espaço para a unidade entre a busca e a ficha) */
@@ -85,6 +106,36 @@
   .ficha-unidade:not(.aberta) { max-height: min(360px, calc(100vh - var(--topo-h, 57px) - var(--atalhos-h, 0px) - 100px)); }
   .ficha-unidade .ficha-cab { padding-top: 14px; }
   .ficha-unidade .ficha-corpo { flex: 0 1 auto; min-height: 0; }
+}
+
+/* computador estreito (760–1180 px): a barra não passa por baixo da ficha lateral (largura limitada no js); rótulos
+   curtos e, se ainda faltar largura, a navegação sobe para a linha de cima da busca */
+.juridico-barra.curta .juridico-navegar .longo { display: none; }
+.juridico-barra.curta .juridico-navegar .curto { display: inline; }
+@media (min-width: 760px) { .palco.com-unidade .juridico-barra { flex-wrap: wrap-reverse; } }
+
+/* paisagem baixa (celular deitado, janela baixa): a busca compacta e a navegação numa linha só, no alto, ao lado do
+   seletor de qualidade (nada embaixo, onde ficam os atalhos); a ficha vira painel lateral, como no computador */
+@media (max-width: 759px) and (orientation: landscape) and (max-height: 500px) {
+  .juridico-barra { top: 10px; bottom: auto; right: auto; flex-wrap: nowrap; }
+  .juridico-navegar .longo { display: none; }
+  .juridico-navegar .curto { display: inline; }
+  .ficha-unidade { left: auto; right: 10px; top: calc(var(--topo-h, 57px) + 72px); bottom: calc(var(--atalhos-h, 0px) + 8px); height: auto; max-height: none;
+    width: min(340px, 46vw); border-radius: 18px; transform: translateX(calc(100% + 24px)); }
+  .ficha-unidade.visivel, .ficha-unidade.visivel.aberta { transform: none; }
+  .ficha-unidade .alca { display: none; }
+  .ficha-unidade .ficha-cab { padding-top: 10px; }
+  .ficha-unidade .ficha-cab h2 { font-size: 1rem; }
+  .ficha-unidade .ficha-corpo { flex: 1 1 auto; min-height: 0; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .palco.com-unidade .juridico-barra { top: 10px; bottom: auto; left: 12px; right: auto; flex-wrap: nowrap; }
+  .palco.com-unidade .juridico-navegar { position: static; display: flex; gap: 6px; }
+  .palco.com-unidade .juridico-navegar .longo { display: none; }
+  .palco.com-unidade .juridico-navegar .curto { display: inline; }
+  .palco.com-unidade .juridico-navegar .btn { padding: 0 14px; }
+  .juridico-busca input { width: 4.2em; }
+  .juridico-aviso { position: absolute; left: 0; top: calc(100% + 6px); width: max-content; max-width: min(520px, 70vw); }
 }
 
 @media (prefers-reduced-motion: reduce) {

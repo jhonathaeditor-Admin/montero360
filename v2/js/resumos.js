@@ -15,6 +15,8 @@ function indisponivel(texto = 'Detalhe indisponível agora') {
 }
 // Valor (dinheiro, data, contagem) que nunca quebra nem é cortado.
 const v = (texto) => h('b', { class: 'valor' }, texto);
+// Período ("01/12/2026 a hoje"): cada data inteira numa linha; o texto entre elas pode quebrar.
+const periodo = (texto) => String(texto).split(/(\d{2}\/\d{2}\/\d{4})/).filter(Boolean).map((t) => (/^\d{2}\/\d{2}\/\d{4}$/.test(t) ? v(t) : t));
 
 // O "cartão" agora é só o dado: nome, número decisivo, rótulo (texto de apoio, pode encurtar), UMA informação de
 // decisão (com o valor inteiro) e pendências (cada uma com link). `heroi`: o que a chegada ao setor mostra, se diferente.
@@ -50,7 +52,7 @@ export async function resumosSetores() {
   const pendente = somar(['nota_pendente', 'nota_parcial']);
   const financeiro = cartao('financeiro', 'Financeiro', f.periodo_rotulo ? {
     // no celular o rótulo fica curto (o período inteiro aparece no computador e na chegada ao setor)
-    principal: brl(f.total_pago_centavos), rotulo: h('span', {}, 'pago no caixa', h('span', { class: 'so-largo' }, ' · ', v(f.periodo_rotulo))),
+    principal: brl(f.total_pago_centavos), rotulo: h('span', {}, 'pago no caixa', h('span', { class: 'so-largo' }, ' · ', periodo(f.periodo_rotulo))),
     heroi: { principal: brl(f.total_pago_centavos), rotulo: `pago no caixa · ${f.periodo_rotulo}` }, rotuloInteiro: true,
     decisao: pag === undefined ? indisponivel() : f.total_pago_centavos > 0
       ? (pendente > 0 ? h('span', {}, 'Com nota pendente ', v(brl(pendente))) : h('span', {}, 'Conferido ', v(brl(somar(['conferido'])))))

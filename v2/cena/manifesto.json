@@ -1,12 +1,12 @@
 {
  "alta": {
-  "bytes": 4544122,
-  "bytes_celular": 2051480,
+  "bytes": 4551094,
+  "bytes_celular": 2058452,
   "bytes_estudio": 13900,
-  "gerado_em": "2026-12-06T19:09:29.442Z",
+  "gerado_em": "2026-12-06T19:32:49.722Z",
   "id": "6f376b591ec2",
   "partes": {
-   "pacote": 831756,
+   "pacote": 838728,
    "dados": 264347,
    "texturas": 3441476,
    "texturas_celular": 948834,
@@ -14,22 +14,22 @@
   },
   "arquivos": {
    "principal": [
-    "pedaco-KONRTVOM.js",
+    "pedaco-CZ4DKCLA.js",
     "pedaco-IIKCIY2N.js",
     "pedaco-MC2MDFRI.js",
-    "pedaco-PWAOKFZW.js",
+    "pedaco-ORX5CDCB.js",
     "visor3d.min.js"
    ],
-   "motor": "pedaco-KONRTVOM.js",
+   "motor": "pedaco-CZ4DKCLA.js",
    "estudio": [
-    "pedaco-OY2PTZLM.js",
-    "pedaco-FT2HVE6H.js"
+    "pedaco-FEAQVSNR.js",
+    "pedaco-ANOZJ2PL.js"
    ],
    "texturas_pre_assadas": true
   }
  },
  "leve": {
-  "gerado_em": "2026-12-06T19:22:56.515Z",
+  "gerado_em": "2026-12-06T19:33:05.757Z",
   "claro": {
    "retrato": {
     "orbita": [
@@ -452,6 +452,30 @@
      "chegada-administrativo-de-05": {
       "final": 0,
       "video": 710949
+     },
+     "chegada-administrativo-de-10": {
+      "final": 0,
+      "video": 737334
+     },
+     "chegada-administrativo-de-15": {
+      "final": 0,
+      "video": 820308
+     },
+     "chegada-administrativo-de-20": {
+      "final": 0,
+      "video": 959483
+     },
+     "chegada-administrativo-de-25": {
+      "final": 0,
+      "video": 1171580
+     },
+     "chegada-administrativo-de-30": {
+      "final": 0,
+      "video": 1111184
+     },
+     "chegada-administrativo-de-35": {
+      "final": 0,
+      "video": 1035620
      }
     },
     "poses": {

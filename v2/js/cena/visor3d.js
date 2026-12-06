@@ -32,8 +32,9 @@
 //   irParaInicio({ duracao }); repouso(); destruir(); mostrarFinal(nome);
 //   tocarTomada(nome, { cancelar, setor, direto }) → 'fim' | 'cancelado' | 'reduzido' | 'direto' | 'sem-estudio' | 'sem-tomada'
 //   selecaoUnidades(bool); irParaUnidade(id, { cancelar, livre }) → 'fim' | 'cancelado' | 'reduzido' | 'sem-unidade'
-//   projetarFaces(id) → faces da unidade voltadas para a câmera, na tela (a silhueta do Jurídico é desenhada pelo app,
-//   em SVG, igual no modo leve); ajustarLivre(livre) → reenquadra a unidade na área livre (ficha aberta/expandida);
+//   projetarFaces(id) → faces da unidade voltadas para a câmera, na tela, recortadas pelo que fica na frente delas (o
+//   próprio bloco, blocos visíveis, coberturas das vagas: unidades.mjs recortarFaces) — a silhueta do Jurídico é
+//   desenhada pelo app, em SVG, igual no modo leve; ajustarLivre(livre) → reenquadra a unidade na área livre;
 //   destacarUnidade(id | null) → destaque antigo por malhas, só como reserva (o app usa a silhueta)
 //   evento 'unidade' no container: detail { id, bloco, apto, face, pavimento }
 //   extras: unidadeEm(x, y), projetarUnidade(id), escolherEm(x, y), aproximar(f), estado(), aoQuadro(fn), canvas
@@ -43,7 +44,7 @@ import { montarLuz } from './modelo/luz.mjs';
 import { montarCondominio, CORES } from './modelo/condominio.mjs';
 import { biblioteca } from './modelo/materiais.mjs';
 import { pose as poseDaTomada, configurarTomadas, definirAncoras, chegadaSalaDesde, poseAproximacao, SETOR_SALA } from './tomadas.mjs';
-import { regioesDasUnidades, facesVisiveis } from './unidades.mjs';
+import { regioesDasUnidades, facesVisiveis, oclusoresDaCena, recortarFaces, pontoVisivel } from './unidades.mjs';
 
 /* global __ALTA_ID__ */
 // Identidade do pacote (alta.mjs a injeta): as texturas pré-assadas só valem para o código que as gerou.
@@ -755,11 +756,16 @@ export async function criarVisor(container, o = {}) {
     g.computeBoundingSphere(); g.computeBoundingBox();
     const malha = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
     malha.name = 'selecao-unidades'; malha.updateMatrixWorld();
-    s.unidades = { lista, porId, malha, dono };
+    s.unidades = { lista, porId, malha, dono, oclusores: oclusoresDaCena(dados) };
     return s.unidades;
   }
+  /** Oclusores da silhueta com a cena atual: os blocos escondidos pela tomada (ex.: os outros, no Jurídico) saem. */
+  const oclusoresAtivos = () => garantirUnidades().oclusores.filter((o) => o.tipo !== 'torre' || !s.ocultos.has(o.id));
   const raio = new THREE.Raycaster();
-  /** Unidade sob um ponto da tela (coordenadas de cliente), ou null. Respeita os blocos escondidos e a oclusão. */
+  /**
+   * Unidade sob um ponto da tela (coordenadas de cliente), ou null. Respeita os blocos escondidos e a oclusão: tocar a
+   * cobertura das vagas (ou a saliência da escada) na frente de uma unidade não a escolhe — o mesmo recorte da silhueta.
+   */
   function unidadeEm(x, y) {
     if (s.ativa !== 'condominio') return null;
     const U = garantirUnidades(), r = canvas.getBoundingClientRect();
@@ -772,6 +778,10 @@ export async function criarVisor(container, o = {}) {
       // oclusão grosseira: outro bloco visível na frente
       const ocl = caixasTorres.some((c) => c.caixa && c.bloco !== u.bloco && !s.ocultos.has(c.id) && (() => { const p = raio.ray.intersectBox(c.caixa, new THREE.Vector3()); return p && p.distanceTo(raio.ray.origin) < hit.distance - 0.5; })());
       if (ocl) return null;
+      // o ponto tocado está escondido (cobertura das vagas, saliência da escada)? então o toque foi no que está na frente
+      const n = hit.face?.normal ? hit.face.normal.clone() : new THREE.Vector3(u.normal[0], 0, u.normal[2]);
+      if (n.dot(raio.ray.direction) > 0) n.negate();
+      if (!pontoVisivel(hit.point.toArray(), n.toArray(), raio.ray.origin.toArray(), oclusoresAtivos())) return null;
       return u;
     }
     return null;
@@ -783,24 +793,30 @@ export async function criarVisor(container, o = {}) {
   }
 
   /**
-   * Silhueta da unidade com a câmera ATUAL: as faces dela voltadas para a câmera, projetadas em px do palco, e as
-   * âncoras da etiqueta (acima, direita, esquerda, abaixo) com `oculta` quando o raio da câmera até a âncora bate
-   * antes em outro bloco visível. O app une as faces e desenha o contorno (SVG), como no modo leve.
+   * Silhueta da unidade com a câmera ATUAL: as faces dela voltadas para a câmera, recortadas pelo que fica na frente
+   * (o próprio bloco, os blocos visíveis e as coberturas das vagas — o mesmo recorte do modo leve), projetadas em px do
+   * palco (`poligonos`); as faces inteiras sem recorte (`inteiras`, para o contorno tracejado quando quase tudo se
+   * esconde); as áreas (m²: total, visível, escondida por tipo); e as âncoras da etiqueta (acima, direita, esquerda,
+   * abaixo) com `oculta` quando o raio da câmera até a âncora bate antes em outro bloco visível. O app une os pedaços e
+   * desenha o contorno (SVG), como no modo leve.
    */
   function projetarFaces(id) {
     const U = garantirUnidades(), u = U.porId.get(id);
     if (!u || s.destruido) return null;
-    const vazio = { poligonos: [], ancoras: {}, largura: W, altura: H };
+    const vazio = { poligonos: [], inteiras: [], area: null, ancoras: {}, largura: W, altura: H };
     if (s.ativa !== 'condominio' || s.ocultos.has(caixasTorres.find((c) => c.bloco === u.bloco)?.id)) return vazio;
     const cam = camera.position.toArray();
     const naTela = (p) => { const v = V(p).project(camera); return v.z > 1 || v.z < -1 ? null : [((v.x + 1) / 2) * W, ((1 - v.y) / 2) * H]; };
-    const poligonos = [], visiveis = [];
+    const inteiras = [], visiveis = [];
     for (const f of facesVisiveis(u, cam)) {
       const pts = f.quad.map(naTela);
       if (pts.some((q) => !q)) continue; // atrás da câmera (não acontece no enquadramento da unidade)
-      poligonos.push(pts); visiveis.push({ f, pts });
+      inteiras.push(pts); visiveis.push({ f, pts });
     }
     if (!visiveis.length) return vazio;
+    const recorte = recortarFaces(visiveis.map((v) => v.f), cam, oclusoresAtivos());
+    const poligonos = [];
+    for (const q of recorte.pecas) { const pts = q.map(naTela); if (!pts.some((p) => !p)) poligonos.push(pts); }
     const areaTela = (pts) => Math.abs(pts.reduce((a, p, k) => { const q = pts[(k + 1) % pts.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
     const principal = visiveis.filter((v) => v.f.tipo === 'fachada').sort((a, b) => areaTela(b.pts) - areaTela(a.pts))[0] ?? visiveis[0];
     const meio = (a, b) => a.map((v, k) => (v + b[k]) / 2);
@@ -825,7 +841,7 @@ export async function criarVisor(container, o = {}) {
       const oculta = caixasTorres.some((c) => c.caixa && c.bloco !== u.bloco && !s.ocultos.has(c.id) && !!raio.ray.intersectBox(c.caixa, ponto) && ponto.distanceTo(origem) < d - 0.5);
       ancoras[nome] = { x: t[0], y: t[1], oculta };
     }
-    return { poligonos, ancoras, largura: W, altura: H };
+    return { poligonos, inteiras, area: recorte.area, ancoras, largura: W, altura: H };
   }
 
   let grupoDestaque = null;
@@ -870,7 +886,9 @@ export async function criarVisor(container, o = {}) {
     const fov = ret ? 40 : 32, tg = Math.tan(THREE.MathUtils.degToRad(fov / 2));
     const larg = Math.max(4, t1 - t0) * 2.6, alt = Math.max(2.2, y1 - y0) * 4; // a unidade com os vizinhos e os pavimentos de cima e de baixo
     const L = s.livre;
-    const fx = L ? lim((L.x1 - L.x0) * 0.92, 0.2, 1) : ret ? 0.9 : 0.5, fy = L ? lim((L.y1 - L.y0) * 0.92, 0.12, 1) : ret ? 0.44 : 0.5;
+    // a moldura (unidade + vizinhos) cabe na área livre inteira, por menor que ela seja: a câmera se afasta em vez de
+    // deixar a unidade passar para baixo da ficha (o app nunca estende a área livre sobre a ficha)
+    const fx = L ? lim((L.x1 - L.x0) * 0.92, 0.02, 1) : ret ? 0.9 : 0.5, fy = L ? lim((L.y1 - L.y0) * 0.92, 0.02, 1) : ret ? 0.44 : 0.5;
     const D = Math.max(larg / (fx * 2 * tg * asp), alt / (fy * 2 * tg), 9);
     const relevo = s.modelo.relevo ?? (() => 0);
     const pos = C.clone().addScaledVector(N, D);

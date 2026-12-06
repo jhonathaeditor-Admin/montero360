@@ -16,12 +16,25 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 export async function telaCentral() {
   esquecerResumos(); // a Central sempre consulta de novo (o cache serve às chegadas dos setores)
   const { setores, atencao: itens, atencaoNosCartoes } = await resumosRecentes();
-  // A faixa dá precedência ao urgente ou atrasado; o comum que já tem atalho no cartão do setor não se repete aqui.
-  const mostrar = itens.slice(0, 4);
+  // A faixa dá precedência ao urgente ou atrasado (os itens já vêm nessa ordem); o comum que já tem atalho no cartão do
+  // setor não se repete aqui. Até quatro de cada vez, contados por largura: no computador as pendências "só do celular"
+  // já aparecem nos cartões e não entram na conta; no celular entram todas. O "+N" de cada largura é um botão que abre o
+  // resto ali mesmo: nenhuma pendência some dos dois lugares (cartão e faixa).
+  const LIMITE = 4;
+  const largos = itens.filter((x) => !x.soEstreito);
+  const noLargo = new Set(largos.slice(0, LIMITE)), noEstreito = new Set(itens.slice(0, LIMITE));
   const nada = h('span', { class: 'nada' }, atencaoNosCartoes ? 'Nada urgente agora. As outras pendências estão nos cartões.' : 'Nada pendente agora.');
+  const abrir = (largura) => {
+    atencao.classList.add('aberta');
+    atencao.querySelectorAll('.mais').forEach((b) => b.setAttribute('aria-expanded', 'true'));
+    atencao.querySelector(largura === 'largo' ? 'a.resto-largo' : 'a.resto-estreito')?.focus();
+  };
+  const mais = (n, largura) => (n > 0 ? h('button', { type: 'button', class: `mais ${largura === 'largo' ? 'so-largo' : 'so-estreito'}`, 'data-teste': `atencao-mais-${largura}`,
+    'aria-expanded': 'false', 'aria-label': `Mostrar mais ${n === 1 ? '1 pendência' : `${n} pendências`}`, onclick: () => abrir(largura) }, `+${n}`) : null);
   const atencao = h('div', { class: 'atencao', 'data-teste': 'atencao', role: 'region', 'aria-label': 'Pede atenção' },
-    itens.length ? [h('span', {}, 'Pede atenção'), mostrar.map((x) => h('a', { class: `${x.tom ?? ''} ${x.soEstreito ? 'so-estreito' : ''}`, href: x.href }, x.texto)),
-      itens.length > mostrar.length ? h('span', { class: 'texto2' }, `+${itens.length - mostrar.length}`) : null,
+    itens.length ? [h('span', {}, 'Pede atenção'),
+      itens.map((x) => h('a', { class: [x.tom, x.soEstreito ? 'so-estreito' : !noLargo.has(x) && 'resto-largo', !noEstreito.has(x) && 'resto-estreito'].filter(Boolean).join(' '), href: x.href }, x.texto)),
+      mais(largos.length - noLargo.size, 'largo'), mais(itens.length - noEstreito.size, 'estreito'),
       itens.every((x) => x.soEstreito) ? h('span', { class: 'nada so-largo' }, nada.textContent) : null]
       : nada);
   const lista = h('ol', { class: 'setores-lista' }, ORDEM.map((s, i) => linhaSetor(setores[s], i)));
@@ -39,7 +52,10 @@ export async function telaCentral() {
 // cortado) legíveis desde o primeiro quadro; um toque abre o setor. O que pede atenção fica sob o nome (cada pendência
 // leva direto ao registro).
 function linhaSetor(c, i) {
-  const principal = c.principal instanceof Node ? c.principal : h('strong', { class: `dado-principal ${c.texto ? 'texto' : ''} ${c.tom ?? ''}` }, c.principal);
+  // valor em reais: se não couber, quebra só entre "R$" e o número (o número em si não tem onde quebrar)
+  const dinheiro = typeof c.principal === 'string' && /^R\$\s/.test(c.principal);
+  const principal = c.principal instanceof Node ? c.principal : h('strong', { class: `dado-principal ${c.texto ? 'texto' : ''} ${c.tom ?? ''} ${dinheiro ? 'dinheiro' : ''}` },
+    dinheiro ? c.principal.replace(/^R\$\s/, 'R$ ') : c.principal);
   const pend = (c.pendencias ?? []).filter(Boolean);
   return h('li', { class: `setor-linha ${pend.length ? 'com-pendencia' : ''}`, 'data-setor': c.setor, 'data-teste': `cartao-${c.setor}` },
     h('a', { class: 'setor-link', href: `#/s/${c.setor}`, 'data-teste': `entrar-${c.setor}`, 'aria-describedby': `r-${c.setor}`,

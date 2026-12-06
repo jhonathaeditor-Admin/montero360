@@ -106,6 +106,14 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .setor-linha .pendencia.verm { background: color-mix(in srgb, var(--verm) 14%, transparent); color: var(--verm); }
 .setor-linha .pendencia.ambar, .setor-linha .pendencia.ouro { background: color-mix(in srgb, #c98a12 18%, transparent); color: var(--ouro-texto, #8a5a00); }
 .central360 .atencao { position: relative; z-index: 4; margin-top: 12px; }
+/* "+N" da faixa: abre ali mesmo as pendências que passaram das quatro (contadas por largura, ver central.js) */
+.central360 .atencao .mais { position: relative; min-height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--borda2); background: transparent;
+  color: var(--texto2); font: inherit; font-size: .875rem; font-weight: 650; cursor: pointer; }
+.central360 .atencao .mais::after { content: ''; position: absolute; inset: -4px 0; } /* alvo de 44 px */
+.central360 .atencao .mais:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+.central360 .atencao.aberta .mais { display: none !important; }
+@media (min-width: 760px) { .central360 .atencao:not(.aberta) .resto-largo { display: none; } }
+@media (max-width: 759px) { .central360 .atencao:not(.aberta) .resto-estreito { display: none; } }
 /* celular: uma pendência por cartão (a primeira, a mais importante), sem cobrir o nome; as demais comuns vão à faixa */
 @media (max-width: 759px) {
   .setor-pendencias > :nth-child(n + 2) { display: none; }
@@ -254,19 +262,23 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   .palco-ui .giro .giro-btn { pointer-events: auto; width: 48px; height: 48px; }
   .setores-360 { margin: -150px 16px 0; }
   .setores-lista { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-  .setor-linha { padding: 12px 14px; }
+  .setor-linha { padding: 12px 14px; container-type: inline-size; } /* o número principal acompanha a largura do cartão */
   .setor-link { grid-template-columns: auto 1fr; align-items: start; }
   .setor-link .seta { display: none; }
   .setor-dado { grid-column: 1 / -1; justify-items: start; text-align: left; margin-top: 4px; grid-template-columns: auto 1fr; }
   .setor-extra .barra-obra { display: block; width: 100%; }
   .setor-dado .setor-extra { justify-self: end; }
   .setor-numero { justify-content: flex-start; }
-  .setor-numero .dado-principal { font-size: 1.25rem; }
+  /* cinco cartões lado a lado: entre 760 e ~1000 px o número principal diminui com o cartão (nunca cortado); um valor
+     em reais ainda maior quebra só entre "R$" e o número (central.js), que continua inteiro numa linha */
+  .setor-numero .dado-principal { font-size: 1.25rem; font-size: clamp(.875rem, 13cqi, 1.25rem); }
+  .setor-numero .dado-principal.dinheiro { white-space: normal; }
+  .setor-dado:not(:has(> .setor-extra)) { column-gap: 0; } /* sem detalhe ao lado, o número usa a largura toda */
   .setor-numero .dado-principal.texto { white-space: normal; font-size: .9375rem; }
   .setor-numero .barra-obra { display: block; width: 100%; }
   .setor-rotulo { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-size: .8125rem; }
   .setor-decisao { font-size: .8125rem; margin-top: 2px; }
-  .setor-rotulo.inteiro { display: block; -webkit-line-clamp: none; }
+  .setor-rotulo.inteiro { display: block; -webkit-line-clamp: none; overflow-wrap: break-word; hyphens: auto; }
   .setor-pendencias { position: static; max-width: none; flex-wrap: wrap; margin-top: 8px; }
   .setor-linha .pendencia { min-height: 26px; font-size: .75rem; }
   .tela-setor.com-palco { --palco-h: min(58vh, 600px); }
@@ -282,6 +294,13 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   .palco.com-unidade .juridico-barra { top: auto; bottom: 20px; }
   .ficha-unidade.visivel, .ficha-unidade.visivel.aberta { transform: none; }
   .ficha-unidade .alca { display: none; }
+}
+/* cartões estreitos (760 a ~1000 px): o número de ordem sobe para cima do nome, que ganha a largura toda do cartão */
+@media (min-width: 760px) and (max-width: 999px) {
+  .setor-linha { padding: 10px 10px 10px 11px; }
+  .setor-link { grid-template-columns: minmax(0, 1fr); }
+  .setor-ordem { margin-bottom: 2px; }
+  .setor-nome { overflow-wrap: break-word; hyphens: auto; }
 }
 @media (min-width: 1280px) { .palco { --leitura-desfoque: 5px; } }
 @media (prefers-reduced-motion: reduce) {
