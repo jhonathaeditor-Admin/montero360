@@ -234,6 +234,17 @@ export function oclusoresDaCena(dados) {
   return lista;
 }
 
+const cruzamSegmentos = (a, b, c, d) => {
+  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+};
+/** O triângulo (planta) e o polígono se tocam? (vértice de um dentro do outro ou arestas que se cruzam) */
+function cruzaTriangulo(tri, pol) {
+  if (pol.some((p) => dentroPol(p, tri)) || tri.some((p) => dentroPol(p, pol))) return true;
+  for (let i = 0; i < 3; i++) for (let k = 0, j = pol.length - 1; k < pol.length; j = k++) if (cruzamSegmentos(tri[i], tri[(i + 1) % 3], pol[j], pol[k])) return true;
+  return false;
+}
+
 /** Trechos [τa, τb] (0..1) do segmento a → b dentro do polígono (planta). */
 function trechosDentro(a, b, pol) {
   const dx = b[0] - a[0], dz = b[1] - a[1], ts = [0, 1];
@@ -302,9 +313,22 @@ export function recortarFaces(faces, cam, oclusores) {
     area.total += L * alt;
     const nx = f.normal[0], nz = f.normal[2];
     const Ao = [A[0] + nx * AFASTAR, A[1] + nz * AFASTAR], Bo = [B[0] + nx * AFASTAR, B[1] + nz * AFASTAR];
-    // só os prismas que podem cruzar o triângulo câmera–face (em planta)
+    // só os prismas que cruzam o triângulo câmera–face (em planta) na altura dos raios até a face
+    const tri = [C, Ao, Bo];
     const cx0 = Math.min(C[0], Ao[0], Bo[0]), cx1 = Math.max(C[0], Ao[0], Bo[0]), cz0 = Math.min(C[1], Ao[1], Bo[1]), cz1 = Math.max(C[1], Ao[1], Bo[1]);
-    const perto = (oclusores ?? []).filter((o) => o.caixa.x1 >= cx0 && o.caixa.x0 <= cx1 && o.caixa.z1 >= cz0 && o.caixa.z0 <= cz1);
+    const dA = Math.hypot(Ao[0] - C[0], Ao[1] - C[1]), dB = Math.hypot(Bo[0] - C[0], Bo[1] - C[1]);
+    const Dmin = Math.min(dA, dB) * 0.98, Dmax = Math.max(dA, dB);
+    const perto = (oclusores ?? []).filter((o) => {
+      if (o.caixa.x1 < cx0 || o.caixa.x0 > cx1 || o.caixa.z1 < cz0 || o.caixa.z0 > cz1) return false;
+      if (!cruzaTriangulo(tri, o.pol)) return false;
+      // altura dos raios na distância do prisma: hc + (y − hc)·t/D, extremos nas combinações dos extremos
+      let tmin = Infinity, tmax = 0;
+      for (const V of o.pol) { const t = Math.hypot(V[0] - C[0], V[1] - C[1]); tmin = Math.min(tmin, t); tmax = Math.max(tmax, t); }
+      if (tri.some((p) => dentroPol(p, o.pol))) tmin = 0;
+      let h0 = Infinity, h1 = -Infinity;
+      for (const r of [tmin / Dmax, Math.min(1, tmax / Dmin)]) for (const y of [y0, y1]) { const h = hc + (y - hc) * r; h0 = Math.min(h0, h); h1 = Math.max(h1, h); }
+      return o.y1 >= h0 && o.y0 <= h1;
+    });
     const ponto = (s, y) => [A[0] + (B[0] - A[0]) * s, y, A[1] + (B[1] - A[1]) * s];
     if (!perto.length) { pecas.push([ponto(0, y0), ponto(1, y0), ponto(1, y1), ponto(0, y1)]); area.visivel += L * alt; continue; }
     // prumos: uma grade leve + as projeções dos vértices dos prismas (e um vizinho de cada lado: bordas verticais)
