@@ -97,7 +97,8 @@ export async function resumosSetores() {
   // ---- Manutenções: um chamado urgente, ou a próxima preventiva.
   const urgente = valor(urgenteR)?.[0];
   const linhaPreventiva = prox ? h('span', {}, 'Próxima preventiva ', v(dataBR(prox.data))) : null;
-  const linhaAbertos = m.abertos ? v(plural(m.abertos, 'chamado aberto', 'chamados abertos')) : h('span', {}, 'Nenhum chamado aberto.');
+  // só o número fica inteiro (valor sem quebra); o rótulo pode ir para a linha de baixo no cartão estreito (760 px)
+  const linhaAbertos = m.abertos ? h('span', {}, v(String(m.abertos)), m.abertos === 1 ? ' chamado aberto' : ' chamados abertos') : h('span', {}, 'Nenhum chamado aberto.');
   let man;
   if (urgente) {
     man = { principal: assuntoChamado(urgente.descricao), texto: true, rotulo: `${localChamado(urgente)} · ${ROTULO_STATUS[urgente.status]}`, decisao: linhaAbertos };
