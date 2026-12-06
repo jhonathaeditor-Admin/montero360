@@ -11,12 +11,29 @@ import { join } from 'node:path';
 import { abrirEstudio, RAIZ } from './estudio.mjs';
 
 const SALAS = ['administrativo', 'manutencoes'].flatMap((s) => [`chegada-${s}`, ...Array.from({ length: 12 }, (_, k) => `chegada-${s}-de-${String(k * 5).padStart(2, '0')}`)]);
-const tomadas = process.argv.slice(2).length ? process.argv.slice(2) : ['percurso', 'explorar', ...SALAS, 'fecho-bancada'];
+// 3D em alta: chegadas a partir de poses que a pessoa pode ter na tela (fim do Explorar, órbita em vários ângulos, de
+// dentro da outra sala, diante de uma fachada do Jurídico): alta-<destino>-de-<origem>
+const ORIGENS_ALTA = ['explorar', 'orbita-10', 'orbita-35', 'orbita-50', 'administrativo', 'manutencoes', 'juridico-B3-frente', 'juridico-B1-fundos'];
+const ALTA = ['administrativo', 'manutencoes'].flatMap((d) => ORIGENS_ALTA.filter((o) => o !== d).map((o) => `alta-${d}-de-${o}`));
+const tomadas = process.argv.slice(2).length ? process.argv.slice(2) : ['percurso', 'explorar', ...SALAS, 'fecho-bancada', ...ALTA];
 const e = await abrirEstudio({ largura: 320, altura: 180 });
 await e.chamar('carregar', 'claro', 'condominio');
 const resultado = await e.pagina.evaluate(async (lista) => {
   const THREE = await import('three');
-  const { pose } = await import('/app/js/cena/tomadas.mjs');
+  const T = await import('/app/js/cena/tomadas.mjs');
+  // alta-<destino>-de-<origem>: a chegada do 3D em alta (chegadaSalaDesde) a partir da pose final da origem
+  const cacheAlta = new Map();
+  const pose = (tomada, t, formato, aspecto) => {
+    const m = /^alta-(\w+)-de-(.+)$/.exec(tomada);
+    if (!m) return T.pose(tomada, t, formato, aspecto);
+    if (!cacheAlta.has(tomada)) {
+      const [, destino, o] = m, om = /^orbita-(\d+)$/.exec(o);
+      const de = om ? T.pose('orbita', +om[1] / 60, formato, aspecto) : o.startsWith('juridico') ? T.pose(o, 1, formato, aspecto)
+        : o === 'explorar' ? T.pose('explorar', 1, formato, aspecto) : T.pose(`chegada-${o}`, 1, formato, aspecto);
+      cacheAlta.set(tomada, T.chegadaSalaDesde(destino, de, formato, { origem: om || o === 'explorar' || o.startsWith('juridico') ? null : o }));
+    }
+    return cacheAlta.get(tomada).pose(t);
+  };
   const cena = window.cena._estado.cena;
   cena.updateMatrixWorld(true);
   const visivel = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
@@ -30,7 +47,7 @@ const resultado = await e.pagina.evaluate(async (lista) => {
   // telhados, paredes), câmera sempre acima do piso; as portas abrem como na tomada (p.portas → modelo.antesDoQuadro).
   const modelo = window.cena._estado.modelo;
   const DIRS = []; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) DIRS.push(new THREE.Vector3(x, y, z).normalize());
-  const voo = (tomada) => /^chegada-(administrativo|manutencoes)(-de-\d\d)?$|^fecho-bancada$/.test(tomada);
+  const voo = (tomada) => /^chegada-(administrativo|manutencoes)(-de-\d\d)?$|^fecho-bancada$|^alta-/.test(tomada);
   for (const tomada of lista.filter(voo)) {
     const N = 300, problemas = [], R = tomada === 'fecho-bancada' ? 0.06 : 0.2;
     let ant = null, minFolga = Infinity, minPiso = Infinity, comp = 0;

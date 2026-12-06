@@ -140,16 +140,19 @@ export const tomadas = {
 export const SETOR_SALA = { administrativo: 'administracao', manutencoes: 'zeladoria' };
 const CAMINHOS = {
   administracao: {
+    // do alto (sudeste) para a boca leste do corredor entre Apoios e Telecom; pelo meio do corredor (2,20 m) até a
+    // frente da P09, onde a câmera vira e se alinha ao vão; atravessa e pousa dentro, olhando a caixa sobre a mesa
     comum: [
-      { pos: [80, 21, -106], alvo: [62, 0.5, -93.5] },
-      { pos: [71, 7, -96.6], alvo: [62.5, 0.8, -94.5] },
-      { pos: [67.2, 2.3, -95.15], alvo: [62.5, 1.0, -95.0] },
-      { pos: [64.0, 1.2, -95.15], alvo: [61.9, 1.0, -93.0] },
-      { pos: [61.85, 1.15, -95.55], alvo: [61.8, 0.95, -91.5] },
-      { pos: [61.83, 1.12, -94.0], alvo: [61.2, 0.85, -91.6] },
+      { pos: [80, 21, -106], alvo: [62, 0.5, -94.5] },
+      { pos: [71, 7, -97.2], alvo: [62.5, 0.8, -95.2] },
+      { pos: [66.6, 1.9, -95.25], alvo: [61.9, 1.0, -94.6] },
+      { pos: [63.3, 1.35, -95.3], alvo: [61.7, 1.0, -92.9] },
+      { pos: [61.88, 1.22, -95.05], alvo: [61.8, 1.0, -91.6] },
+      { pos: [61.84, 1.17, -93.85], alvo: [61.0, 0.85, -91.7] },
     ],
-    pouso: { retrato: { pos: [61.78, 1.1, -93.3], alvo: [60.0, 0.45, -91.2] }, paisagem: { pos: [61.75, 1.1, -93.25], alvo: [59.9, 0.4, -91.3] } },
-    fov: { retrato: [46, 72], paisagem: [42, 62] }, exposicao: [1, 1.45],
+    // pouso: a caixa "Arquivo do mês" na ponta da mesa mais próxima da porta (mobília do modelo do síndico)
+    pouso: { retrato: { pos: [61.75, 1.45, -93.42], alvo: [60.6, 0.72, -91.75] }, paisagem: { pos: [61.7, 1.42, -93.35], alvo: [60.62, 0.62, -91.62] } },
+    fov: { retrato: [46, 64], paisagem: [42, 56] }, exposicao: [1, 1.45],
   },
   zeladoria: {
     comum: [
@@ -181,8 +184,15 @@ export function salaCam(nome, formato = 'paisagem') {
   cacheSala.set(k, sala);
   return sala;
 }
-/** Chegada à sala do setor a partir de uma pose qualquer (3D em alta): { duracao, pose(t) }. */
-export function chegadaSalaDesde(setor, de, formato) { return chegadaDesde(salaCam(SETOR_SALA[setor], formato), de); }
+/**
+ * Chegada à sala do setor a partir de uma pose qualquer (3D em alta): { duracao, pose(t) }. `opcoes.origem`: o setor
+ * cuja sala a câmera ocupa agora (sai pela porta antes do arco); `opcoes.quadro`: conversão das poses da sala para a
+ * convenção de `de` (janela visível do palco no 3D em alta).
+ */
+export function chegadaSalaDesde(setor, de, formato, { origem = null, quadro } = {}) {
+  const o = origem && SETOR_SALA[origem] && origem !== setor ? salaCam(SETOR_SALA[origem], formato) : null;
+  return chegadaDesde(salaCam(SETOR_SALA[setor], formato), de, { origem: o, quadro });
+}
 /** Duração do arco de uma vista da órbita até a revelação (modo leve: quantos quadros tem cada arco). */
 export function duracaoArcoSala(setor, i, formato, aspecto) { return duracaoArco(tomadas.orbita(i / 60, formato, aspecto), poseRevelacao(salaCam(SETOR_SALA[setor], formato))); }
 
@@ -192,7 +202,8 @@ function fechoBancada(t, formato) {
   const fim = cameraFecho(d.piso_y);
   const u = suave5(Math.min(1, Math.max(0, t)));
   // aproxima-se pelo corredor, baixa até a altura da ponta e gira para o lado de fora da seção
-  const meio = [fim.pos[0] + 0.35, (rep.pos[1] + fim.pos[1]) / 2 + 0.05, fim.pos[2] - 0.55];
+  // ponto do meio: um pouco para o lado da porta (+X), longe dos armários de telecom da parede −Z
+  const meio = [fim.pos[0] + 0.38, (rep.pos[1] + fim.pos[1]) / 2, (rep.pos[2] + fim.pos[2]) / 2 - 0.05];
   const pos = catmull([rep.pos, meio, fim.pos], u);
   const alvo = lerp3(rep.alvo, fim.alvo, suaveC(Math.min(1, u * 1.15)));
   const dist = Math.hypot(pos[0] - alvo[0], pos[1] - alvo[1], pos[2] - alvo[2]);

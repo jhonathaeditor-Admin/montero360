@@ -12,8 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { abrirEstudio, RAIZ } from './estudio.mjs';
-import { configurarTomadas, pose as poseTomada, AREA } from '../../v2/js/cena/tomadas.mjs';
-import { duracaoArco, poseRevelacao } from '../../v2/js/cena/chegadas.mjs';
+import { configurarTomadas, duracaoArcoSala as duracaoArcoSalaTomadas } from '../../v2/js/cena/tomadas.mjs';
 
 const require = createRequire(import.meta.url);
 const sharp = require('sharp');
@@ -42,12 +41,10 @@ const dois = (i) => String(i).padStart(2, '0');
 const QUADROS_SALA = 36; // trecho comum: 1,5 s a 24 q/s
 const DADOS_CENA = JSON.parse(readFileSync(new URL('../../v2/cena/dados/condominio.json', import.meta.url), 'utf8'));
 configurarTomadas(DADOS_CENA);
-/** Duração (s) do arco de um início da órbita até a revelação da sala — a mesma conta do 3D em alta. */
+/** Duração (s) do arco de um início da órbita até a revelação da sala — a mesma conta do 3D em alta (tomadas.mjs). */
 function duracaoArcoSala(setor, i, formato) {
-  const sala = DADOS_CENA.salas?.[setor === 'administrativo' ? 'administracao' : 'zeladoria'];
-  if (!sala) return 0.5;
-  const asp = formato === 'retrato' ? 3 / 4 : 16 / 9;
-  return duracaoArco(poseTomada('orbita', i / PASSOS_ORBITA, formato, asp), poseRevelacao(sala));
+  if (!DADOS_CENA.salas) return 0.5;
+  return duracaoArcoSalaTomadas(setor, i, formato, formato === 'retrato' ? 3 / 4 : 16 / 9);
 }
 const SETORES = ['administrativo', 'financeiro', 'juridico', 'manutencoes', 'obras'];
 const BLOCOS = [1, 2, 3, 4], FACES = ['frente', 'fundos'];
@@ -74,7 +71,7 @@ function lotesDe(tema, formato) {
     video('salas', `chegada-${s}`, seg(`chegada-${s}`, rapido ? 16 : QUADROS_SALA));
     for (const i of INICIOS) {
       const nome = `chegada-${s}-de-${dois(i)}`, n = Math.max(rapido ? 5 : 9, Math.round((rapido ? 12 : 24) * duracaoArcoSala(s, i, formato)));
-      video('salas', nome, seg(nome, n), { semFinal: true });
+      video('salas', nome, seg(nome, n), { semFinal: true, n: rapido ? 3 : 6 }); // em movimento: menos passadas bastam
     }
   }
   // 4. Manutenções → Obras: da bancada da sala da zeladora (fecho no retalho do perfil I com a chave) e, em corte seco,

@@ -35,13 +35,15 @@ import { carregarFontes, novoCanvas, texturaCor, texturaDados, ruido, FONTE_TEXT
 /** Camada (THREE.Layers) das malhas que fazem sombra para as luzes das salas. */
 export const CAMADA_SALAS = 5;
 // Luz dos painéis: LED branco neutro (~4000 K) visto com o branco da câmera em ~5000 K (levemente quente)
-const COR_LED = '#ffe7cf';
+const COR_LED = '#fff2e4'; // provas: as paredes brancas da foto (adm.jpg, 07.jpg) ficam brancas, só levemente quentes
 // Calibração por tema (provas salas-*.png com exposição ×1,0 a ×1,6): intensidade de cada painel (cd), preenchimento
 // local (irradiância da luz rebatida dentro da caixa) e brilho da face do painel.
 const LUZ = {
   claro: { painel: 7.5, rebatida: 0.55, face: 5.0 },
   escuro: { painel: 3.6, rebatida: 0.24, face: 3.2 },
 };
+/** Escala da peça de estúdio do Administrativo (caixa 10,6 × 25 cm) sobre a mesa: caixa de arquivo de mesa. */
+const ESCALA_ARQUIVO = 1.5;
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -299,9 +301,18 @@ function texturaCalendario() {
 function texturaPintura() {
   const W = 256, c = novoCanvas(W, W), x = c.getContext('2d'), r = ruido(31);
   x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, W);
-  for (let i = 0; i < 2200; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '150,148,140' : '255,255,255'},${0.02 + r() * 0.035})`; x.beginPath(); x.ellipse(r() * W, r() * W, 1 + r() * 4, 1 + r() * 2, r() * 3, 0, 7); x.fill(); }
-  for (let i = 0; i < 18; i++) { x.fillStyle = `rgba(170,165,155,${0.02 + r() * 0.025})`; x.fillRect(r() * W, 0, 20 + r() * 40, W); } // passadas de rolo
+  for (let i = 0; i < 2200; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '170,168,162' : '255,255,255'},${0.01 + r() * 0.018})`; x.beginPath(); x.ellipse(r() * W, r() * W, 1 + r() * 4, 1 + r() * 2, r() * 3, 0, 7); x.fill(); }
+  for (let i = 0; i < 18; i++) { x.fillStyle = `rgba(180,176,168,${0.01 + r() * 0.012})`; x.fillRect(r() * W, 0, 20 + r() * 40, W); } // passadas de rolo
   const t = texturaCor(c, { repetir: true }); t.repeat.set(1 / 1.6, 1 / 1.6);
+  return t;
+}
+
+/** Malha de arame (losangos) para os vasos: alfa recortado. */
+function texturaArame() {
+  const W = 128, c = novoCanvas(W, W), x = c.getContext('2d');
+  x.clearRect(0, 0, W, W); x.strokeStyle = '#ffffff'; x.lineWidth = 7;
+  for (let k = -W; k <= 2 * W; k += 32) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k + W, W); x.stroke(); x.beginPath(); x.moveTo(k, W); x.lineTo(k + W, 0); x.stroke(); }
+  const t = texturaCor(c, { repetir: true }); t.repeat.set(6, 3);
   return t;
 }
 
@@ -320,7 +331,7 @@ function materiaisInterior(m, gancho) {
     porcelanato: copia(m.porcelanato, { name: 'sala-porcelanato' }),
     porcelanatoEscuro: copia(m.porcelanatoEscuro, { name: 'sala-porcelanato-escuro' }),
     granito: copia(m.granito, { name: 'sala-granito' }),
-    reboco: copia(m.reboco, { name: 'sala-reboco' }), // espaleta externa da janela (bege da fachada, cor por vértice)
+    rebocoPerto: copia(m.rebocoPerto, { name: 'sala-reboco' }), // espaleta externa da janela (bege da fachada, cor por vértice)
     aluminioBranco: std({ name: 'sala-aluminio-branco', color: '#ecece8', roughness: 0.34, metalness: 0.2, envMapIntensity: 0.6 }),
     veneziana: copia(m.veneziana, { name: 'sala-veneziana' }),
     acoCinza: std({ name: 'sala-aco-cinza', color: '#8e9398', roughness: 0.42, metalness: 0.35, envMapIntensity: 0.5 }),   // arquivo, armário, estante (epóxi)
@@ -364,7 +375,23 @@ function materiaisInterior(m, gancho) {
     rolo: std({ name: 'sala-rolo', color: '#e8e2d2', roughness: 0.98 }),
     fita: std({ name: 'sala-fita', color: '#e9dcae', roughness: 0.6 }),
     caixaLampada: std({ name: 'sala-caixa-lampada', color: '#e9eef2', roughness: 0.7 }),
+    // Administração (cores do modelo 3D do síndico)
+    madeiraClara: std({ name: 'sala-madeira-clara', color: '#b49e88', roughness: 0.55, envMapIntensity: 0.3 }),
+    frenteClara: std({ name: 'sala-frente-clara', color: '#e2d8cf', roughness: 0.5, envMapIntensity: 0.3 }),
+    madeiraPainel: std({ name: 'sala-madeira-painel', color: '#77604f', roughness: 0.6, envMapIntensity: 0.25 }),
+    couro: std({ name: 'sala-couro', color: '#5a3a26', roughness: 0.45, envMapIntensity: 0.35 }),
+    couroEscuro: std({ name: 'sala-couro-escuro', color: '#3b2619', roughness: 0.5, envMapIntensity: 0.3 }),
+    tecidoMostarda: std({ name: 'sala-tecido-mostarda', color: '#9b7615', roughness: 0.95, envMapIntensity: 0.05 }),
+    arame: std({ name: 'sala-arame', color: '#1f2022', map: texturaArame(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.4, envMapIntensity: 0.4 }),
+    rattan: std({ name: 'sala-rattan', color: '#a8673f', roughness: 0.85, envMapIntensity: 0.15 }),
+    plasticoBranco: std({ name: 'sala-plastico-branco', color: '#eef0ee', roughness: 0.4, envMapIntensity: 0.35 }),
+    galao: new THREE.MeshPhysicalMaterial({ name: 'sala-galao', color: '#7fb6d8', roughness: 0.15, metalness: 0, transparent: true, opacity: 0.62, depthWrite: false, envMap: env, envMapIntensity: 0.9 }),
+    torneiraAzul: std({ name: 'sala-torneira-azul', color: '#2f6fb7', roughness: 0.4 }),
+    torneiraVermelha: std({ name: 'sala-torneira-vermelha', color: '#c03030', roughness: 0.4 }),
+    vermelho: std({ name: 'sala-vermelho', color: '#b8262b', roughness: 0.35, envMapIntensity: 0.5 }),
+    vidroEscuro: std({ name: 'sala-vidro-escuro', color: '#1c1a18', roughness: 0.1, envMapIntensity: 0.9 }),
   };
+  gancho(I.galao);
   for (const [k, mat] of Object.entries(I)) if (!mat.name) mat.name = `sala-${k}`;
   return I;
 }
@@ -409,18 +436,14 @@ function montarPorta(d, v, S, ySol, I) {
   const yMac = d.piso_y + 1.02 - (ySol + 0.006); // maçaneta a 1,02 m do piso da sala
   const xMac = -lc + 0.065;
   if (/veneziana/i.test(p.tipo)) {
-    // P09: veneziana de alumínio branco: requadro (montantes e travessas) e aletas no miolo
+    // P09 e P07: veneziana de alumínio branco (FOT): requadro (montantes e travessas) e aletas no miolo
     malha(lb(-lc + 0.09, -0.09, 0.12, hc - 0.1, zF[0] + 0.004, zF[1] - 0.004), I.veneziana, `${p.id}-aletas`);
     const req = [lb(-lc, -lc + 0.09, 0, hc, zF[0], zF[1]), lb(-0.09, 0, 0, hc, zF[0], zF[1]), lb(-lc + 0.09, -0.09, 0, 0.12, zF[0], zF[1]), lb(-lc + 0.09, -0.09, hc - 0.1, hc, zF[0], zF[1]),
       lb(-lc + 0.09, -0.09, hc * 0.52 - 0.04, hc * 0.52 + 0.04, zF[0], zF[1])];
     malha(juntarGeo(req), I.aluminioBranco, `${p.id}-requadro`);
   } else {
-    // P07: alumínio branco liso, com a placa "Telecom" do lado de fora
+    // folha lisa de alumínio branco (nenhuma das duas salas hoje; mantida para outras portas)
     malha(lb(-lc, 0, 0, hc, zF[0], zF[1]), I.aluminioBranco, `${p.id}-folha`);
-    const placa = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.08), placaTexto('TELECOM'));
-    placa.name = `${p.id}-placa`; placa.position.set(-lc / 2, d.piso_y + 1.55 - (ySol + 0.006), zFora - 0.0015 * sz);
-    if (sz > 0) placa.rotation.y = Math.PI; // de frente para fora (−Z local)
-    placa.castShadow = false; placa.receiveShadow = true; pivo.add(placa);
   }
   // maçaneta de alavanca nas duas faces e espelho com a fechadura; dobradiças
   const corMac = /preta/i.test(p.tipo) ? I.preto : I.cromado;
@@ -438,8 +461,8 @@ function montarPorta(d, v, S, ySol, I) {
   return pivo;
 }
 
-function placaTexto(texto) {
-  const fazer = () => texturaEtiqueta(240, 80, [{ s: texto, tam: 34, y: 52, peso: 700, fonte: FONTE_TEXTO, espaco: 2.5 }], { fundo: '#f4f4f0', borda: '#2a2d33', px: 4 });
+function placaTexto(texto, { fundo = '#f4f4f0', letra = '#1d1f25', borda = '#2a2d33' } = {}) {
+  const fazer = () => texturaEtiqueta(240, 80, [{ s: texto, tam: 34, y: 52, peso: 700, fonte: FONTE_TEXTO, espaco: 2.5, cor: letra }], { fundo, borda, px: 4 });
   const mat = new THREE.MeshStandardMaterial({ name: `placa-${texto}`, map: fazer(), roughness: 0.35, metalness: 0.1 });
   aoCarregarFontes(() => { const velho = mat.map; mat.map = fazer(); velho?.dispose(); mat.needsUpdate = true; });
   return mat;
@@ -463,17 +486,18 @@ function montarJanela(v, S, e, P, cores) {
   // espaleta externa (reboco bege da fachada) e interna (branca)
   for (const [t0, t1, chave] of [[0, tf[0], 'externa'], [tf[1], e, 'interna']]) {
     const g = [S.caixa(-0.005, 0, t0, t1, y0, y1), S.caixa(L, L + 0.005, t0, t1, y0, y1), S.caixa(-0.005, L + 0.005, t0, t1, y1, y1 + 0.005)];
-    if (chave === 'externa') for (const gg of g) P.add('reboco', pintarGeoLocal(gg, cores.bege)); else P.add('parede', ...g);
+    if (chave === 'externa') for (const gg of g) P.add('rebocoPerto', pintarGeoLocal(gg, cores.bege)); else P.add('parede', ...g);
   }
   // peitoris de granito: o de fora com pingadeira (3,5 cm para fora), o de dentro rente
   P.add('granito', S.caixa(-0.03, L + 0.03, -0.035, tf[0], y0 - 0.025, y0), S.caixa(-0.01, L + 0.01, tf[1], e + 0.015, y0 - 0.02, y0 + 0.004));
   // marco
   const b = 0.03;
   P.add('aluminioBranco', S.caixa(0, b, tf[0], tf[1], y0, y1), S.caixa(L - b, L, tf[0], tf[1], y0, y1), S.caixa(b, L - b, tf[0], tf[1], y1 - b, y1), S.caixa(b, L - b, tf[0], tf[1], y0, y0 + b));
+  const vidro = j.vidro === 'impresso' ? 'vidroImpresso' : 'vidroSala'; // Telecom: vidro impresso translúcido (FOT)
   const folha = (s0, s1, t0, t1, ya, yb) => {
     const p = 0.032;
     P.add('aluminioBranco', S.caixa(s0, s0 + p, t0, t1, ya, yb), S.caixa(s1 - p, s1, t0, t1, ya, yb), S.caixa(s0 + p, s1 - p, t0, t1, ya, ya + p), S.caixa(s0 + p, s1 - p, t0, t1, yb - p, yb));
-    P.add('vidroSala', S.caixa(s0 + p, s1 - p, (t0 + t1) / 2 - 0.002, (t0 + t1) / 2 + 0.002, ya + p, yb - p));
+    P.add(vidro, S.caixa(s0 + p, s1 - p, (t0 + t1) / 2 - 0.002, (t0 + t1) / 2 + 0.002, ya + p, yb - p));
   };
   if (/correr/i.test(j.tipo)) {
     const w = (L - 2 * b) / 2 + 0.02;
@@ -555,6 +579,17 @@ function montarComodo(nome, d, ctx) {
   P.add('aluminioBranco', ...g);
   const pivo = montarPorta(d, vp, Sp, ySol, I);
   grupo.add(pivo);
+  // placa acima do vão, do lado de fora (P07: "Telecom", cinza com letra branca — foto 07; medidas estimadas)
+  const pl = d.porta.placa;
+  if (pl) {
+    const [px, pz] = Sp.P(Sp.L / 2, -0.004), yPl = vp.y1 + 0.045 + (pl.acima_do_vao ?? 0.1) + pl.altura / 2;
+    const placa = new THREE.Mesh(new THREE.PlaneGeometry(pl.largura, pl.altura), placaTexto(pl.texto, { fundo: pl.fundo, letra: pl.letra, borda: null }));
+    placa.name = `${d.porta.id}-placa`; placa.position.set(px, yPl, pz); placa.rotation.y = Math.atan2(Sp.fora[0], Sp.fora[1]);
+    placa.castShadow = false; placa.receiveShadow = true; grupo.add(placa);
+    const [ax, az] = Sp.P(Sp.L / 2, -0.002), meia = pl.largura / 2 + 0.006, ao = Sp.fora[1] !== 0; // face ao longo de X?
+    P.add('aluminioBranco', bx(ax - (ao ? meia : 0.002), ax + (ao ? meia : 0.002), yPl - pl.altura / 2 - 0.006, yPl + pl.altura / 2 + 0.006,
+      az - (ao ? 0.002 : meia), az + (ao ? 0.002 : meia))); // moldura fina atrás da placa
+  }
 
   // janelas
   for (const v of vaos.filter((x) => x.tipo === 'janela')) montarJanela(v, sistemaVao(v), e, P, cores);
@@ -595,147 +630,169 @@ function montarComodo(nome, d, ctx) {
 }
 
 // --- mobília -------------------------------------------------------------------------------------------------------
-/** Cadeira giratória (local: frente para −Z, encosto em +Z), base no piso. */
-function cadeiraGiratoria(add, x, z, py, ang) {
+/** Barra (tubo) de seção circular entre dois pontos locais. */
+function tubo(a, b, r = 0.011, seg = 8) {
+  const A = V(...a), B = V(...b), L = A.distanceTo(B);
+  const g = new THREE.CylinderGeometry(r, r, L, seg, 1, false);
+  g.translate(0, L / 2, 0);
+  const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), B.clone().sub(A).normalize());
+  g.applyQuaternion(q); g.translate(A.x, A.y, A.z);
+  return g;
+}
+
+/** Cadeira de visita em balanço (modelo do síndico): estrutura cromada em S, assento e encosto estofados mostarda. Local: frente para −Z. */
+function cadeiraBalanco(add, x, z, py, ang) {
+  const T = (g) => colocar(g, M(x, py, z, ang));
+  for (const s of [-1, 1]) {
+    const lx = s * 0.235, r = 0.0105;
+    const pts = [[lx, 0.011, 0.2], [lx, 0.011, -0.24], [lx, 0.06, -0.285], [lx, 0.35, -0.29], [lx, 0.415, -0.25], [lx, 0.425, 0.14], [lx, 0.47, 0.2], [lx, 0.86, 0.255]];
+    for (let k = 0; k < pts.length - 1; k++) add('cromado', T(tubo(pts[k], pts[k + 1], r)));
+  }
+  add('cromado', T(tubo([-0.235, 0.011, 0.2], [0.235, 0.011, 0.2], 0.0105)));
+  const assento = bx(-0.225, 0.225, 0.425, 0.49, -0.27, 0.17); add('tecidoMostarda', T(assento));
+  const enc = bx(-0.22, 0.22, 0, 0.34, -0.03, 0.025); enc.rotateX(-0.12); enc.translate(0, 0.5, 0.23); add('tecidoMostarda', T(enc));
+}
+
+/** Cadeira executiva (modelo do síndico): couro marrom com gomos horizontais, base preta de 5 pés com rodízios. Local: frente para −Z. */
+function cadeiraExecutiva(add, x, z, py, ang) {
   const T = (g) => colocar(g, M(x, py, z, ang));
   for (let k = 0; k < 5; k++) {
     const a = (k * 2 * Math.PI) / 5 + 0.3;
-    const pe = caixaL(0.034, 0.028, 0.3); pe.translate(0, 0.055, 0.15); pe.rotateY(a); add('preto', T(pe));
-    const ro = new THREE.CylinderGeometry(0.024, 0.024, 0.04, 10); ro.rotateZ(Math.PI / 2); ro.rotateY(a); ro.translate(Math.sin(a) * 0.29, 0.024, Math.cos(a) * 0.29); add('preto', T(ro));
+    const pe = caixaL(0.036, 0.03, 0.31); pe.translate(0, 0.055, 0.155); pe.rotateY(a); add('preto', T(pe));
+    const ro = new THREE.CylinderGeometry(0.025, 0.025, 0.04, 10); ro.rotateZ(Math.PI / 2); ro.rotateY(a); ro.translate(Math.sin(a) * 0.3, 0.025, Math.cos(a) * 0.3); add('preto', T(ro));
   }
-  add('cromado', T(cil(0.022, 0.34).translate(0, 0.08, 0)));
-  add('preto', T(bx(-0.12, 0.12, 0.4, 0.44, -0.13, 0.12)));
-  add('tecido', T(bx(-0.245, 0.245, 0.44, 0.515, -0.25, 0.22)));
-  add('preto', T(bx(-0.025, 0.025, 0.42, 0.64, 0.22, 0.26)));
-  const enc = bx(-0.225, 0.225, 0.0, 0.5, -0.03, 0.03); enc.rotateX(-0.13); enc.translate(0, 0.6, 0.29); add('tecido', T(enc));
-  for (const s of [-1, 1]) {
-    add('preto', T(bx(s * 0.255 - 0.014, s * 0.255 + 0.014, 0.46, 0.68, -0.06, 0.02)));
-    add('preto', T(bx(s * 0.255 - 0.032, s * 0.255 + 0.032, 0.68, 0.705, -0.2, 0.07)));
+  add('cromado', T(cil(0.024, 0.34).translate(0, 0.08, 0)));
+  add('preto', T(bx(-0.13, 0.13, 0.41, 0.45, -0.14, 0.13)));
+  add('couro', T(bx(-0.26, 0.26, 0.45, 0.54, -0.27, 0.23)));
+  // encosto alto em gomos (costuras horizontais: frisos escuros entre os gomos)
+  const n = 5, h0 = 0.58, h1 = 1.2;
+  for (let k = 0; k < n; k++) {
+    const y0 = h0 + (h1 - h0) * k / n + 0.006, y1 = h0 + (h1 - h0) * (k + 1) / n - 0.006;
+    const g = bx(-0.245, 0.245, y0, y1, -0.045, 0.035); g.rotateX(-0.1); g.translate(0, 0, 0.3); add('couro', T(g));
+  }
+  const fundo = bx(-0.24, 0.24, h0, h1, 0.03, 0.06); fundo.rotateX(-0.1); fundo.translate(0, 0, 0.3); add('couroEscuro', T(fundo));
+  for (const s of [-1, 1]) { // braços
+    add('preto', T(bx(s * 0.275 - 0.015, s * 0.275 + 0.015, 0.5, 0.7, -0.05, 0.02)));
+    add('couro', T(bx(s * 0.275 - 0.035, s * 0.275 + 0.035, 0.7, 0.74, -0.22, 0.1)));
   }
 }
 
-/** Cadeira fixa de visita (4 pés, assento e encosto estofados). Local: frente para −Z. */
-function cadeiraVisita(add, x, z, py, ang) {
-  const T = (g) => colocar(g, M(x, py, z, ang));
-  for (const [dx, dz] of [[-0.205, -0.2], [0.205, -0.2], [-0.205, 0.2], [0.205, 0.2]]) add('preto', T(cil(0.011, dz > 0 ? 0.88 : 0.45, 8).translate(dx, 0, dz)));
-  add('preto', T(bx(-0.215, 0.215, 0.43, 0.45, -0.21, 0.21)));
-  add('tecidoAzul', T(bx(-0.235, 0.235, 0.45, 0.51, -0.235, 0.215)));
-  add('tecidoAzul', T(bx(-0.22, 0.22, 0.56, 0.88, 0.205, 0.255)));
+/** Vaso de arame (perfil de revolução, malha vazada). */
+function vasoArame(add, x, y, z, h = 0.22) {
+  const perfil = [[0.012, 0], [0.06, 0.012], [0.095, 0.07], [0.1, 0.11], [0.08, 0.17], [0.03, 0.205], [0.032, h]].map(([r, yy]) => new THREE.Vector2(r, yy));
+  const g = new THREE.LatheGeometry(perfil, 24); g.translate(x, y, z);
+  add('arame', g);
+  add('arame', cil(0.05, 0.004, 16).translate(x, y, z));
 }
 
 function mobiliaAdministracao(c, ctx) {
-  const { P, sombras, medidas: { py } } = c;
+  const { P, sombras, medidas: { py, x0, x1, z0, z1, ty } } = c;
   const add = (k, ...g) => P.add(k, ...g), caixas = [];
-  const caixa = (nome, x0, x1, y0, y1, z0, z1) => caixas.push({ nome, min: [x0, py + y0, z0], max: [x1, py + y1, z1] });
-  const base = (x0, x1, z0, z1, alfa = 0.32, largura = 0.12) => sombras.contorno([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], () => py, { largura, alfa, dy: 0.0015, passo: 0.4 });
+  const caixa = (nome, a0, a1, y0, y1, b0, b1) => caixas.push({ nome, min: [a0, py + y0, b0], max: [a1, py + y1, b1] });
+  const base = (a0, a1, b0, b1, alfa = 0.32, largura = 0.12) => sombras.contorno([[a0, b0], [a1, b0], [a1, b1], [a0, b1]], () => py, { largura, alfa, dy: 0.0015, passo: 0.4 });
   const Y = (h) => py + h;
+  // Layout do modelo 3D "Sala administrativa" do síndico (dados.salas.administracao.mobilia; ±0,10 m)
+  const mb = ctx.dados.mobilia ?? {};
 
-  // mesa 1,40 × 0,70, tampo a 0,75 (pés-painel, painel frontal do lado das visitas e gaveteiro volante)
-  const [mx0, mx1, mz0, mz1] = [59.4, 60.8, -91.65, -90.95];
-  add('melamina', bx(mx0, mx1, Y(0.722), Y(0.75), mz0, mz1));
-  add('melaminaBorda', bx(mx0 - 0.002, mx1 + 0.002, Y(0.722), Y(0.75), mz0 - 0.002, mz0), bx(mx0 - 0.002, mx1 + 0.002, Y(0.722), Y(0.75), mz1, mz1 + 0.002));
-  add('melamina', bx(mx0 + 0.02, mx0 + 0.045, Y(0), Y(0.722), mz0 + 0.03, mz1 - 0.03), bx(mx1 - 0.045, mx1 - 0.02, Y(0), Y(0.722), mz0 + 0.03, mz1 - 0.03));
-  add('melamina', bx(mx0 + 0.045, mx1 - 0.045, Y(0.3), Y(0.7), mz0 + 0.04, mz0 + 0.058));
-  add('melamina', bx(60.3, 60.72, Y(0.045), Y(0.62), -91.5, -91.02));
-  for (const [y0, y1] of [[0.07, 0.25], [0.26, 0.43], [0.44, 0.6]]) {
-    add('melaminaBorda', bx(60.305, 60.715, Y(y0), Y(y1), -91.02, -91.008));
-    add('cromado', bx(60.45, 60.57, Y(y1 - 0.045), Y(y1 - 0.03), -91.008, -90.99));
+  // aparador baixo ao longo da parede +Z: 5 módulos de 2 gavetas, frentes claras sem puxador (frisos), tampo amadeirado
+  const ap = mb.aparador ?? { x: [x0, x1], profundidade: 0.5, altura: 0.75, modulos: 5 };
+  const [ax0, ax1] = [Math.max(x0, ap.x[0]), Math.min(x1, ap.x[1])], az1 = z1, az0 = z1 - ap.profundidade, ah = ap.altura;
+  add('madeiraClara', bx(ax0, ax1, Y(ah - 0.03), Y(ah), az0 - 0.01, az1));
+  add('frenteClara', bx(ax0, ax1, Y(0.08), Y(ah - 0.03), az0 + 0.02, az1)); // caixa
+  add('preto', bx(ax0 + 0.02, ax1 - 0.02, Y(0), Y(0.08), az0 + 0.06, az1)); // rodapé recuado
+  const nm = ap.modulos ?? 5, lm = (ax1 - ax0) / nm, hf = (ah - 0.03 - 0.08) / 2;
+  for (let k = 0; k < nm; k++) for (let j = 0; j < 2; j++) {
+    const a0 = ax0 + k * lm + 0.002, a1 = ax0 + (k + 1) * lm - 0.002, b0 = 0.08 + j * hf + 0.002, b1 = 0.08 + (j + 1) * hf - 0.002;
+    add('frenteClara', bx(a0, a1, Y(b0), Y(b1), az0, az0 + 0.02));
   }
-  for (const [x, z] of [[60.33, -91.47], [60.69, -91.47], [60.33, -91.05], [60.69, -91.05]]) add('preto', cil(0.018, 0.045, 8).translate(x, py, z));
-  caixa('mesa', mx0, mx1, 0, 0.75, mz0, mz1);
-  base(mx0 + 0.02, mx0 + 0.045, mz0 + 0.03, mz1 - 0.03, 0.3, 0.08); base(mx1 - 0.045, mx1 - 0.02, mz0 + 0.03, mz1 - 0.03, 0.3, 0.08); base(60.3, 60.72, -91.5, -91.02, 0.22, 0.1);
+  caixa('aparador', ax0, ax1, 0, ah, az0 - 0.01, az1); base(ax0, ax1, az0, az1, 0.3, 0.1);
+  add('papel', colocar(bx(-0.12, 0.12, 0, 0.012, -0.08, 0.08), M(60.9, Y(ah), az0 + 0.22, 0.2))); // bandeja de papéis
 
-  // cadeira giratória atrás da mesa e duas de visita
-  cadeiraGiratoria(add, 60.1, -90.55, py, 0.28);
-  caixa('cadeira', 59.8, 60.4, 0, 1.12, -90.85, -90.22);
-  base(59.85, 60.35, -90.8, -90.3, 0.18, 0.18);
-  for (const [x, a] of [[59.75, Math.PI + 0.12], [60.45, Math.PI - 0.1]]) {
-    cadeiraVisita(add, x, -92.1, py, a);
-    caixa('cadeira-visita', x - 0.26, x + 0.26, 0, 0.9, -92.36, -91.84);
-    base(x - 0.22, x + 0.22, -92.32, -91.88, 0.16, 0.12);
+  // prateleiras sobre o aparador, com dois montantes pretos na ponta +X; vasos de arame e esferas decorativas
+  const prat = mb.prateleiras ?? [{ x: [59.83, x1], altura: 2.2, profundidade: 0.28 }, { x: [60.36, x1], altura: 1.85, profundidade: 0.28 }];
+  for (const pr of prat) {
+    const [p0, p1] = [Math.max(x0, pr.x[0]), Math.min(x1, pr.x[1])];
+    add('madeiraClara', bx(p0, p1, Y(pr.altura - 0.03), Y(pr.altura), z1 - pr.profundidade, z1));
+    caixa('prateleira', p0, p1, pr.altura - 0.03, pr.altura, z1 - pr.profundidade, z1);
+  }
+  const hMin = Math.min(...prat.map((pr) => pr.altura)) - 0.06;
+  for (const dx of [0.04, 0.2]) add('preto', bx(x1 - dx - 0.03, x1 - dx, Y(hMin), ty, z1 - 0.2, z1 - 0.185));
+  const [pa, pb] = prat;
+  if (pa) { vasoArame(add, x1 - 0.42, Y(pa.altura), z1 - 0.14, 0.24); vasoArame(add, x1 - 0.68, Y(pa.altura), z1 - 0.13, 0.19); }
+  if (pb) for (const [dx, r] of [[1.45, 0.055], [1.62, 0.048]]) { const g = new THREE.SphereGeometry(r, 16, 12); g.translate(x1 - dx, Y(pb.altura) + r, z1 - 0.14); add('rattan', g); }
+
+  // painel de madeira na parede −X, do piso ao forro; a mesa encosta nele
+  const pn = mb.painel ?? { z: [-92.35, -91.43], espessura: 0.025 };
+  add('madeiraPainel', bx(x0, x0 + pn.espessura, Y(0), ty, pn.z[0], pn.z[1]));
+  caixa('painel', x0, x0 + pn.espessura, 0, ty - py, pn.z[0], pn.z[1]);
+
+  // mesa (2,28 × 0,77): tampo amadeirado, painel frontal e pé-painel claros; gaveteiro branco sob a ponta −X
+  const me = mb.mesa ?? { x: [x0 + pn.espessura, 60.93], z: [-92.28, -91.51], altura: 0.75 };
+  const [mx0, mx1] = me.x, [mz0, mz1] = me.z, T = Y(me.altura);
+  add('madeiraClara', bx(mx0, mx1, T - 0.03, T, mz0, mz1));
+  add('frenteClara', bx(mx1 - 0.03, mx1, Y(0), T - 0.03, mz0 + 0.03, mz1 - 0.03)); // pé-painel (+X)
+  add('frenteClara', bx(mx0 + 0.01, mx1 - 0.03, Y(0.12), T - 0.03, mz0 + 0.04, mz0 + 0.06)); // painel frontal (lado das visitas)
+  add('frenteClara', bx(mx0 + 0.02, mx0 + 0.44, Y(0.03), Y(0.62), mz1 - 0.55, mz1 - 0.03)); // gaveteiro
+  for (const [h0, h1] of [[0.05, 0.24], [0.25, 0.43], [0.44, 0.61]]) add('papel', bx(mx0 + 0.03, mx0 + 0.43, Y(h0), Y(h1), mz1 - 0.032, mz1 - 0.028));
+  caixa('mesa', mx0, mx1, 0, me.altura, mz0, mz1);
+  base(mx1 - 0.03, mx1, mz0 + 0.03, mz1 - 0.03, 0.28, 0.08); base(mx0 + 0.01, mx1 - 0.03, mz0 + 0.04, mz0 + 0.06, 0.2, 0.1);
+
+  // cadeira executiva atrás da mesa e duas de visita (balanço) do lado da porta
+  const ce = mb.cadeira_executiva?.centro ?? [59.55, -91.1];
+  cadeiraExecutiva(add, ce[0], ce[1], py, 0.05); // de frente para a mesa (−Z)
+  caixa('cadeira', ce[0] - 0.33, ce[0] + 0.33, 0, 1.22, ce[1] - 0.3, ce[1] + 0.38); base(ce[0] - 0.26, ce[0] + 0.26, ce[1] - 0.26, ce[1] + 0.26, 0.16, 0.2);
+  for (const [cx, cz] of mb.cadeiras_visita?.centros ?? [[60.06, -92.55], [59.12, -92.55]]) {
+    cadeiraBalanco(add, cx, cz, py, Math.PI); // de frente para a mesa (+Z)
+    caixa('cadeira-visita', cx - 0.26, cx + 0.26, 0, 0.87, cz - 0.3, cz + 0.27);
+    base(cx - 0.24, cx + 0.24, cz - 0.27, cz + 0.2, 0.14, 0.1);
   }
 
-  // arquivo de aço de 4 gavetas (canto noroeste), frente para −Z
-  const [ax0, ax1, az0, az1] = [58.7, 59.17, -90.45, -89.75];
-  add('acoCinza', bx(ax0, ax1, Y(0), Y(1.33), az0 + 0.012, az1));
-  for (let k = 0; k < 4; k++) {
-    const y0 = 0.03 + k * 0.325, y1 = y0 + 0.31;
-    add('acoCinza', bx(ax0 + 0.012, ax1 - 0.012, Y(y0), Y(y1), az0, az0 + 0.012));
-    add('cromado', bx((ax0 + ax1) / 2 - 0.07, (ax0 + ax1) / 2 + 0.07, Y(y1 - 0.075), Y(y1 - 0.055), az0 - 0.022, az0));
-    add('papel', bx((ax0 + ax1) / 2 - 0.045, (ax0 + ax1) / 2 + 0.045, Y(y1 - 0.045), Y(y1 - 0.02), az0 - 0.003, az0));
-  }
-  caixa('arquivo', ax0, ax1, 0, 1.33, az0 - 0.02, az1); base(ax0, ax1, az0, az1);
+  // bancada suspensa na parede da porta (sob a janela): bebedouro de galão e cafeteira vermelha
+  const bq = mb.bancada_agua ?? { x: [x0, 60.16], profundidade: 0.44, topo: 0.8, base: 0.6, bebedouro: [58.93, -93.66], cafeteira: [59.7, -93.7] };
+  const [qx0, qx1] = [Math.max(x0, bq.x[0]), bq.x[1]], qz0 = z0, qz1 = z0 + bq.profundidade;
+  add('madeiraClara', bx(qx0, qx1, Y(bq.topo - 0.03), Y(bq.topo), qz0, qz1));
+  add('frenteClara', bx(qx0, qx1, Y(bq.base), Y(bq.topo - 0.03), qz0, qz1 - 0.005));
+  add('madeiraClara', bx(qx0, qx1, Y(bq.base - 0.02), Y(bq.base), qz0, qz1));
+  for (let k = 1; k < 3; k++) { const xx = qx0 + (qx1 - qx0) * k / 3; add('preto', bx(xx - 0.002, xx + 0.002, Y(bq.base + 0.01), Y(bq.topo - 0.04), qz1 - 0.006, qz1 - 0.003)); }
+  caixa('bancada-agua', qx0, qx1, bq.base - 0.02, bq.topo, qz0, qz1);
+  const [wx, wz] = bq.bebedouro, tq = Y(bq.topo);
+  add('plasticoCinza', bx(wx - 0.15, wx + 0.15, tq, tq + 0.36, wz - 0.16, wz + 0.16));
+  add('plasticoBranco', bx(wx - 0.11, wx + 0.11, tq + 0.06, tq + 0.24, wz + 0.16, wz + 0.165));
+  for (const [dx, mat] of [[-0.05, 'torneiraAzul'], [0.05, 'torneiraVermelha']]) add(mat, cil(0.014, 0.05, 10).rotateX(Math.PI / 2).translate(wx + dx, tq + 0.2, wz + 0.185));
+  const galao = new THREE.LatheGeometry([[0.03, 0], [0.03, 0.05], [0.12, 0.09], [0.135, 0.13], [0.135, 0.42], [0.12, 0.47], [0.01, 0.49]].map(([r, yy]) => new THREE.Vector2(r, yy)), 28);
+  galao.translate(wx, tq + 0.36, wz); add('galao', galao);
+  const [cfx, cfz] = bq.cafeteira;
+  add('vermelho', bx(cfx - 0.11, cfx + 0.11, tq, tq + 0.34, cfz - 0.15, cfz + 0.11));
+  add('preto', bx(cfx - 0.1, cfx + 0.1, tq + 0.3, tq + 0.36, cfz - 0.14, cfz + 0.1), bx(cfx - 0.09, cfx + 0.09, tq + 0.01, tq + 0.03, cfz + 0.11, cfz + 0.2));
+  add('vidroEscuro', cil(0.06, 0.15, 16).translate(cfx, tq + 0.03, cfz + 0.15));
+  caixa('bebedouro', wx - 0.16, wx + 0.16, bq.topo, bq.topo + 0.85, wz - 0.17, wz + 0.19); caixa('cafeteira', cfx - 0.12, cfx + 0.12, bq.topo, bq.topo + 0.36, cfz - 0.16, cfz + 0.22);
 
-  // estante aberta na parede +Z com pastas AZ e caixas-arquivo
-  const [ex0, ex1, ez0, ez1] = [60.9, 61.8, -90.1, -89.75];
-  for (const x of [ex0, ex1 - 0.03]) for (const z of [ez0, ez1 - 0.03]) add('acoCinza', bx(x, x + 0.03, Y(0), Y(1.8), z, z + 0.03));
-  const prat = [0.05, 0.43, 0.81, 1.19, 1.57, 1.78];
-  for (const h of prat) add('acoCinza', bx(ex0, ex1, Y(h), Y(h + 0.02), ez0, ez1 - 0.005));
-  add('acoCinza', bx(ex0 + 0.03, ex1 - 0.03, Y(0.05), Y(1.8), ez1 - 0.01, ez1 - 0.005)); // fundo
-  const r = ruido(77), pastas = ['pastaAzul', 'pastaPreta', 'pastaVermelha', 'pastaVerde'];
-  for (const [i, h] of [[1, 0.45], [2, 0.83], [3, 1.21]].map(([k, hh]) => [k, hh])) {
-    let x = ex0 + 0.04;
-    const n = i === 2 ? 7 : 9;
-    for (let k = 0; k < n && x < ex1 - 0.12; k++) {
-      const w = 0.072, m = pastas[(k + i) % 4], inc = k === n - 1 && i !== 2 ? 0.22 : 0;
-      // pasta AZ de pé, lombada para −Z (frente da estante); a última de cada prateleira tomba de lado
-      const lomb = [bx(-w / 2, w / 2, 0, 0.315, 0, 0.285), bx(-0.025, 0.025, 0.17, 0.27, -0.002, 0), bx(-0.012, 0.012, 0.05, 0.08, -0.004, 0)];
-      if (inc) for (const g of lomb) { g.translate(w / 2, 0, 0); g.rotateZ(-inc); g.translate(-w / 2, 0, 0); }
-      const Mp = M(x + w / 2, Y(h), ez0 + 0.012, 0);
-      add(m, colocar(lomb[0], Mp)); add('papel', colocar(lomb[1], Mp)); add('cromado', colocar(lomb[2], Mp));
-      x += w + 0.004 + r() * 0.004;
-    }
-    if (i === 2) { // duas caixas-arquivo em polionda azul no resto da prateleira
-      for (let k = 0; k < 2; k++) { const xx = ex1 - 0.31 + k * 0.14; add('polionda', bx(xx, xx + 0.13, Y(h), Y(h + 0.25), ez0 + 0.0, ez0 + 0.33)); add('papel', bx(xx + 0.02, xx + 0.11, Y(h + 0.13), Y(h + 0.2), ez0 - 0.002, ez0)); }
-    }
-  }
-  for (let k = 0; k < 6; k++) { const xx = ex0 + 0.04 + k * 0.142; add(k % 3 === 2 ? 'kraft' : 'polionda', bx(xx, xx + 0.13, Y(0.07), Y(0.32), ez0 + 0.0, ez0 + 0.33)); add('papel', bx(xx + 0.02, xx + 0.11, Y(0.17), Y(0.24), ez0 - 0.002, ez0)); }
-  for (let k = 0; k < 3; k++) { const xx = ex0 + 0.05 + k * 0.29; add('kraft', bx(xx, xx + 0.26, Y(1.59), Y(1.75), ez0 + 0.02, ez0 + 0.33)); }
-  caixa('estante', ex0, ex1, 0, 1.8, ez0 - 0.01, ez1); base(ex0, ex1, ez0, ez1, 0.26);
+  // interruptores (duas placas à esquerda da porta, vista de dentro)
+  for (const sx of [61.1, 60.95]) add('plasticoBranco', bx(sx - 0.04, sx + 0.04, Y(1.01), Y(1.13), z0, z0 + 0.008));
 
-  // armário alto de aço (canto sudoeste), portas para +X
-  const [wx0, wx1, wz0, wz1] = [58.63, 59.08, -93.85, -93.05];
-  add('acoCinza', bx(wx0, wx1 - 0.015, Y(0), Y(1.85), wz0, wz1));
-  for (const [z0, z1] of [[wz0 + 0.008, (wz0 + wz1) / 2 - 0.002], [(wz0 + wz1) / 2 + 0.002, wz1 - 0.008]]) add('acoCinza', bx(wx1 - 0.015, wx1, Y(0.06), Y(1.82), z0, z1));
-  add('cromado', bx(wx1, wx1 + 0.022, Y(0.95), Y(1.15), (wz0 + wz1) / 2 - 0.035, (wz0 + wz1) / 2 - 0.022), bx(wx1, wx1 + 0.022, Y(0.95), Y(1.15), (wz0 + wz1) / 2 + 0.022, (wz0 + wz1) / 2 + 0.035));
-  add('preto', bx(wx1, wx1 + 0.006, Y(1.18), Y(1.2), (wz0 + wz1) / 2 - 0.012, (wz0 + wz1) / 2 + 0.012));
-  caixa('armario', wx0, wx1 + 0.03, 0, 1.85, wz0, wz1); base(wx0, wx1, wz0, wz1);
+  // quadro de distribuição QDCP-3 (E06; FOT adm.jpg) embutido na divisória +X, junto da porta: a folha aberta encosta
+  // na frente dele
+  const q = ctx.quadro, qx = x1;
+  add('acoClaro', bx(qx - 0.01, qx + 0.002, q.y[0], q.y[1], q.z[0], q.z[1]));
+  add('acoCinza', bx(qx - 0.013, qx - 0.01, q.y[0] + 0.015, q.y[1] - 0.015, q.z[0] + 0.015, q.z[1] - 0.015));
+  add('preto', bx(qx - 0.02, qx - 0.013, (q.y[0] + q.y[1]) / 2 - 0.025, (q.y[0] + q.y[1]) / 2 + 0.025, q.z[1] - 0.045, q.z[1] - 0.03));
+  caixa('quadro-QDCP-3', qx - 0.02, qx, q.y[0] - py, q.y[1] - py, q.z[0], q.z[1]);
 
-  // quadro de distribuição QDCP-3 (E06; FOT) na parede −Z, entre a janela e a porta (ver a nota em montarSalas)
-  const q = ctx.quadro;
-  add('acoClaro', bx(q.x[0], q.x[1], q.y[0], q.y[1], q.z[0], q.z[1]));
-  add('acoCinza', bx(q.x[0] + 0.02, q.x[1] - 0.02, q.y[0] + 0.02, q.y[1] - 0.02, q.z[1], q.z[1] + 0.004));
-  add('preto', bx(q.x[1] - 0.06, q.x[1] - 0.045, (q.y[0] + q.y[1]) / 2 - 0.03, (q.y[0] + q.y[1]) / 2 + 0.03, q.z[1] + 0.004, q.z[1] + 0.014));
-  caixa('quadro-QDCP-3', q.x[0], q.x[1], q.y[0] - py, q.y[1] - py, q.z[0], q.z[1] + 0.015);
-
-  // sobre a mesa: monitor, teclado, mouse, porta-lápis, calendário e papéis (discretos)
-  const T = Y(0.75);
-  const mon = (g) => colocar(g, M(60.33, T, -91.46, -0.12));
-  add('preto', mon(cil(0.085, 0.012, 20)), mon(bx(-0.025, 0.025, 0.01, 0.2, -0.035, -0.005)), mon(bx(-0.28, 0.28, 0.11, 0.455, -0.03, -0.005)));
-  add('tela', mon(bx(-0.27, 0.27, 0.12, 0.445, -0.005, -0.002)));
-  add('preto', bx(60.1, 60.54, T, T + 0.016, -91.19, -91.05)); add('plasticoCinza', bx(60.115, 60.525, T + 0.016, T + 0.022, -91.18, -91.065));
-  add('preto', bx(60.63, 60.69, T, T + 0.03, -91.16, -91.06));
-  add('preto', cil(0.034, 0.1, 14).translate(60.71, T, -91.48));
-  for (const [dx, dz, a] of [[0.012, 0.0, 0.12], [-0.01, 0.01, -0.1], [0.0, -0.014, 0.06]]) { const pe = cil(0.004, 0.15, 6); pe.rotateZ(a); pe.translate(60.71 + dx, T + 0.01, -91.48 + dz); add(a > 0.1 ? 'caboAzul' : 'preto', pe); }
-  add('papel', colocar(bx(-0.105, 0.105, 0, 0.004, -0.15, 0.15), M(59.98, T, -91.15, 0.35)), colocar(bx(-0.105, 0.105, 0.004, 0.006, -0.15, 0.15), M(59.99, T, -91.16, 0.42)));
-  // calendário de mesa em "Λ": folha impressa na frente, costas pretas
-  const Mc = M(59.52, T, -91.02, 0.55);
-  const cal = new THREE.Mesh(juntarGeo([colocar(new THREE.PlaneGeometry(0.2, 0.13).translate(0, 0.065, 0).rotateX(-0.27).translate(0, 0, 0.035), Mc)]), ctx.gancho(texturaCalendario()));
-  cal.name = 'sala-administracao-calendario'; cal.castShadow = true; cal.receiveShadow = true; c.grupo.add(cal);
-  add('preto', colocar(bx(-0.1, 0.1, 0, 0.13, -0.001, 0.001).rotateX(0.27).translate(0, 0, -0.035), Mc));
-  add('plasticoCinza', cil(0.13, 0.3, 16, 0.11, true).translate(61.06, py, -90.7)); // lixeira
-  caixa('lixeira', 60.93, 61.19, 0, 0.3, -90.83, -90.57);
-
-  // destino do olhar: a caixa "Arquivo do mês" e a nota fiscal (fictícia) da peça de estúdio do Administrativo, em
-  // escala real sobre a mesa, de frente para a porta
+  // destino do olhar: a caixa "Arquivo do mês" e a nota fiscal (fictícia) da peça de estúdio do Administrativo,
+  // sobre a ponta +X da mesa (a mais próxima da porta), de frente para quem entra; papéis e porta-canetas discretos
+  const [bxA, bzA] = [mx1 - 0.4, mz0 + 0.4];
+  add('papel', colocar(bx(-0.105, 0.105, 0, 0.004, -0.15, 0.15), M(mx1 - 0.95, T, mz0 + 0.38, 0.3)), colocar(bx(-0.105, 0.105, 0.004, 0.006, -0.15, 0.15), M(mx1 - 0.94, T, mz0 + 0.37, 0.38)));
+  add('preto', cil(0.034, 0.1, 14).translate(mx1 - 0.12, T, mz1 - 0.12));
+  for (const [dx, dz, a] of [[0.012, 0.0, 0.12], [-0.01, 0.01, -0.1], [0.0, -0.014, 0.06]]) { const pe = cil(0.004, 0.15, 6); pe.rotateZ(a); pe.translate(mx1 - 0.12 + dx, T + 0.01, mz1 - 0.12 + dz); add(a > 0.1 ? 'caboAzul' : 'preto', pe); }
   const est = estudioAdm.montar({ tema: ctx.tema, set: { ambiente: ctx.env } });
   est.animar(1);
   const arq = est.grupo; arq.name = 'arquivo-do-mes-mesa';
-  arq.position.set(59.75, T, -91.3); arq.rotation.y = Math.atan2(61.75 - 59.75, -93.25 - -91.3);
+  arq.scale.setScalar(ESCALA_ARQUIVO); // caixa de arquivo de mesa (~16 × 38 cm), destino do olhar da chegada
+  arq.position.set(bxA, T, bzA); arq.rotation.y = Math.atan2(61.7 - bxA, -93.35 - bzA);
   arq.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; for (const m of [].concat(o.material)) { reduzirTexturas(m, 3); ctx.gancho(m); } } });
   c.grupo.add(arq);
-  base(59.68, 59.82, -91.4, -91.2, 0.22, 0.05);
-  caixa('arquivo-do-mes', 59.6, 59.9, 0.75, 0.97, -91.45, -91.15);
+  base(bxA - 0.1, bxA + 0.1, bzA - 0.16, bzA + 0.16, 0.22, 0.05);
+  caixa('arquivo-do-mes', bxA - 0.2, bxA + 0.2, me.altura, me.altura + 0.25, bzA - 0.25, bzA + 0.25);
   return caixas;
 }
 
@@ -945,13 +1002,10 @@ function camadaPasseio(plano, m) {
 }
 
 // --- montagem --------------------------------------------------------------------------------------------------------
-/** Posição do QDCP-3: os dados o põem sobre o vão da porta P09 (conflito); fica no trecho livre entre a janela e a porta. */
+/** Posição do QDCP-3 (divisória +X da Administração; ver salas.json). */
 function quadroAdministracao(d) {
-  const q = d.quadro, porta = [Math.min(d.porta.a[0], d.porta.b[0]), Math.max(d.porta.a[0], d.porta.b[0])];
-  const conflito = q.x[0] < porta[1] && q.x[1] > porta[0];
-  const janela = d.janelas?.[0], fimJanela = janela ? Math.max(janela.a[0], janela.b[0]) : porta[0] - 0.8;
-  const x = conflito ? [fimJanela + 0.12, porta[0] - 0.12] : q.x;
-  return { x, y: q.y, z: [q.z[0], q.z[0] + 0.12], conflito };
+  const q = d.quadro;
+  return { x: q.x, y: q.y, z: q.z, conflito: false };
 }
 
 /**
@@ -971,6 +1025,9 @@ export function montarSalas(dados, plano, m, { tema = 'claro', cores, ancoras = 
   // vidro das janelas das salas: transparente (vê-se o interior e, de dentro, o corredor), reflexo do céu com Fresnel
   I.vidroSala = new THREE.MeshPhysicalMaterial({ name: 'sala-vidro', color: '#9db1b6', roughness: 0.03, metalness: 0, envMap: m.aco.envMap, envMapIntensity: 4.2,
     ior: 1.52, specularIntensity: 1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+  // vidro impresso (Telecom, FOT 07 e 122841): translúcido, deixa passar a luz e borra a vista
+  I.vidroImpresso = new THREE.MeshPhysicalMaterial({ name: 'sala-vidro-impresso', color: '#e3e8e6', roughness: 0.42, metalness: 0, envMap: m.aco.envMap, envMapIntensity: 1.4,
+    ior: 1.52, specularIntensity: 0.8, transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide });
   const ctx = { I, plano, cores, cal, tema, env: m.aco.envMap, gancho, rotulo: (t, o) => gancho(rotulo(t, o)) };
   const info = {}, portas = new Map(), luzes = [], cobertura = [];
   let k = 0;
@@ -979,9 +1036,9 @@ export function montarSalas(dados, plano, m, { tema = 'claro', cores, ancoras = 
     const { x0, x1, z0, z1, py, ty } = c.medidas;
     u.salaMin.value[k].set(x0 - 0.02, py - 0.02, z0 - 0.02); u.salaMax.value[k].set(x1 + 0.02, ty + 0.02, z1 + 0.02);
     let caixas = [], quadro = null;
-    if (nome === 'administracao') { quadro = quadroAdministracao(d); caixas = mobiliaAdministracao(c, { ...ctx, quadro }); }
+    if (nome === 'administracao') { quadro = quadroAdministracao(d); caixas = mobiliaAdministracao(c, { ...ctx, quadro, dados: d }); }
     else caixas = mobiliaZeladoria(c, { ...ctx, dados: d });
-    c.P.montar(c.grupo, I, { semSombra: ['vidroSala'] });
+    c.P.montar(c.grupo, I, { semSombra: ['vidroSala', 'vidroImpresso'] });
     const ms = c.sombras.malha(m, `sala-${nome}-sombra-contato`); if (ms) c.grupo.add(ms);
     c.grupo.traverse((o) => { if (o.isMesh && o.castShadow) o.layers.enable(CAMADA_SALAS); });
     grupo.add(c.grupo);
@@ -1063,7 +1120,9 @@ function coberturaDaSala(nome, d, quadro) {
   if (nome === 'administracao') {
     out.push({ zona, id: 'sala-administracao-quadro', nome: 'Quadro QDCP-3', status: quadro?.conflito ? 'divergente' : st(d.quadro.status), fonte: 'E06 + FOT',
       obs: quadro?.conflito ? `os dados põem o quadro em X ${d.quadro.x.map(f2).join('–')}, sobre o vão da P09: posto em X ${quadro.x.map(f2).join('–')}, na mesma parede, entre a janela e a porta; altura ${d.quadro.y.map(f2).join(' a ')} (Y absoluto, como os armários da Telecom)` : d.quadro.status });
-    out.push({ zona, id: 'sala-administracao-mobilia', nome: 'Mobília da Administração (mesa 1,40 × 0,70, cadeira giratória, 2 cadeiras de visita, arquivo de 4 gavetas, estante aberta com pastas e caixas-arquivo, armário alto, monitor, teclado, porta-lápis, calendário)', status: 'provisorio', fonte: '—', obs: prov });
+    const mb = d.mobilia;
+    out.push({ zona, id: 'sala-administracao-mobilia', nome: 'Mobília da Administração: aparador de 5 módulos na parede do fundo, duas prateleiras com vasos e esferas, mesa 2,28 × 0,77 encostada no painel de madeira, cadeira executiva marrom, duas cadeiras de visita mostarda em balanço, bancada suspensa com bebedouro de galão e cafeteira', status: mb ? 'confirmado' : 'provisorio', fonte: mb ? 'SIN (modelo 3D da sala)' : '—',
+      obs: mb ? 'disposição e cores do modelo enviado pelo síndico, medidas na vista de cima (±0,10 m); sem foto da mobília; ' + (mb.divergencias ?? []).join('; ') : prov });
     out.push({ zona, id: 'sala-administracao-arquivo-do-mes', nome: 'Caixa "Arquivo do mês" e nota fiscal fictícia sobre a mesa (peça de estúdio do Administrativo em escala real)', status: 'provisorio', fonte: '—', obs: 'objeto gráfico de campanha; conteúdo fictício' });
   } else {
     out.push({ zona, id: 'sala-zeladoria-uso', nome: 'Uso atual da antiga sala TELECOM: base da manutenção (zeladora), ferramentas e materiais', status: 'confirmado', fonte: 'SIN', obs: d.uso_atual });

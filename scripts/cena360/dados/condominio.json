@@ -24136,14 +24136,15 @@
      62.33
     ],
     "z": [
-     -93.75,
-     -93.35
+     -93.83,
+     -93.51
     ],
     "y": [
-     1.2,
-     1.75
+     0.72,
+     1.28
     ],
-    "status": "confirmado (E06: QDCP-3; foto adm.jpg: na divisória +X junto à porta, ~1,5 m)"
+    "status": "confirmado (E06: QDCP-3 de embutir com centro a 1,50 do piso, Y 1,00; foto adm.jpg: na divisória +X junto à porta); face para a Administração provisória; a folha aberta encosta na frente do quadro",
+    "embutido": true
    },
    "acabamentos": {
     "piso": "porcelanato cinza cimentício ~60×60, rejunte claro, rodapé da mesma peça",
@@ -24163,6 +24164,115 @@
    "degrau_porta": {
     "altura": 0.1,
     "status": "divergente: F08 (corte B, elevação 01) indica piso interno 0,10 acima do passeio; F01 marca 579,50 dentro e fora; usado 0,10 com soleira de granito (provisório)"
+   },
+   "mobilia": {
+    "fonte": "SIN: modelo 3D \"Sala administrativa\" enviado pelo síndico em 06/12/2026 (3 vistas: de cima, do alto para a porta e da porta). Posições medidas na vista de cima como fração da sala (3,70 × 4,15), com correção da perspectiva da câmera do modelo (nadir e altura estimados pelas quinas): ±0,10 m.",
+    "aparador": {
+     "parede": "+Z",
+     "x": [
+      58.63,
+      62.33
+     ],
+     "profundidade": 0.5,
+     "altura": 0.75,
+     "modulos": 5,
+     "gavetas_por_modulo": 2,
+     "tampo": "#b49e88",
+     "frentes": "#e2d8cf",
+     "obs": "no modelo o tampo começa ~0,2 m antes da parede (pode ser perspectiva): encostado na parede"
+    },
+    "prateleiras": [
+     {
+      "x": [
+       59.83,
+       62.33
+      ],
+      "altura": 2.2,
+      "profundidade": 0.28,
+      "objetos": "dois vasos de arame pretos (junto da ponta +X)"
+     },
+     {
+      "x": [
+       60.36,
+       62.33
+      ],
+      "altura": 1.85,
+      "profundidade": 0.28,
+      "objetos": "duas esferas decorativas (no meio)"
+     }
+    ],
+    "suportes": "dois montantes pretos na ponta +X das prateleiras, do forro à prateleira de baixo",
+    "mesa": {
+     "x": [
+      58.655,
+      60.93
+     ],
+     "z": [
+      -92.28,
+      -91.51
+     ],
+     "altura": 0.75,
+     "tampo": "#b49e88",
+     "estrutura": "#e2d8cf",
+     "gaveteiro": "branco, sob a ponta −X, lado do usuário (vista IMG_9236)"
+    },
+    "cadeira_executiva": {
+     "centro": [
+      59.55,
+      -91.1
+     ],
+     "cor": "#5a3a26",
+     "obs": "couro marrom com costuras horizontais, base preta com rodízios"
+    },
+    "cadeiras_visita": {
+     "centros": [
+      [
+       60.06,
+       -92.55
+      ],
+      [
+       59.12,
+       -92.55
+      ]
+     ],
+     "cor": "#9b7615",
+     "estrutura": "balanço cromado"
+    },
+    "painel": {
+     "parede": "-X",
+     "z": [
+      -92.35,
+      -91.43
+     ],
+     "espessura": 0.025,
+     "cor": "#77604f",
+     "obs": "painel de madeira do piso ao forro; a mesa encosta nele"
+    },
+    "bancada_agua": {
+     "parede": "-Z",
+     "x": [
+      58.63,
+      60.16
+     ],
+     "profundidade": 0.44,
+     "topo": 0.8,
+     "base": 0.6,
+     "bebedouro": [
+      58.93,
+      -93.66
+     ],
+     "cafeteira": [
+      59.7,
+      -93.7
+     ],
+     "obs": "suspensa (sem pés), sob a janela JA02, ~0,20 de altura (vista do alto para a porta); bebedouro de galão (base cinza) e cafeteira vermelha"
+    },
+    "divergencias": [
+     "piso creme no modelo × porcelanato cinza na foto adm.jpg: vale a foto",
+     "porta lisa branca no modelo × veneziana de alumínio na foto: vale a foto",
+     "a janela JA02 não aparece no modelo; mantida (foto e plantas)",
+     "o modelo não mostra computador nem quadro elétrico; QDCP-3 mantido (E06, foto)"
+    ]
    }
   },
   "zeladoria": {
@@ -24208,8 +24318,17 @@
     "altura": 2.1,
     "dobradica": "b",
     "abre": "dentro",
-    "tipo": "alumínio branco, placa Telecom",
-    "status": "confirmado pela foto (como construída: dobradiça no lado +Z, abre para dentro); divergente do desenho F07, que abre para fora"
+    "tipo": "veneziana de alumínio branco, maçaneta de alavanca preta",
+    "status": "confirmado pelas fotos 150625, 110943 e 07 (veneziana de alumínio branco, maçaneta preta; dobradiça no lado +Z; abre para dentro); divergente das pranchas F07, F01 e E06, que desenham a folha abrindo para fora com dobradiça em −Z",
+    "placa": {
+     "texto": "Telecom",
+     "fundo": "#5d6168",
+     "letra": "#ffffff",
+     "largura": 0.3,
+     "altura": 0.1,
+     "acima_do_vao": 0.12,
+     "status": "confirmado (existência, foto 07); dimensões provisórias (estimadas pela foto)"
+    }
    },
    "janelas": [
     {
@@ -24225,8 +24344,9 @@
      ],
      "peitoril": 1.15,
      "altura": 0.9,
-     "tipo": "maxim-ar, caixilho branco",
-     "status": "divergente na altura (tabela 0,77; corte 1,00; foto ~0,9): usado 0,90 (provisório)"
+     "tipo": "maxim-ar, caixilho branco, vidro impresso translúcido",
+     "status": "divergente na altura (tabela 0,77; corte 1,00; foto ~0,9): usado 0,90 (provisório)",
+     "vidro": "impresso"
     }
    ],
    "luzes": [
@@ -24257,8 +24377,9 @@
     "status": "confirmado (FOT 07.jpg: armários cinza na parede longa)"
    },
    "quadro": {
+    "parede": "+Z",
     "x": [
-     63.73,
+     63.6,
      64.05
     ],
     "z": [
@@ -24266,17 +24387,26 @@
      -96.27
     ],
     "y": [
-     0.5,
-     1.0
+     0.3,
+     1.08
     ],
-    "status": "confirmado (E06: QDCP-2)"
+    "status": "confirmado (E06/E09: QDCP-2); altura pela foto ≈ 0,80 a 1,58 do piso (provisória)",
+    "embutido": true
    },
    "acabamentos": {
     "piso": "porcelanato cinza escuro ~60×60",
     "paredes": "pintura branca",
-    "forro": "laje branca, painel de LED embutido",
-    "status": "confirmado (FOT 07.jpg)"
-   }
+    "forro": "forro liso branco (gesso/PVC, F07) a 2,50, com tabica; painel de LED quadrado embutido",
+    "status": "confirmado (FOT 07.jpg e F07 corte AA)"
+   },
+   "interruptores": [
+    {
+     "parede": "+X",
+     "z": -97.47,
+     "altura": 1.1,
+     "status": "confirmado (E06 + foto 110943)"
+    }
+   ]
   }
  }
 }

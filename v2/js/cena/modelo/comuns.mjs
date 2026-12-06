@@ -9,11 +9,14 @@ import { caixa, segmento } from './geo.mjs';
 import { Pecas, Sombras, lin, prisma, pintarGeo, limpar, caixaEixo, cilindro, tubo, drapearGrade, areaPoli, facetado, duasAguas } from './malhas.mjs';
 import { planoDoChao } from './chao.mjs';
 import { rufo } from './acessos.mjs';
+import { cascaComVaos } from './salas.mjs';
 
 const COR = { // FOT (achados/fotos-areas-cores.json), albedo aproximado
   bege: '#bcb3a2', barra: '#76665a', // salão #B8B2A9 / #94826E; lixeira #BAB29F / #7A6A58; telecom #A9A190 / #816E57
   pastilha: '#5a4031', // parede de pastilha marrom da área gourmet (FOT)
 };
+/** Cores (lineares) da barra e do reboco das fachadas dos prédios de apoio: as espaletas das salas usam as mesmas. */
+export const coresFachada = () => ({ barra: lin(COR.barra), bege: lin(COR.bege) });
 const BARRA = 0.95; // barra marrom de ~1 m (FOT, estimativa visual)
 
 /** Recuo de um polígono simples (convexo ou ortogonal) para dentro, `d` m. */
@@ -36,9 +39,14 @@ const norm = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v
 function volume(pecas, o) {
   const { poli, y0, h, plat = 0.6, telhado = { tipo: 'laje' } } = o;
   const bege = lin(o.bege ?? COR.bege), barra = lin(COR.barra);
-  pecas.add('reboco', pintarGeo(prisma(poli, y0 - 0.2, y0 + BARRA, { topo: false }), barra));
   const yp = y0 + h - plat;
-  pecas.add('reboco', pintarGeo(prisma(poli, y0 + BARRA, yp, { topo: false }), bege));
+  if (o.salas?.length) {
+    // prédio com sala de interior (salas.mjs): faces externas com os vãos reais da porta e da janela
+    pecas.add('rebocoPerto', cascaComVaos({ poli, y0, yp, barra: BARRA, cores: { barra, bege }, salas: o.salas, nivelFora: o.nivelFora }));
+  } else {
+    pecas.add('reboco', pintarGeo(prisma(poli, y0 - 0.2, y0 + BARRA, { topo: false }), barra));
+    pecas.add('reboco', pintarGeo(prisma(poli, y0 + BARRA, yp, { topo: false }), bege));
+  }
   const dentro = recuar(poli, 0.15);
   pecas.add('reboco', pintarGeo(prisma(poli, yp, y0 + h, { furos: [dentro], topo: true }), bege));
   pecas.add('pinturaBranca', ...rufo(poli, y0 + h));
@@ -91,6 +99,10 @@ export function montarComuns(dados, relevo, m) {
   const E = (id) => plano.elemento(id);
   const yDe = (p) => p.nivel(...p.c);
   const sombras = new Sombras(), nv = (x, z) => plano.nivelEm(x, z);
+  // salas com interior (Administração nos Apoios, base da zeladora na Telecom): vãos reais na casca (salas.mjs)
+  const FORA = { '-Z': [0, -1], '+Z': [0, 1], '-X': [-1, 0], '+X': [1, 0] };
+  const nivelFora = (p) => { const f = FORA[p.face]; return plano.nivelEm((p.a[0] + p.b[0]) / 2 + f[0] * 0.35, (p.a[1] + p.b[1]) / 2 + f[1] * 0.35); };
+  const salasDe = (id) => Object.values(dados.salas ?? {}).filter((d) => d.predio === id);
   for (const id of ['edif_salao', 'edif_apoios', 'edif_telecom', 'edif_lixo', 'edif_glp', 'edif_caixa', 'edif_bombas', 'edif_gerador']) {
     const e = E(id); if (e) sombras.contorno(e.poli, nv, { largura: 0.38, alfa: 0.38 });
   }
@@ -129,14 +141,15 @@ export function montarComuns(dados, relevo, m) {
   const ap = E('edif_apoios');
   if (ap) {
     const y0 = yDe(ap);
-    volume(pecas, { poli: ap.poli, y0, h: 3.6, plat: 1.0, telhado: { tipo: 'fibro', i: 0.12, aguas: 1, eixo: 'z' } });
+    volume(pecas, { poli: ap.poli, y0, h: 3.6, plat: 1.0, telhado: { tipo: 'fibro', i: 0.12, aguas: 1, eixo: 'z' }, salas: salasDe('edif_apoios'), nivelFora });
     const [N0, N1, S0, S1] = [[58.48, -87.36], [65.84, -87.36], [65.84, -94.05], [58.48, -94.05]];
     for (const s of [1.0, 4.6]) vao(pecas, 'veneziana', N0, N1, s, 0.8, y0 + 0.02, 2.1, ap.poli);
     for (const s of [0.8, 3.6]) vao(pecas, 'veneziana', N1, S0, s, 0.8, y0 + 0.02, 2.1, ap.poli);
     vao(pecas, 'vidro', N1, S0, 2.0, 0.6, y0 + 1.6, 0.6, ap.poli);
     vao(pecas, 'vidro', N1, S0, 5.0, 0.6, y0 + 1.6, 0.6, ap.poli);
     vao(pecas, 'veneziana', S1, N0, 2.5, 0.8, y0 + 0.02, 2.1, ap.poli);
-    vao(pecas, 'veneziana', S0, S1, 3.0, 1.2, y0 + 0.02, 2.1, ap.poli);
+    // face −Z (corredor): só a porta P09 e a janela JA02 da Administração, com vãos reais (salas.mjs)
+    if (!salasDe('edif_apoios').length) vao(pecas, 'veneziana', S0, S1, 3.0, 1.2, y0 + 0.02, 2.1, ap.poli);
     cobertura.push({ zona: 'lazer', id: 'apoios', ids: ['edif_apoios'], nome: 'Apoios (refeitório, administração, vestiários, DML)', status: 'confirmado', fonte: 'F01 (planta) + F08 (3,60 = 2,60 + 1,00)', obs: 'inclinação do telhado divergente na F08 (12 % × 17 %): usado 12 %; portas venezianas (FOT, ~8) e janelas com posição estimada' });
   }
 
@@ -144,10 +157,12 @@ export function montarComuns(dados, relevo, m) {
   const tel = E('edif_telecom');
   if (tel) {
     const y0 = yDe(tel);
-    volume(pecas, { poli: tel.poli, y0, h: 3.5, plat: 1.0, telhado: { tipo: 'fibro', i: 0.12, aguas: 1, eixo: 'x' } });
-    vao(pecas, 'veneziana', [64.28, -96.24], [60.48, -96.24], 1.4, 0.8, y0 + 0.02, 2.1, tel.poli);
-    vao(pecas, 'vidro', [60.48, -96.24], [60.48, -98.64], 0.7, 0.97, y0 + 1.33, 0.77, tel.poli, { soleira: true });
-    cobertura.push({ zona: 'áreas técnicas', id: 'telecom', ids: ['edif_telecom'], nome: 'Central de telecom (3,80 × 2,40; 3,50 = 2,50 + 1,00)', status: 'confirmado', fonte: 'F01 + F07', obs: 'faces da porta e da janela estimadas (FOT: porta de alumínio branca)' });
+    volume(pecas, { poli: tel.poli, y0, h: 3.5, plat: 1.0, telhado: { tipo: 'fibro', i: 0.12, aguas: 1, eixo: 'x' }, salas: salasDe('edif_telecom'), nivelFora });
+    if (!salasDe('edif_telecom').length) { // sem os dados da sala: porta e janela estimadas, como antes
+      vao(pecas, 'veneziana', [64.28, -96.24], [60.48, -96.24], 1.4, 0.8, y0 + 0.02, 2.1, tel.poli);
+      vao(pecas, 'vidro', [60.48, -96.24], [60.48, -98.64], 0.7, 0.97, y0 + 1.33, 0.77, tel.poli, { soleira: true });
+    }
+    cobertura.push({ zona: 'áreas técnicas', id: 'telecom', ids: ['edif_telecom'], nome: 'Central de telecom (3,80 × 2,40; 3,50 = 2,50 + 1,00)', status: 'confirmado', fonte: 'F01 + F07', obs: dados.salas?.zeladoria ? 'porta P07 na face +X (leste) e janela maxim-ar na face −X, pelas fotos e pela F07 (ver sala-zeladoria-*)' : 'faces da porta e da janela estimadas (FOT: porta de alumínio branca)' });
   }
 
   // Abrigo de lixo (F08): trapézio, 3,60 = 2,70 + telhado de fibrocimento em 2 águas (15–17 %); porta para o nicho

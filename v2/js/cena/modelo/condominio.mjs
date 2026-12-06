@@ -1,12 +1,15 @@
 // Monta o Spazio Montero inteiro na cena: terreno e entorno, garagens cobertas, áreas comuns e os quatro blocos.
-// Organização da cena (nomes estáveis): terreno / garagens / comuns / torres / paisagismo. As regiões de toque
-// (unidades, setores) NÃO são geometria renderizável: saem como âncoras em `resumo`.
+// Organização da cena (nomes estáveis): terreno / garagens / comuns / torres / paisagismo / salas / bancada-peca.
+// As regiões de toque (unidades, setores) NÃO são geometria renderizável: saem como âncoras em `resumo`.
 import * as THREE from 'three';
 import { biblioteca } from './materiais.mjs';
 import { criarRelevo } from './geo.mjs';
 import { montarTerreno } from './terreno.mjs';
 import { montarGaragens } from './garagens.mjs';
-import { montarComuns } from './comuns.mjs';
+import { montarComuns, coresFachada } from './comuns.mjs';
+import { montarSalas } from './salas.mjs';
+import { montarBancada } from './bancada.mjs';
+import { planoDoChao } from './chao.mjs';
 import { montarTorres } from './torres.mjs';
 import { montarPaisagismo } from './paisagismo.mjs';
 import { montarAcessos } from './acessos.mjs';
@@ -24,8 +27,13 @@ export function montarCondominio(cena, dados, { tema, luz }) {
   cena.userData.fundo = luz.fundo; // [topo, base] em sRGB
   const partes = [montarTerreno(dados, relevo, m), montarGaragens(dados, relevo, m), montarComuns(dados, relevo, m), montarTorres(dados, relevo, m), montarPaisagismo(dados, relevo, m),
     montarAcessos(dados, relevo, m), montarLazer(dados, relevo, m)];
-  for (const p of partes) cena.add(p.grupo);
   const [, garagens, , torres] = partes;
+  // interiores da Administração e da base da zeladora (destinos das chegadas) e a peça da bancada (Manutenções → Obras)
+  const salas = montarSalas(dados, planoDoChao(dados, relevo), m, { tema, cores: coresFachada(), ancoras: garagens.ancoras });
+  const bancada = dados.salas?.zeladoria ? montarBancada({ piso: dados.salas.zeladoria.piso_y, m, ambiente: luz.ambiente, tema }) : null;
+  if (salas) partes.push(salas);
+  if (bancada) partes.push(bancada);
+  for (const p of partes) cena.add(p.grupo);
   const cobertura = partes.flatMap((p) => p.cobertura ?? []);
   return {
     relevo, materiais: m,
@@ -41,6 +49,14 @@ export function montarCondominio(cena, dados, { tema, luz }) {
     },
     torres: torres.torres,
     ancoras: { cobertura: garagens.ancoras, unidades: torres.unidades },
+    salas: salas?.salas ?? null,
+    /** Antes de cada quadro: portas das salas (p.portas = { id: fração }) e a luz de trabalho da bancada (p.luzTrabalho). */
+    antesDoQuadro(o, p) {
+      salas?.antesDoQuadro(o, p);
+      bancada?.ajustar({ tema, fecho: Number(p?.luzTrabalho ?? 0) || 0 });
+    },
+    /** Entre as passadas do acumulador: as luzes dos painéis percorrem a área do painel (sombra macia). */
+    antesDaPassada(i, n, rot) { salas?.antesDaPassada(i, n, rot); },
   };
 }
 

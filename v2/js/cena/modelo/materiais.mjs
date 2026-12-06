@@ -330,6 +330,8 @@ export function biblioteca(cores, ambiente) {
     fibrocimentoClaro: std({ ...repetir(campoFibrocimento(63, '#cfc4b8'), 1.44), roughness: 1, side: THREE.DoubleSide }),
     // reboco projetado (edificações comuns) e bloco pintado (muros): brancos, tingidos pela cor por vértice
     reboco: std({ ...repetir(campoProjetado(81), 1), roughness: 1, vertexColors: true }),
+    // o mesmo reboco nas faces que entram nos planos fechados das chegadas (Apoios e Telecom): relevo mais baixo de perto
+    rebocoPerto: std({ ...repetir(campoProjetado(81), 1), roughness: 1, vertexColors: true, normalScale: new THREE.Vector2(0.35, 0.35) }),
     muroBloco: std({ ...repetir(campoBloco(82), 1.6), roughness: 1, vertexColors: true }),
     veneziana: std({ ...repetir(campoVeneziana(), 0.5), roughness: 1, metalness: 0.2 }),
     ripas: std({ ...repetir(campoRipas('#5f5c47'), 0.5), roughness: 1, metalness: 0.45 }),

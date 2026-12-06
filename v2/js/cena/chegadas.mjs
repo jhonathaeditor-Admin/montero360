@@ -36,63 +36,82 @@ export function cartesianas({ phi, elev, R }, c = CENTRO) {
   return [c[0] + R * Math.cos(e) * Math.sin(p), c[1] + R * Math.sin(e), c[2] - R * Math.cos(e) * Math.cos(p)];
 }
 
-/** Catmull–Rom centrípeta por comprimento de arco (velocidade uniforme no parâmetro s ∈ [0, 1]). */
-export function curva(pts, n = 400) {
-  const amostras = [], acum = [0];
-  const cr = (t) => {
-    const m = pts.length - 1, s = Math.min(m - 1e-9, Math.max(0, t * m)), i = Math.floor(s), u = s - i;
-    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(m, i + 2)];
-    // centrípeta (alfa 0,5): sem laços nem bicos em pontos desiguais
-    const d = (a, b) => Math.max(1e-4, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])));
-    const t0 = 0, t1 = t0 + d(p0, p1), t2 = t1 + d(p1, p2), t3 = t2 + d(p2, p3), tt = lerp(t1, t2, u);
-    const L = (a, b, ta, tb) => a.map((v, k) => (tb - tt) / (tb - ta) * v + (tt - ta) / (tb - ta) * b[k]);
-    const A1 = L(p0, p1, t0, t1), A2 = L(p1, p2, t1, t2), A3 = L(p2, p3, t2, t3);
-    const B1 = L(A1, A2, t0, t2), B2 = L(A2, A3, t1, t3);
-    return L(B1, B2, t1, t2);
-  };
-  for (let i = 0; i <= n; i++) { const q = cr(i / n); if (i) { const a = amostras[i - 1]; acum.push(acum[i - 1] + Math.hypot(q[0] - a[0], q[1] - a[1], q[2] - a[2])); } amostras.push(q); }
-  const L = acum[n];
-  const em = (s) => {
-    const alvo = lim(s) * L; let i = 1;
-    while (i < n && acum[i] < alvo) i++;
-    const f = (alvo - acum[i - 1]) / Math.max(1e-9, acum[i] - acum[i - 1]);
-    return lerp3(amostras[i - 1], amostras[i], lim(f));
-  };
-  return { em, L };
+/** Catmull–Rom centrípeta no parâmetro dos nós (t ∈ [0, 1]: t = i/m passa pelo ponto i). */
+export function catmull(pts, t) {
+  const m = pts.length - 1, s = Math.min(m - 1e-9, Math.max(0, t * m)), i = Math.floor(s), u = s - i;
+  const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(m, i + 2)];
+  // centrípeta (alfa 0,5): sem laços nem bicos em pontos desiguais
+  const d = (a, b) => Math.max(1e-4, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])));
+  const t0 = 0, t1 = t0 + d(p0, p1), t2 = t1 + d(p1, p2), t3 = t2 + d(p2, p3), tt = lerp(t1, t2, u);
+  const L = (a, b, ta, tb) => a.map((v, k) => (tb - tt) / (tb - ta) * v + (tt - ta) / (tb - ta) * b[k]);
+  const A1 = L(p0, p1, t0, t1), A2 = L(p1, p2, t1, t2), A3 = L(p2, p3, t2, t3);
+  const B1 = L(A1, A2, t0, t2), B2 = L(A2, A3, t1, t3);
+  return L(B1, B2, t1, t2);
 }
 
 /**
- * Trecho 1: arco da pose `de` até a pose `A`, por fora do conjunto. `u` ∈ [0, 1].
- * Sobe/recua primeiro se a origem estiver abaixo de `elevMin` ou dentro de `raioMin` (caminho intermediário livre).
- * O olhar passa do alvo de origem ao alvo de A; fov e descentramento acompanham. Velocidade final `vFim` (Hermite) para
- * emendar no trecho 2 sem parar.
+ * Catmull–Rom centrípeta por comprimento de arco (velocidade uniforme no parâmetro s ∈ [0, 1]). `param(s)` devolve o
+ * parâmetro dos nós no ponto s: o olhar (outra curva, com os mesmos nós) é avaliado nele para passar por cada alvo no
+ * instante em que a câmera passa pelo ponto correspondente.
  */
-export function arco(de, A, u, { elevMin = 24, raioMin = 62, vFim = 1.6 } = {}) {
+export function curva(pts, n = 400) {
+  const amostras = [], acum = [0];
+  for (let i = 0; i <= n; i++) { const q = catmull(pts, i / n); if (i) { const a = amostras[i - 1]; acum.push(acum[i - 1] + Math.hypot(q[0] - a[0], q[1] - a[1], q[2] - a[2])); } amostras.push(q); }
+  const L = acum[n];
+  const busca = (s) => {
+    const alvo = lim(s) * L; let i = 1;
+    while (i < n && acum[i] < alvo) i++;
+    return [i, lim((alvo - acum[i - 1]) / Math.max(1e-9, acum[i] - acum[i - 1]))];
+  };
+  const em = (s) => { const [i, f] = busca(s); return lerp3(amostras[i - 1], amostras[i], f); };
+  const param = (s) => { const [i, f] = busca(s); return (i - 1 + f) / n; };
+  return { em, param, L };
+}
+
+/** Altura (Y, m) acima de todos os telhados: blocos de 8 pavimentos com platibanda e caixa d'água chegam a ~31. */
+export const Y_LIVRE = 40;
+
+/**
+ * Trecho 1: arco da pose `de` até a pose `A`, por fora do conjunto. `u` ∈ [0, 1].
+ * Origem alta e afastada (a órbita, a vista aérea): arco em coordenadas esféricas em torno do centro, conferido em
+ * colisoes.mjs a partir dos 12 inícios da órbita. Origem baixa ou perto dos blocos (Explorar, uma unidade de perto,
+ * depois de aproximar com o zoom): caminho intermediário livre — a câmera primeiro SOBE na vertical até acima de todos
+ * os telhados (Y_LIVRE), gira por cima do conjunto mantendo essa altura e só desce na parte final, já no azimute de A
+ * (as quinas de A são abertas: o arco da órbita chega por ali). Nunca atravessa um bloco.
+ * O olhar passa do alvo de origem ao alvo de A; fov e descentramento acompanham. Velocidades inicial `vIni` e final
+ * `vFim` (Hermite) para emendar sem parar.
+ */
+export function arco(de, A, u, { elevMin = 24, raioMin = 62, vIni = 0, vFim = 1.6, yLivre = Y_LIVRE, livre = false } = {}) {
   const s0 = esfericas(de.pos), sA = esfericas(A.pos);
-  const precisaSubir = s0.elev < elevMin || s0.R < raioMin;
-  const livre = { phi: s0.phi, elev: Math.max(s0.elev, elevMin), R: Math.max(s0.R, raioMin) };
+  // `livre`: a origem já é um ponto conferido (a revelação de outra sala): arco direto
+  const precisaSubir = !livre && (s0.elev < elevMin || s0.R < raioMin);
   const dPhi = difAng(s0.phi, sA.phi);
-  // origem → (subida) → arco → A, com a mesma velocidade final
-  const e = hermite(lim(u), 0, vFim);
-  let pos, k;
+  const e = hermite(lim(u), vIni, vFim);
+  let pos;
   if (precisaSubir) {
-    const corte = 0.3; // 30% do tempo para subir/recuar
-    if (e < corte) { k = suave(e / corte); pos = lerp3(de.pos, cartesianas(livre), k); }
-    else { k = (e - corte) / (1 - corte); pos = cartesianas({ phi: s0.phi + dPhi * k, elev: lerp(livre.elev, sA.elev, k), R: lerp(livre.R, sA.R, k) }); }
+    const corte = 0.28; // subida vertical
+    const yTopo = Math.max(de.pos[1], yLivre);
+    const rho0 = Math.hypot(de.pos[0] - CENTRO[0], de.pos[2] - CENTRO[2]), rhoA = Math.hypot(A.pos[0] - CENTRO[0], A.pos[2] - CENTRO[2]);
+    if (e < corte) pos = [de.pos[0], lerp(de.pos[1], yTopo, suave(e / corte)), de.pos[2]];
+    else {
+      const k = (e - corte) / (1 - corte), phi = rad(s0.phi + dPhi * k), rho = lerp(rho0, rhoA, suave(k));
+      const y = lerp(yTopo, A.pos[1], suave(lim((k - 0.55) / 0.45))); // desce só no fim
+      pos = [CENTRO[0] + rho * Math.sin(phi), y, CENTRO[2] - rho * Math.cos(phi)];
+    }
   } else {
-    k = e; pos = cartesianas({ phi: s0.phi + dPhi * k, elev: lerp(s0.elev, sA.elev, k), R: lerp(s0.R, sA.R, k) });
+    pos = cartesianas({ phi: s0.phi + dPhi * e, elev: lerp(s0.elev, sA.elev, e), R: lerp(s0.R, sA.R, e) });
   }
   // o olhar só migra para a sala na segunda metade (primeiro se reconhece o conjunto girando)
   const w = suave(lim((e - 0.25) / 0.75));
   const d0 = de.desvio ?? [0, 0], dA = A.desvio ?? [0, 0];
   return {
     pos, alvo: lerp3(de.alvo, A.alvo, w), fov: lerp(de.fov, A.fov, suave(e)), desvio: [lerp(d0[0], dA[0], suave(e)), lerp(d0[1], dA[1], suave(e))],
-    perto: Math.min(de.perto ?? 5, A.perto ?? 5), longe: 2500, exposicao: lerp(de.exposicao ?? 1, A.exposicao ?? 1, e), vinheta: lerp(de.vinheta ?? 0.1, A.vinheta ?? 0.1, e),
+    perto: Math.min(de.perto ?? 5, A.perto ?? 5, 0.3), longe: 2500, exposicao: lerp(de.exposicao ?? 1, A.exposicao ?? 1, e), vinheta: lerp(de.vinheta ?? 0.1, A.vinheta ?? 0.1, e),
     sombra: A.sombra,
   };
 }
 /** Duração (s) do arco no modo leve e no 3D em alta: mais longo para giros maiores, nunca lento. */
-export const duracaoArco = (de, A) => 0.38 + 0.72 * Math.abs(difAng(esfericas(de.pos).phi, esfericas(A.pos).phi)) / 180 + (esfericas(de.pos).elev < 24 ? 0.25 : 0);
+export const duracaoArco = (de, A, { livre = false } = {}) => 0.38 + 0.72 * Math.abs(difAng(esfericas(de.pos).phi, esfericas(A.pos).phi)) / 180 + (!livre && (esfericas(de.pos).elev < 24 || esfericas(de.pos).R < 62) ? 0.35 : 0);
 
 /**
  * Trechos 2+3 de uma sala. `sala` (dados.salas[nome], ver fontes/implantacao.py):
@@ -102,10 +121,10 @@ export const duracaoArco = (de, A) => 0.38 + 0.72 * Math.abs(difAng(esfericas(de
  * `u` ∈ [0, 1]; começa em movimento (vIni, para emendar no arco) e pousa com acomodação curta.
  */
 export function aproximacao(sala, u, { vIni = 1.6 } = {}) {
-  const P = curva(sala.caminho.map((c) => c.pos)), T = curva(sala.caminho.map((c) => c.alvo));
+  const P = curva(sala.caminho.map((c) => c.pos)), alvos = sala.caminho.map((c) => c.alvo);
   // aceleração herdada do arco, desaceleração ao atravessar o vão e acomodação curta no fim
   const e = hermite(lim(u), vIni, 0);
-  const pos = P.em(e), alvo = T.em(e);
+  const pos = P.em(e), alvo = catmull(alvos, P.param(e)); // o olhar acompanha os pontos do caminho
   // posição relativa ao plano da porta: < 0 fora, > 0 dentro (metros ao longo da normal para dentro)
   const n = sala.porta.normal, c = sala.porta.centro;
   const dentro = -((pos[0] - c[0]) * n[0] + (pos[2] - c[2]) * n[2]);
@@ -123,13 +142,24 @@ export function aproximacao(sala, u, { vIni = 1.6 } = {}) {
 export const poseRevelacao = (sala) => ({ pos: sala.caminho[0].pos, alvo: sala.caminho[0].alvo, fov: sala.fov[0], desvio: [0, 0], perto: 1, longe: 2500, exposicao: sala.exposicao[0], vinheta: 0.1, sombra: sala.sombra });
 
 /**
- * Chegada completa a partir de uma pose qualquer (3D em alta): arco + aproximação no mesmo tempo, com a emenda na
- * fração da duração do arco. Devolve { duracao (s), pose(t) }.
+ * Chegada completa a partir de uma pose qualquer (3D em alta): [saída da sala atual] + arco + aproximação, no mesmo
+ * tempo. `quadro(p)` converte as poses da sala para a convenção da pose `de` (o 3D em alta usa a janela visível do palco;
+ * ver visor3d.comoQuadro). `origem`: a sala onde a câmera está agora (Administração ↔ base da zeladora): a câmera sai
+ * pelo mesmo caminho por onde entrou (porta, corredor) antes do arco — nunca atravessa parede nem forro.
+ * Devolve { duracao (s), pose(t) }.
  */
-export function chegadaDesde(sala, de, { durAprox = 1.5 } = {}) {
-  const A = poseRevelacao(sala), dArco = duracaoArco(de, A), total = dArco + durAprox, corte = dArco / total;
+export function chegadaDesde(sala, de, { durAprox = 1.4, quadro = (p) => p, origem = null } = {}) {
+  const A = quadro(poseRevelacao(sala));
+  const durSaida = origem ? 0.8 : 0;
+  const inicioArco = origem ? quadro(poseRevelacao(origem)) : de;
+  const dArco = duracaoArco(inicioArco, A, { livre: !!origem }), total = durSaida + dArco + durAprox;
+  const c1 = durSaida / total, c2 = (durSaida + dArco) / total;
   return {
     duracao: total,
-    pose: (t) => (t < corte ? arco(de, A, t / corte) : aproximacao(sala, (t - corte) / (1 - corte))),
+    pose: (t) => {
+      if (t < c1) return quadro(aproximacao(origem, 1 - t / c1, { vIni: 0 })); // sai de ré pela porta, ganhando velocidade
+      if (t < c2) return arco(inicioArco, A, (t - c1) / (c2 - c1), origem ? { vIni: 1.2, livre: true } : {});
+      return quadro(aproximacao(sala, (t - c2) / (1 - c2)));
+    },
   };
 }
