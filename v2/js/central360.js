@@ -73,8 +73,14 @@ class VistaLeve {
     this.carregarZona();
   }
   url(i) { return `${this.base}orbita-${String(((i % PASSOS) + PASSOS) % PASSOS).padStart(2, '0')}.webp`; }
+  /** Índice disponível mais próximo (o manifesto diz quais vistas da órbita existem). */
+  disponivel(k) {
+    const lista = ativosAtuais()?.orbita;
+    if (!lista || !lista.length || lista.includes(k)) return k;
+    return lista.reduce((m, x) => (Math.min(Math.abs(x - k), PASSOS - Math.abs(x - k)) < Math.min(Math.abs(m - k), PASSOS - Math.abs(m - k)) ? x : m), lista[0]);
+  }
   garantir(i) {
-    const k = ((i % PASSOS) + PASSOS) % PASSOS;
+    const k = this.disponivel(((i % PASSOS) + PASSOS) % PASSOS);
     if (!this.cache.has(k)) {
       const im = new Image(); im.decoding = 'async'; im.src = this.url(k);
       this.cache.set(k, im.decode().then(() => im).catch(() => null));
@@ -93,7 +99,7 @@ class VistaLeve {
   }
   get angulo() { return this.i / PASSOS; }
   async mostrar(i, forcar = false) {
-    const k = ((Math.round(i) % PASSOS) + PASSOS) % PASSOS;
+    const k = this.disponivel(((Math.round(i) % PASSOS) + PASSOS) % PASSOS);
     if (k === this.i && !forcar && this.img.src) return;
     this.i = k;
     const p = this.garantir(k);
@@ -126,6 +132,7 @@ class VistaLeve {
       const fim = `${this.base}${nome}-final.webp`;
       this.sobre.src = fim; this.sobre.classList.add('pronto');
       if (direto) { ok('direto'); return; }
+      if (a && !a.tomadas[nome].video) { ok('sem-video'); return; } // só o quadro final existe (ainda sem vídeo)
       if (movimentoReduzido()) { this.caixa.classList.add('em-repouso'); ok('reduzido'); return; }
       const v = this.video;
       const encerrar = (motivo) => { v.pause(); v.classList.remove('tocando'); v.removeAttribute('src'); v.load(); ok(motivo); };

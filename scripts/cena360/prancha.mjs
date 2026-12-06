@@ -56,7 +56,7 @@ function mapaCobertura() {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="system-ui,sans-serif">
 <defs><pattern id="hach" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="${COR.provisorio}" fill-opacity=".12"/><line x1="0" y1="0" x2="0" y2="10" stroke="${COR.provisorio}" stroke-width="3" stroke-opacity=".5"/></pattern></defs>
 <rect width="100%" height="100%" fill="#fff"/>${el.join('\n')}${leg}
-<text x="20" y="36" font-size="26" font-weight="700">Mapa de cobertura das fontes — Spazio Montero (metros, topo = topo da prancha F01)</text></svg>`;
+<text x="20" y="34" font-size="22" font-weight="700">Mapa de cobertura — Spazio Montero (topo = topo da F01)</text></svg>`;
 }
 
 const e = await abrirEstudio({ privado: true, largura: 1400, altura: 1400 });

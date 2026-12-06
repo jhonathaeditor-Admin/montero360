@@ -83,25 +83,30 @@ const INTERCEPTADOR = (usuario) => `// Prévia sem servidor: responde às chamad
   const HOST = ${JSON.stringify(HOST_PREVIA)};
   const agora = Math.floor(Date.now() / 1000);
   const usuario = ${JSON.stringify(usuario)};
-  localStorage.setItem('m360.sessao', JSON.stringify({ access_token: 'previa', token_type: 'bearer', expires_in: 315360000, expires_at: agora + 315360000, refresh_token: 'previa', user: usuario }));
+  try { localStorage.setItem('m360.sessao', JSON.stringify({ access_token: 'previa', token_type: 'bearer', expires_in: 315360000, expires_at: agora + 315360000, refresh_token: 'previa', user: usuario })); } catch {}
   let G = null;
   const carregar = () => (G ??= fetch('previa-dados.json').then((r) => r.json()));
   const resp = (status, corpo, tipo = 'application/json', extra = {}) => new Response(corpo, { status, headers: { 'content-type': tipo, ...extra } });
   const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   const original = window.fetch.bind(window);
   window.fetch = async (entrada, init = {}) => {
-    const url = typeof entrada === 'string' ? entrada : entrada.url;
+    const url = entrada instanceof Request ? entrada.url : String(entrada);
     if (!url.startsWith(HOST)) return original(entrada, init);
-    const u = new URL(url), metodo = (init.method ?? (typeof entrada === 'string' ? 'GET' : entrada.method) ?? 'GET').toUpperCase();
+    const u = new URL(url), metodo = (init.method ?? (entrada instanceof Request ? entrada.method : 'GET')).toUpperCase();
+    const cab = new Headers(init.headers ?? (entrada instanceof Request ? entrada.headers : undefined));
+    const objeto = /vnd\.pgrst\.object/.test(cab.get('accept') ?? '');
     const corpo = typeof init.body === 'string' ? init.body : '';
     if (u.pathname === '/auth/v1/user') return resp(200, JSON.stringify(usuario));
     if (u.pathname.startsWith('/auth/v1/')) return resp(200, '{}');
     const g = await carregar();
+    // consulta gravada exatamente igual; senão, vazio (nunca o resultado de outra consulta)
     const r = g.respostas[\`\${metodo} \${u.pathname}\${u.search} \${metodo === 'GET' ? '' : corpo}\`]
-      ?? (metodo === 'GET' || metodo === 'HEAD' ? Object.entries(g.respostas).find(([k]) => k.startsWith(\`GET \${u.pathname}?\`))?.[1] : null)
       ?? (u.pathname.startsWith('/rest/v1/rpc/') ? Object.entries(g.respostas).find(([k]) => k.startsWith(\`POST \${u.pathname} \`))?.[1] : null);
     if (r) return resp(r.status, r.b64 ? b64(r.corpo) : r.corpo, r.tipo || 'application/json', r.intervalo ? { 'content-range': r.intervalo } : {});
-    if (metodo === 'GET' || metodo === 'HEAD') return resp(200, '[]', 'application/json', { 'content-range': '*/0' });
+    if (metodo === 'GET' || metodo === 'HEAD') {
+      if (objeto) return resp(406, JSON.stringify({ code: 'PGRST116', details: 'The result contains 0 rows', hint: null, message: 'JSON object requested, multiple (or no) rows returned' }));
+      return resp(200, '[]', 'application/json', { 'content-range': '*/0' });
+    }
     return resp(400, JSON.stringify({ code: 'PREVIA', message: 'Prévia: nada é gravado. No app de desenvolvimento esta ação funciona.' }));
   };
 })();
@@ -116,7 +121,7 @@ function montar() {
   rmSync(join(SAIDA, 'v2/cena/alta/_perfil.js'), { force: true });
   cpSync(join(RAIZ, 'v2/manifest.webmanifest'), join(SAIDA, 'v2/manifest.webmanifest'));
   mkdirSync(join(SAIDA, 'vendor'), { recursive: true });
-  cpSync(join(RAIZ, 'vendor/supabase.js'), join(SAIDA, 'vendor/supabase.js'));
+  for (const f of ['supabase.js', 'jszip.js', 'pdf-lib.js']) cpSync(join(RAIZ, 'vendor', f), join(SAIDA, 'vendor', f));
   writeFileSync(join(SAIDA, 'v2/config.js'), `export const SUPABASE_URL = ${JSON.stringify(HOST_PREVIA)};\nexport const SUPABASE_ANON_KEY = 'previa';\nexport const AMBIENTE = 'teste';\n`);
   writeFileSync(join(SAIDA, 'v2/previa.js'), INTERCEPTADOR(g.usuario));
   writeFileSync(join(SAIDA, 'v2/previa-dados.json'), JSON.stringify({ respostas: g.respostas }));

@@ -9,6 +9,7 @@ import { ehSindico } from './estado.js';
 import { h, brl, dataBR, selo, toastErro } from './ui.js';
 import { icone } from './icones.js';
 import { movimentoReduzido } from './arte.js';
+import { itemLista } from './molde.js';
 import { regioesDasUnidades, localizar } from './cena/unidades.mjs';
 import { projetor, acomodacao } from './cena/projecao.mjs';
 
@@ -88,7 +89,7 @@ export function montarJuridico(palco, ctx) {
         const casca = envoltoria(cantos);
         const pol = poligono(casca, `alvo bloco`, `Bloco ${t.bloco}: ver as unidades`, () => irParaBloco(t.bloco, 'frente'));
         pol.dataset.teste = `bloco-${t.bloco}`; svg.append(pol);
-        const topo = tela([t.x, base + 24, t.z]);
+        const topo = tela([t.x, base + 22.9, t.z]); // centro do telhado: o rótulo fica sobre o próprio bloco
         const b = h('button', { class: 'rotulo-bloco', type: 'button', style: { left: `${topo[0]}px`, top: `${topo[1]}px` }, 'data-teste': `rotulo-bloco-${t.bloco}`,
           onclick: () => irParaBloco(t.bloco, 'frente') }, `Bloco ${t.bloco}`);
         camada.append(b);
@@ -172,6 +173,7 @@ export function montarJuridico(palco, ctx) {
     if (palco.vista.destacarUnidade) palco.vista.destacarUnidade(u.id);
     else { await enquadrarUnidade(u); await desenhar(); }
     ctx.anunciar(`${rotulo(u)} selecionado.`);
+    palco.el.classList.add('com-unidade');
     ficha.abrir(u, { parcial: true });
     bloco.value = String(u.bloco); if (origem === 'toque') apto.value = u.apto;
   }
@@ -190,8 +192,8 @@ export function montarJuridico(palco, ctx) {
     await selecionar(u, { origem: 'busca' });
   }
 
-  function fechar() { est.sel = null; ficha.fechar(); palco.vista.destacarUnidade?.(null); desenhar(); }
-  ficha.aoFechar = () => { est.sel = null; zoom(1); palco.vista.destacarUnidade?.(null); desenhar(); };
+  function fechar() { est.sel = null; palco.el.classList.remove('com-unidade'); ficha.fechar(); palco.vista.destacarUnidade?.(null); desenhar(); }
+  ficha.aoFechar = () => { est.sel = null; palco.el.classList.remove('com-unidade'); zoom(1); palco.vista.destacarUnidade?.(null); desenhar(); };
 
   // eventos do 3D em alta (seleção pela geometria)
   const aoUnidade = async (e) => { const c = await carregarCadastro(); const u = c?.unidades.find((x) => x.id === e.detail.id); if (u) selecionar(u, { origem: 'toque' }); };
@@ -207,7 +209,7 @@ export function montarJuridico(palco, ctx) {
   return {
     localizar: async (b, a) => { bloco.value = String(b); apto.value = String(a); await buscar(); },
     destruir() {
-      fim = true; zoom(1);
+      fim = true; zoom(1); palco.el.classList.remove('com-unidade');
       palco.cena.removeEventListener('unidade', aoUnidade); palco.el.removeEventListener('vista-trocada', aoTrocar); removeEventListener('resize', aoRedim);
       palco.vista.selecaoUnidades?.(false); palco.vista.destacarUnidade?.(null);
       camada.remove(); barra.remove(); ficha.el.remove();
@@ -276,10 +278,12 @@ function criarFicha() {
       corpo.append(
         h('p', { class: 'ficha-resumo', 'data-teste': 'historico-resumo' },
           `${agregado?.fatos ?? lista.length} fato(s) distinto(s)${(agregado?.fatos ?? 0) >= 2 ? ' · reincidente' : ''} · ${notifs} notificação(ões)${multas ? ` · multas ${brl(multas)}` : ''}`),
-        h('ol', { class: 'lista', 'data-teste': 'historico-lista' }, lista.map((o) => h('li', {}, h('a', { class: 'item', href: `#/ocorrencia/${o.id}` },
-          h('div', { class: 'item-texto' }, h('b', {}, `${o.data_fato ? dataBR(o.data_fato) : 'data não informada'}${o.data_fato_aproximada ? ' (aprox.)' : ''} · ${CATEGORIA[o.categoria] ?? o.categoria}`),
-            h('span', {}, `${o.descricao?.slice(0, 90) ?? ''}${(o.descricao?.length ?? 0) > 90 ? '…' : ''}${o.duplicata_de ? ' · registro duplicado' : ''}`)),
-          h('span', { class: 'chips' }, selo(...(STATUS[o.status] ?? [o.status, ''])), o.notificacoes?.length ? selo(`${o.notificacoes.length} notif.`, 'ouro') : null))))),
+        h('div', { class: 'lista', 'data-teste': 'historico-lista' }, lista.map((o) => itemLista({
+          titulo: `${o.data_fato ? dataBR(o.data_fato) : 'data não informada'}${o.data_fato_aproximada ? ' (aprox.)' : ''} · ${CATEGORIA[o.categoria] ?? o.categoria}`,
+          sub: `${o.descricao?.slice(0, 90) ?? ''}${(o.descricao?.length ?? 0) > 90 ? '…' : ''}${o.duplicata_de ? ' · registro duplicado' : ''}`,
+          lado: h('span', { class: 'chips' }, selo(...(STATUS[o.status] ?? [o.status, ''])), o.notificacoes?.length ? selo(`${o.notificacoes.length} notif.`, 'ouro') : null),
+          href: `#/ocorrencia/${o.id}`, teste: 'historico-item',
+        }))),
         h('a', { class: 'btn', href: `#/ocorrencia/nova?bloco=${u.bloco}&apto=${encodeURIComponent(u.apto)}` }, icone('mais', { tamanho: 18 }), 'Registrar ocorrência'));
     } catch (e) {
       if (api.unidade !== u) return;

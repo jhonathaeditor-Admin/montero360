@@ -71,8 +71,8 @@ await pg.waitForSelector('[data-teste="busca-apto"]', { timeout: 30000 }); await
 
 // Jurídico: localizar a unidade 304 do bloco 3 (busca) → câmera ao bloco e à face → ficha parcial → expandir
 await pg.selectOption('[data-teste="busca-bloco"]', '3'); await pg.waitForTimeout(300);
-await pg.locator('[data-teste="busca-apto"]').pressSequentially('304', { delay: 120 }); await pg.waitForTimeout(300);
-await pg.click('[data-teste="busca-localizar"]'); marca('Jurídico: busca B3-304');
+await pg.locator('[data-teste="busca-apto"]').pressSequentially('204', { delay: 120 }); await pg.waitForTimeout(300);
+await pg.click('[data-teste="busca-localizar"]'); marca('Jurídico: busca B3-204 (unidade com histórico fictício)');
 await pg.waitForSelector('[data-teste="ficha-unidade"].visivel', { timeout: 30000 }); await pg.waitForTimeout(2200);
 if (!computador) { await pg.click('[data-teste="ficha-expandir"]'); await pg.waitForTimeout(1600); await pg.click('[data-teste="ficha-expandir"]'); await pg.waitForTimeout(900); }
 await pg.click('[data-teste="ficha-fechar"]'); await pg.waitForTimeout(600);
