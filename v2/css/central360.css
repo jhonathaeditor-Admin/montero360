@@ -4,9 +4,10 @@
    cima). Computador: faixa larga com os cartões dos setores sobrepostos à base da cena. */
 .oculto-visual { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
+:root { --atalhos-h: var(--altura-atalhos, calc(72px + env(safe-area-inset-bottom))); }
+body:not(.com-atalhos) { --atalhos-h: 0px; }
 .central360, .tela-setor.com-palco {
   --topo-h: calc(57px + env(safe-area-inset-top));
-  --atalhos-h: var(--altura-atalhos, calc(72px + env(safe-area-inset-bottom)));
   --palco-h: max(420px, calc(100svh - var(--topo-h) - var(--atalhos-h)));
 }
 

@@ -19,9 +19,17 @@ const FACE = { frente: 'fachada de entrada', fundos: 'fachada dos fundos' };
 
 let cadastro = null; // { dados, unidades }
 async function carregarCadastro() {
-  cadastro ??= fetch(new URL('../cena/dados/condominio.json', import.meta.url)).then((r) => r.json())
-    .then((d) => ({ dados: d, unidades: regioesDasUnidades(d) }));
+  cadastro ??= fetch(new URL('../cena/dados/condominio.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+    .then((d) => ({ dados: d, unidades: regioesDasUnidades(d) }))
+    .catch(() => { cadastro = null; return null; });
   return cadastro;
+}
+/** Sem o cadastro da cena (falha de rede), a busca textual continua: valida pela regra das pranchas (101 a 808). */
+function unidadePelaRegra(bloco, apto) {
+  const b = Number(bloco), a = String(apto).replace(/\D/g, '').replace(/^0+/, '');
+  if (!(b >= 1 && b <= 4) || !/^[1-8]0[1-8]$/.test(a)) return null;
+  const final = Number(a.slice(-1)), pavimento = Number(a[0]);
+  return { id: `B${b}-${a}`, bloco: b, apto: a, pavimento, final: `0${final}`, face: final % 2 ? 'fundos' : 'frente', quads: [], semCena: true };
 }
 const nomeVista = (u) => `juridico-ir-B${u.bloco}-${u.face}`;
 const rotulo = (u) => `Bloco ${u.bloco} · Apto ${u.apto}`;
@@ -68,7 +76,9 @@ export function montarJuridico(palco, ctx) {
     if (!leve() || fim) return;
     const pose = await poseDe(est.vista); const img = imagem();
     if (!pose || !img) return; // sem a vista pronta: a busca textual continua valendo
-    const { unidades, dados } = await carregarCadastro();
+    const c = await carregarCadastro();
+    if (!c || fim) return;
+    const { unidades, dados } = c;
     const proj = projetor(pose, pose.aspecto), aco = acomodacao(palco.cena, pose.aspecto);
     const tela = (p) => aco.paraTela(proj(p));
     if (est.vista === 'chegada-juridico') {
@@ -154,6 +164,7 @@ export function montarJuridico(palco, ctx) {
 
   async function selecionar(u, { origem }) {
     est.sel = u;
+    if (u.semCena) { ficha.abrir(u, { parcial: true }); return; } // sem a cena: só a ficha
     if (est.bloco !== u.bloco || est.face !== u.face) {
       const ok = await irParaBloco(u.bloco, u.face, { unidade: u });
       if (!ok || est.sel !== u) return;
@@ -168,8 +179,8 @@ export function montarJuridico(palco, ctx) {
   async function buscar() {
     const b = bloco.value, a = apto.value.trim();
     if (!a) { mostrarAviso('Digite o número do apartamento.'); apto.focus(); return; }
-    const { unidades } = await carregarCadastro();
-    const u = localizar(unidades, b, a);
+    const c = await carregarCadastro();
+    const u = c ? localizar(c.unidades, b, a) : unidadePelaRegra(b, a);
     if (!u) {
       mostrarAviso(`O apartamento ${a} não existe no Bloco ${b}. Os apartamentos vão de 101 a 108, 201 a 208 … até 801 a 808 (pavimento e final 01 a 08).`);
       apto.setAttribute('aria-invalid', 'true'); apto.focus(); apto.select?.();
@@ -183,7 +194,7 @@ export function montarJuridico(palco, ctx) {
   ficha.aoFechar = () => { est.sel = null; zoom(1); palco.vista.destacarUnidade?.(null); desenhar(); };
 
   // eventos do 3D em alta (seleção pela geometria)
-  const aoUnidade = async (e) => { const { unidades } = await carregarCadastro(); const u = unidades.find((x) => x.id === e.detail.id); if (u) selecionar(u, { origem: 'toque' }); };
+  const aoUnidade = async (e) => { const c = await carregarCadastro(); const u = c?.unidades.find((x) => x.id === e.detail.id); if (u) selecionar(u, { origem: 'toque' }); };
   palco.cena.addEventListener('unidade', aoUnidade);
   const aoTrocar = () => { zoom(1); palco.vista.selecaoUnidades?.(true); desenhar(); };
   palco.el.addEventListener('vista-trocada', aoTrocar);

@@ -67,8 +67,8 @@ test('Gesto lateral no iPhone percorre os cinco setores em ordem; botões equiva
     assert.equal(await tituloSetor(pg), NOMES[SETORES[k]]);
     assert.match(await pg.textContent('[data-teste="chegada-setor"] .chegada-ordem'), new RegExp(`${k + 1} de 5`));
   }
-  await pg.click('[data-teste="setor-proximo"]'); await pg.waitForURL(/#\/s\/administrativo$/); await chegou(pg);
-  await pg.click('[data-teste="setor-anterior"]'); await pg.waitForURL(/#\/s\/obras$/); await chegou(pg);
+  await pg.click('[data-teste="setor-proximo"]'); await pg.waitForURL(/#\/s\/administrativo$/); await pronto(pg); await chegou(pg);
+  await pg.click('[data-teste="setor-anterior"]'); await pg.waitForURL(/#\/s\/obras$/); await pronto(pg); await chegou(pg);
   // o gesto não vale fora da área de exploração (a lista rola normalmente)
   await pg.evaluate(() => window.scrollTo(0, 0));
   assert.match(pg.url(), /#\/s\/obras$/);
@@ -78,13 +78,13 @@ test('Computador: o mesmo setor pelo nome, pelas setas, pelo arraste e pelo tecl
   const pg = await entrarNoApp('sindico', DESKTOP);
   await pg.click('[data-teste="entrar-manutencoes"]'); await chegou(pg);
   assert.equal(await tituloSetor(pg), NOMES.manutencoes);
-  await pg.click('[data-teste="nav-juridico"]'); await pg.waitForURL(/#\/s\/juridico$/); await chegou(pg);
-  await pg.click('[data-teste="setor-proximo"]'); await pg.waitForURL(/#\/s\/manutencoes$/); await chegou(pg);
+  await pg.click('[data-teste="nav-juridico"]'); await pg.waitForURL(/#\/s\/juridico$/); await pronto(pg); await chegou(pg);
+  await pg.click('[data-teste="setor-proximo"]'); await pg.waitForURL(/#\/s\/manutencoes$/); await pronto(pg); await chegou(pg);
   const a = await pg.locator('[data-teste="area-exploracao"]').boundingBox();
   await pg.mouse.move(a.x + a.width * 0.2, a.y + 60); await pg.mouse.down(); await pg.mouse.move(a.x + a.width * 0.8, a.y + 60, { steps: 10 }); await pg.mouse.up();
-  await pg.waitForURL(/#\/s\/juridico$/); await chegou(pg);
+  await pg.waitForURL(/#\/s\/juridico$/); await pronto(pg); await chegou(pg);
   await pg.locator('[data-teste="area-exploracao"]').focus(); await pg.keyboard.press('ArrowRight');
-  await pg.waitForURL(/#\/s\/manutencoes$/); await chegou(pg);
+  await pg.waitForURL(/#\/s\/manutencoes$/); await pronto(pg); await chegou(pg);
   assert.equal(await tituloSetor(pg), NOMES.manutencoes);
 });
 
@@ -104,7 +104,7 @@ test('Movimento reduzido: quadros finais e as mesmas ações', async () => {
   await pg.click('[data-teste="entrar-obras"]'); await chegou(pg);
   await pg.waitForSelector('.corpo-setor.pronto', { timeout: 3000 });
   assert.equal(await pg.locator('.vista-video.tocando').count(), 0, 'nenhum vídeo tocando');
-  await pg.click('[data-teste="setor-anterior"]'); await pg.waitForURL(/#\/s\/manutencoes$/); await chegou(pg);
+  await pg.click('[data-teste="setor-anterior"]'); await pg.waitForURL(/#\/s\/manutencoes$/); await pronto(pg); await chegou(pg);
 });
 
 test('Explorar: parte da vista aérea e termina no ambiente de operações, com os setores à mão', async () => {
@@ -190,11 +190,16 @@ test('Leve × 3D em alta: tamanho antes de baixar, escolha lembrada e o mesmo se
 test('Registro → "Voltar à exploração" retoma o setor; "Ir à Central" volta à vista aérea', async () => {
   const pg = await entrarNoApp('sindico', IPHONE);
   await pg.click('[data-teste="entrar-juridico"]'); await chegou(pg);
+  // com a ficha de uma unidade aberta, abrir o registro: a ficha sai junto com a cena
+  await pg.waitForSelector('[data-teste="busca-apto"]');
+  await pg.selectOption('[data-teste="busca-bloco"]', '3'); await pg.fill('[data-teste="busca-apto"]', '304'); await pg.click('[data-teste="busca-localizar"]');
+  await pg.waitForSelector('[data-teste="ficha-unidade"].visivel');
   const { data } = await s.from('m360_ocorrencias').select('id').eq('unidade', '3-304').limit(1).single();
   await ir(pg, `#/ocorrencia/${data.id}`);
   await pg.waitForSelector('[data-teste="retorno-exploracao"]');
+  assert.equal(await pg.locator('[data-teste="ficha-unidade"]').count(), 0, 'a ficha não fica por cima do registro');
   await pg.click('[data-teste="voltar-exploracao"]');
-  await pg.waitForURL(/#\/s\/juridico$/); await chegou(pg);
+  await pg.waitForURL(/#\/s\/juridico$/); await pronto(pg); await chegou(pg);
   await ir(pg, `#/ocorrencia/${data.id}`);
   await pg.click('[data-teste="ir-central"]');
   await pg.waitForURL(/#\/$/); await pronto(pg);

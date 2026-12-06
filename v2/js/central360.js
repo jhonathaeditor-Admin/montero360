@@ -167,11 +167,7 @@ function limparPalco(p) {
   p.el.querySelectorAll('.palco-ui, .palco-toque, .q-confirmar').forEach((n) => n.remove());
   p.extra?.destruir?.(); p.extra = null;
 }
-// Saindo das telas com palco (ex.: para um registro), a ficha do Jurídico e afins não ficam por cima.
-addEventListener('hashchange', () => {
-  if (!palco?.extra) return;
-  queueMicrotask(() => { if (!document.contains(palco.el)) { palco.extra?.destruir?.(); palco.extra = null; } });
-});
+
 
 /** Cancela a trajetória em curso (um gesto seguido de outro vai para a última escolha, sem empilhar). */
 export function novaTrajetoria() {
@@ -356,7 +352,9 @@ export function palcoEquipe() {
 /** Coloca o palco único no lugar reservado pela tela que acabou de entrar e inicia o que ela pediu. */
 export function encaixarPalco(raiz) {
   const lugar = raiz?.querySelector?.('[data-palco]');
-  if (!lugar || !palco) return;
+  // tela sem palco (ex.: um registro): a ficha do Jurídico e afins saem junto com a cena
+  if (!lugar) { if (palco?.extra) { palco.extra.destruir?.(); palco.extra = null; } return; }
+  if (!palco) return;
   lugar.prepend(palco.el);
   const f = palco.aoMontar; palco.aoMontar = null;
   f?.();
