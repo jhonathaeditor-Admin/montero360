@@ -166,7 +166,13 @@ export function montarJuridico(palco, ctx) {
   async function selecionar(u, { origem }) {
     est.sel = u;
     if (u.semCena) { ficha.abrir(u, { parcial: true }); return; } // sem a cena: só a ficha
-    if (est.bloco !== u.bloco || est.face !== u.face) {
+    if (palco.vista.irParaUnidade) {
+      // 3D em alta: a câmera vai ao bloco e à face (ou só ajusta, se já estiver nela) e aproxima o pavimento
+      est.bloco = u.bloco; est.face = u.face; todos.hidden = false; virar.hidden = false;
+      virar.textContent = u.face === 'frente' ? 'Ver os fundos' : 'Ver a entrada';
+      const r = await palco.vista.irParaUnidade(u.id, { cancelar: ctx.novaTrajetoria() });
+      if (r === 'cancelado' || est.sel !== u) return;
+    } else if (est.bloco !== u.bloco || est.face !== u.face) {
       const ok = await irParaBloco(u.bloco, u.face, { unidade: u });
       if (!ok || est.sel !== u) return;
     }

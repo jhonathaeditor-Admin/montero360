@@ -246,7 +246,10 @@ function seletorQualidade() {
 async function confirmarAlta() {
   if (qualidade.ler() === 'alta' && palco.vista.modo === 'alta') return;
   const m = await lerManifesto();
-  const tam = m.alta?.bytes ? mb(m.alta.bytes) : 'alguns megabytes';
+  // o celular baixa texturas em meia resolução (mesma regra do visor)
+  const celular = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
+  const bytes = celular ? (m.alta?.bytes_celular ?? m.alta?.bytes) : m.alta?.bytes;
+  const tam = bytes ? mb(bytes) : 'alguns megabytes';
   const caixa = h('div', { class: 'q-confirmar', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'q-tit', 'data-teste': 'confirmar-alta' },
     h('p', { id: 'q-tit' }, h('b', {}, '3D em alta'), ` baixa ${tam} uma vez e gira o condomínio livremente. O modo leve usa vistas prontas (${m.leve?.inicial ? mb(m.leve.inicial) : 'menos de 1 MB'} para começar).`),
     h('div', { class: 'acoes' },
