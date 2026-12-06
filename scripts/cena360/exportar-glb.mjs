@@ -1,6 +1,6 @@
 // Exporta a cena-mestre (tema claro) para glTF binário, em metros, com os nomes estáveis das malhas e as câmeras
-// nomeadas (vista aérea inicial, fim do Explorar, repouso de Obras e do Jurídico) — para abrir em Blender ou outro
-// programa 3D e conferir a geometria fora deste pipeline.
+// nomeadas A–E (cam-A-aerea-…, cam-B-orbita-…, cam-C-percurso-…, cam-D-…, cam-E-…) — para abrir em Blender ou outro
+// programa 3D e conferir a geometria fora deste pipeline. A fonte editável continua sendo o código (v2/js/cena/).
 //   node scripts/cena360/exportar-glb.mjs   → saida/cena360/mestre/spazio-montero.glb
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,10 +19,23 @@ const b64 = await e.pagina.evaluate(async () => {
   // só a geometria (luzes do acumulador e ajudantes ficam de fora)
   for (const filho of [...s.cena.children]) if (filho.isGroup || filho.isMesh) raiz.add(filho.clone(true));
   const cams = new THREE.Group(); cams.name = 'cameras';
-  for (const [nome, t, formato] of [['orbita', 0, 'paisagem'], ['explorar', 1, 'retrato'], ['chegada-obras', 1, 'paisagem'], ['juridico', 1, 'paisagem'], ['juridico-B3-frente', 1, 'paisagem']]) {
-    const p = pose(nome, t, formato, formato === 'retrato' ? 0.75 : 16 / 9);
-    const c = new THREE.PerspectiveCamera(p.fov, formato === 'retrato' ? 0.75 : 16 / 9, p.perto ?? 0.3, p.longe ?? 3000);
-    c.name = `cam-${nome}-${formato}`; c.position.fromArray(p.pos); c.lookAt(new THREE.Vector3().fromArray(p.alvo));
+  // Câmeras com função (briefing, seção 4B): A aérea de orientação · B órbita · C percurso a pé · D zonas (garagem,
+  // lazer, área técnica) · E fachada selecionável e corte Manutenções → Obras. Mesmas poses do app e do render.
+  const livre = (pos, alvo, fov) => ({ pos, alvo, fov });
+  const lista = [
+    ['A-aerea-paisagem', pose('orbita', 0, 'paisagem', 16 / 9), 16 / 9], ['A-aerea-retrato', pose('orbita', 0, 'retrato', 0.75), 0.75],
+    ['B-orbita-090', pose('orbita', 0.25, 'paisagem', 16 / 9), 16 / 9], ['B-orbita-180', pose('orbita', 0.5, 'paisagem', 16 / 9), 16 / 9], ['B-orbita-270', pose('orbita', 0.75, 'paisagem', 16 / 9), 16 / 9],
+    ['C-percurso-inicio', pose('percurso', 0), 16 / 9], ['C-percurso-meio', pose('percurso', 0.5), 16 / 9], ['C-percurso-fim', pose('percurso', 1), 16 / 9],
+    ['C-explorar-fim-retrato', pose('explorar', 1, 'retrato', 0.75), 0.75],
+    ['D-garagem-F18', pose('chegada-obras', 1, 'paisagem', 16 / 9), 16 / 9],
+    ['D-lazer', livre([70, 1.6, -96], [74, 1, -80], 58), 16 / 9], ['D-area-tecnica', livre([64, 5, -24], [77, 2, -4], 50), 16 / 9],
+    ['E-juridico-repouso', pose('juridico', 1, 'paisagem', 16 / 9), 16 / 9], ['E-fachada-B3-frente', pose('juridico-B3-frente', 1, 'paisagem', 16 / 9), 16 / 9],
+    ['E-fachada-B4-fundos', pose('juridico-B4-fundos', 1, 'paisagem', 16 / 9), 16 / 9],
+    ['E-obras-viga-close', pose('obras-revelar', 0, 'paisagem', 16 / 9), 16 / 9], ['E-obras-fileira', pose('obras-revelar', 1, 'paisagem', 16 / 9), 16 / 9],
+  ];
+  for (const [nome, p, aspecto] of lista) {
+    const c = new THREE.PerspectiveCamera(p.fov, aspecto, p.perto ?? 0.1, p.longe ?? 3000);
+    c.name = `cam-${nome}`; c.position.fromArray(p.pos); c.lookAt(new THREE.Vector3().fromArray(p.alvo));
     cams.add(c);
   }
   raiz.add(cams);

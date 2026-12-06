@@ -3,7 +3,7 @@
 //   node scripts/cena360/renderizar.mjs [lote...] [--tema claro|escuro] [--formato retrato|paisagem] [--rapido] [--so-manifesto]
 //
 // Lotes, na ordem de prioridade (o app funciona desde o primeiro): repouso (1º quadro da órbita e quadros finais de cada
-// setor e do Jurídico), orbita, setores, obras, explorar, juridico, mestres. Padrão: todos.
+// setor e do Jurídico), orbita, setores, obras, explorar, juridico, percurso (câmera C, inspeção), mestres. Padrão: todos.
 // Cada quadro vira um PNG em saida/cena360/quadros/ (recuperável: quadros já existentes são pulados); depois WebP/MP4
 // em v2/cena/leve/<tema>/<formato>/ e o manifesto v2/cena/manifesto.json (o app só pede o que está nele).
 // --rapido: resolução e amostras reduzidas (prova de câmera e exposição; NÃO usar como entrega).
@@ -56,6 +56,8 @@ function lotesDe(tema, formato) {
   video('obras', 'manutencoes-obras', [...seg('estudio-manutencoes-fecho', rapido ? 10 : 26), ...seg('obras-revelar', rapido ? 18 : 50)]);
   // 5. Explorar
   video('explorar', 'explorar', seg('explorar', rapido ? 49 : 121));
+  // 6. Câmera C (inspeção, fora do app): percurso a pé do portão de pedestres ao portão da piscina, 16 s
+  if (formato === 'paisagem') video('percurso', 'percurso', seg('percurso', rapido ? 48 : 384), { destino: 'inspecao' });
   // 6. Jurídico: do repouso até cada bloco e face
   for (const b of BLOCOS) for (const f of FACES) video('juridico', `juridico-ir-B${b}-${f}`, seg(`juridico-ir-B${b}-${f}`, rapido ? 8 : 14), { pose: true });
   return L;
@@ -111,7 +113,7 @@ async function principal() {
   if (soManifesto) { escreverManifesto(); console.log('manifesto reescrito'); return; }
   const todos = [];
   for (const tema of TEMAS) for (const formato of FORMATOS) for (const lote of lotesDe(tema, formato)) if (!lotes.length || lotes.includes(lote.nome)) todos.push({ ...lote, tema, formato });
-  const ORDEM = ['repouso', 'orbita', 'setores', 'obras', 'explorar', 'juridico'];
+  const ORDEM = ['repouso', 'orbita', 'setores', 'obras', 'explorar', 'juridico', 'percurso'];
   todos.sort((x, y) => ORDEM.indexOf(x.nome) - ORDEM.indexOf(y.nome));
   const mestres = (!lotes.length || lotes.includes('mestres')) ? TEMAS.flatMap((t) => lotesMestres(t).map((m) => ({ ...m, tema: t }))) : [];
   if (!todos.length && !mestres.length) { console.log('nada a renderizar'); return; }
@@ -135,7 +137,8 @@ async function principal() {
       writeFileSync(arq, png); feitos++;
       if (feitos % 10 === 0) console.log(`${job.tema}/${job.formato}/${job.saida}: ${i + 1}/${job.quadros.length} (${((Date.now() - t0) / feitos / 1000).toFixed(1)} s/quadro)`);
     }
-    const web = join(WEB, job.tema, job.formato);
+    // inspeção (câmera C): fica em saida/, não entra no app nem no manifesto
+    const web = job.destino === 'inspecao' ? join(RAIZ, 'saida/cena360/inspecao', job.tema) : join(WEB, job.tema, job.formato);
     mkdirSync(web, { recursive: true });
     let video = null;
     if (job.tipo === 'orbita') {

@@ -54,8 +54,9 @@ Y para cima = cota − 580,00. "Para cima" da prancha aponta para o azimute 18,7
 
 | Tomada | Uso |
 |---|---|
-| `orbita` t 0..1 | giro de 360° (60 vistas no leve, 6° cada); distância e descentramento ajustados em 24 ângulos e suavizados (sem salto 359°→0°) |
-| `explorar` | da vista aérea desce entre os blocos 03 e 04 até 1,65 m (horizonte e orientação preservados) |
+| `orbita` t 0..1 | câmeras A e B: t = 0 é a vista aérea de orientação; giro de 360° (60 vistas no leve, 6° cada); distância e descentramento ajustados exatamente em 72 ângulos e interpolados por spline periódica (sem salto 359°→0°) |
+| `explorar` | da vista aérea desce entre os blocos (retrato: via entre os blocos 03 e 04; paisagem: entra pela Rua Almerinda) até uma câmera baixa, a 2,1–2,5 m do chão (horizonte e orientação preservados) |
+| `percurso` | câmera C, a pé (olhos a 1,43–1,60 m do piso): do portão de pedestres pela ilha da guarita, travessia da via de entrada e passeio do muro frontal até o portão da piscina; colisões testadas por `node scripts/cena360/colisoes.mjs` (folga mínima do corpo 0,43 m) |
 | `chegada-<setor>` | chegada direta da Central; Administrativo, Financeiro e Manutenções em estúdio (`estudio-<setor>`) |
 | `estudio-manutencoes-fecho` + `obras-revelar` | corte Manutenções → Obras: close no metal → viga da cobertura (F06) → recuo até a fileira coberta |
 | `chegada-juridico`, `juridico-B<n>-<face>`, `juridico-ir-B<n>-<face>` | volumetria dos 4 blocos; cada bloco e face (os outros blocos saem de cena) |

@@ -6,6 +6,8 @@
 //   chegada-obras     t ∈ [0, 1] → da vista aérea à fileira de vagas cobertas F18 (via entre os blocos 03 e 04)
 //   obras-revelar     t ∈ [0, 1] → do close na aresta chanfrada de uma viga da F18 ao recuo que revela a fileira
 //   chegada-juridico  t ∈ [0, 1] → da vista aérea à volumetria dos 4 blocos (repouso do Jurídico)
+//   percurso          t ∈ [0, 1] → câmera C: a pé (1,60 m), do portão de pedestres pela guarita e pelo passeio do muro
+//                     frontal até o portão da piscina (só pisos pavimentados da F01; colisões em scripts/cena360/colisoes.mjs)
 //   juridico-B<n>-<frente|fundos>      repouso: um bloco, uma face (os outros blocos saem de cena: `ocultar`)
 //   juridico-ir-B<n>-<frente|fundos>   t ∈ [0, 1] → do repouso do Jurídico até essa vista
 // Formatos: 'retrato' (celular; quadro 3:4 na web e 9:16 no mestre vertical) e 'paisagem' (16:9).
@@ -95,7 +97,7 @@ export const tomadas = {
     const A = AREA[formato], aj = ajuste(formato, aspecto), u = ((t % 1) + 1) % 1;
     return { fov: A.fov, pos: camOrbita(A.phi0 + u * 360, A.elev, aj.R(u)), alvo: CENTRO, desvio: aj.desvio(u), perto: 5, longe: 2500, exposicao: 1, vinheta: 0.1 };
   },
-  // Explorar: parte da vista aérea, aproxima os blocos e desce entre eles até o nível dos olhos (1,65 m), mantendo o
+  // Explorar: parte da vista aérea, aproxima os blocos e desce entre eles até uma câmera baixa (2,1 a 2,5 m do chão, medido em colisoes.mjs), mantendo o
   // horizonte e girando pouco. Retrato: desce na via entre os blocos 03 e 04 olhando para os fundos. Paisagem: entra
   // pela Rua Almerinda e desce na via transversal entre o bloco 01 e a fileira dos blocos 02–04.
   explorar: (t, formato, aspecto) => {
@@ -116,7 +118,48 @@ export const tomadas = {
   'chegada-obras': (t, formato, aspecto) => voo(tomadas.orbita(0, formato, aspecto), obrasRepouso(formato), t, { alto: 30 }),
   'obras-revelar': (t, formato, aspecto) => obrasRevelar(t, formato, aspecto),
   'chegada-juridico': (t, formato, aspecto) => voo(tomadas.orbita(0, formato, aspecto), juridicoRepouso(formato, aspecto), t, { alto: 0 }),
+  percurso: (t) => percurso(t),
 };
+
+// --- câmera C: percurso ao nível dos olhos ---------------------------------------------------------------------------
+// Pontos (x, z) sobre pisos pavimentados da F01: ilha da guarita (calc_int_guarita) → passeio da frente
+// (calc_int_frente) → travessia da via de entrada (pista_03) → passeio junto ao muro frontal (piso_04_a/c, entre o
+// abrigo de telecom e o muro) → piso do lazer (lazer_piso_03_b, a leste dos apoios, contornando o poste baixo) →
+// diante do portão da piscina.
+const PERCURSO = [[41.5, -105.6], [41.6, -102.6], [43.4, -100.2], [46.5, -99.5], [50.5, -99.4], [55, -99.4], [62.4, -99.45],
+  [65.1, -98.9], [65.4, -96.7], [67.15, -94.75], [67.2, -91.6], [68.4, -88.75], [71, -88.5]];
+const OLHO = 1.6;
+let tabelaPercurso = null;
+function percurso(t) {
+  if (!tabelaPercurso) {
+    // amostragem densa para andar com velocidade constante (parâmetro por comprimento de arco)
+    const pts = [], acum = [0];
+    for (let i = 0; i <= 600; i++) { const q = catmull(PERCURSO, i / 600); if (i) acum.push(acum[i - 1] + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1])); pts.push(q); }
+    tabelaPercurso = { pts, acum, L: acum[600] };
+  }
+  const { pts, acum, L } = tabelaPercurso;
+  const em = (s) => {
+    s = Math.min(L, Math.max(0, s));
+    let i = 1; while (i < acum.length - 1 && acum[i] < s) i++;
+    const f = (s - acum[i - 1]) / Math.max(1e-9, acum[i] - acum[i - 1]);
+    return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f];
+  };
+  // chão suavizado (média de três pontos do relevo) para a altura dos olhos não tremer
+  const chao = (s) => { const a = em(s - 1.5), b = em(s), c = em(s + 1.5); return (RELEVO(...a) + RELEVO(...b) + RELEVO(...c)) / 3; };
+  const s = suave(Math.min(1, Math.max(0, t))) * L;
+  const [x, z] = em(s);
+  const pos = [x, chao(s) + OLHO, z];
+  // olhar 11 m à frente no próprio caminho (paredes próximas ficam na periferia); nos 16 m finais, vira para a
+  // piscina (por cima do gradil de 1,10)
+  const [ax, az] = em(s + 11);
+  const frente = [ax, chao(s + 11) + OLHO - 0.1, az];
+  // na saída do portão, olha reto para dentro do lote (a guarita fica de lado) e só depois acompanha o caminho
+  const dentro = [41.2, chao(0) + OLHO - 0.1, -90];
+  const piscina = [79, RELEVO(79, -80) + 0.6, -80];
+  const w0 = suave(Math.min(1, s / 7)), w = suave(Math.min(1, Math.max(0, (s - (L - 16)) / 16)));
+  return { fov: 55, pos, alvo: lerp3(lerp3(dentro, frente, w0), piscina, w), perto: 0.1, longe: 1500, exposicao: 1, vinheta: 0.12,
+    sombra: { centro: v3([x, 0, z]), raio: 45 } };
+}
 
 // --- trajetórias auxiliares -----------------------------------------------------------------------------------------
 const lerp3 = (a, b, u) => a.map((v, k) => v + (b[k] - v) * u);
