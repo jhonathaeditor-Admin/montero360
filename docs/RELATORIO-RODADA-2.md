@@ -69,15 +69,53 @@ chave sobre a porca; o enquadramento relativo à ponta é o mesmo do close da vi
 do mesmo lado do sol daquele close (refletor de tripé no claro, luminária de bancada no escuro). Corte seco para a viga
 e recuo até a fileira coberta, como antes.
 
-<!-- COLISOES -->
+**Colisões** (`node scripts/cena360/colisoes.mjs`; esfera de folga em 26 direções, trecho entre quadros sem
+atravessar nada, câmera sempre acima do piso; portas abrindo como na tomada): **44 trajetórias, 0 problema**.
+
+| Trajetórias | Folga mínima (exigida) | Menor altura sobre o piso |
+|---|---|---|
+| Chegada à Administração / à base da zeladora (trecho comum) | 0,32 m (0,20) | 1,57 / 1,51 m |
+| 24 arcos do modo leve (12 por sala) | > 2 m (0,20) | 7,5 m |
+| 14 chegadas do 3D em alta: do fim do Explorar, da órbita em 3 ângulos, de dentro da outra sala (sai pela porta) e de duas vistas do Jurídico | 0,32 m (0,20) | 1,51 m |
+| Fecho na bancada (Manutenções → Obras) | 0,19 m (0,06) | 0,78 m |
+
 
 ## 3. Foco de leitura no pouso e Central
 
-<!-- LEITURA -->
+- **Quando acende**: só no pouso real (fim da tomada ou do clipe, sinal não interrompido) e com texto sobre a cena,
+  inclusive no fim do Explorar (título da Central); durante a trajetória o render fica nítido. Sai suave (~250 ms) ao
+  girar, trocar de setor, Explorar ou voltar à Central; um gesto que não move a câmera só suspende e volta.
+  Interrupção: a conclusão anterior é descartada (nenhum foco ou dado do setor errado). Movimento reduzido: pose final
+  e estado legível imediatos.
+- **Como**: camada do palco com desfoque de 3–5 px (pela largura da tela) só atrás do texto, máscara elíptica ampla com
+  bordas graduais e recortada ao palco (sem recorte retangular no canto do título); véu leve da cor de fundo (no
+  máximo 40%) calibrado pelo quadro final do pouso (leve) ou pelo próprio render (3D em alta); a linha que o véu não
+  resolve ganha **halo junto das letras** (contorno por trás do traço e sombras suaves) em vez de manchas; quando o
+  fundo pede, o texto **troca de polaridade** (claro sobre véu escuro no tema claro). Texto, ações e marcadores ficam
+  fora do filtro; parado, nada é redesenhado.
+- **Contraste medido junto das letras** (traço + 2 px, com e sem a cor do texto): título ≥ 3:1 e demais linhas,
+  inclusive descrição, valores e alertas (ex.: "Acima do aprovado"), ≥ 4,5:1 nos setores, temas e larguras testados.
+- **Central**: números e valores inteiros sem reticências de 360 a 1440 px (cartões estreitos de 760–1000 px com
+  número de ordem acima do nome e fonte ajustada; pendências quebram dentro do cartão; forma curta no celular
+  estreito); uma informação de decisão por cartão; a faixa "Pede atenção" põe urgentes e vencidos primeiro e conta o
+  "+N" pela largura (nada some no celular). Telas que terminam de carregar fora de ordem não trocam mais a chegada
+  de setor (cada tela leva a sua).
+
 
 ## 4. Jurídico — seleção arquitetônica
 
-<!-- JURIDICO -->
+- Silhueta derivada das peças de fachada da unidade (perímetro externo com as reentrâncias reais, sem linhas internas),
+  recortada pelo que está na frente (blocos, coberturas das vagas e a própria saliência da escada); filete violeta que
+  percorre a silhueta uma vez e estabiliza, brilho externo estreito, preenchimento translúcido com as janelas visíveis,
+  entorno levemente esmaecido; parte escondida em tracejado com aviso discreto.
+- Etiqueta "B3 · 204" afastada das janelas, recalculada com perspectiva, oclusão, tamanho da tela e ficha aberta.
+- A ficha (lateral no computador, inferior no iPhone; painel lateral no celular deitado) mantém a unidade inteira na
+  área livre — também nas pontas do lado da ficha e ao girar/estreitar a tela; altura ajustada ao conteúdo curto,
+  histórico longo com expansão e rolagem.
+- Só a nova unidade fica selecionada depois de uma troca; toque e busca equivalentes; acesso só do síndico.
+- Testado (Leve e 3D em alta, computador e iPhone): B3-204, as vizinhas 202 e 206, os fundos 203, uma sem histórico,
+  as pontas 208/201 e o 1º pavimento (104).
+
 
 ## 5. Testes e conferências
 

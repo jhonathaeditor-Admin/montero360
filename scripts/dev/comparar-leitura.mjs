@@ -1,6 +1,7 @@
 // O MESMO quadro de leitura (pouso de um setor, com título, dado e descrição sobre a cena) na versão anterior
 // (rodada 1, servida à parte) e na atual, lado a lado e com um recorte ampliado da área do texto.
-//   node scripts/dev/comparar-leitura.mjs [--anterior http://127.0.0.1:8361/v2/] → saida/comparacao-leitura/
+//   node scripts/dev/comparar-leitura.mjs [--anterior http://127.0.0.1:8361/v2/] [--aparelhos computador,iphone]
+//     [--temas claro,escuro] [--setores financeiro,obras,…] → saida/comparacao-leitura/
 // A versão anterior é o commit 5047b63 (branch claude/central-360-r1) servido por scripts/servidor.mjs com PORTA=8361,
 // contra o MESMO Supabase local (dados fictícios). Chromium/Playwright sem GPU; modo leve.
 import { createRequire } from 'node:module';
@@ -19,6 +20,7 @@ const ANTERIOR = args.includes('--anterior') ? args[args.indexOf('--anterior') +
 const ATUAL = 'http://127.0.0.1:8360/v2/';
 const APARELHOS = { computador: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, iphone: { ...devices['iPhone 13'], deviceScaleFactor: 2 } };
 const SETORES = ['financeiro', 'obras', 'administrativo', 'manutencoes'];
+const filtro = (nome, todos) => (args.includes(`--${nome}`) ? args[args.indexOf(`--${nome}`) + 1].split(',') : todos);
 
 async function quadro(b, base, aparelho, tema, setor) {
   const ctx = await b.newContext({ ...APARELHOS[aparelho], locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
@@ -48,7 +50,7 @@ async function quadro(b, base, aparelho, tema, setor) {
 
 const b = await chromium.launch();
 const resumo = [];
-for (const aparelho of Object.keys(APARELHOS)) for (const tema of ['claro', 'escuro']) for (const setor of SETORES) {
+for (const aparelho of filtro('aparelhos', Object.keys(APARELHOS))) for (const tema of filtro('temas', ['claro', 'escuro'])) for (const setor of filtro('setores', SETORES)) {
   const [a, n] = [await quadro(b, ANTERIOR, aparelho, tema, setor), await quadro(b, ATUAL, aparelho, tema, setor)];
   const dpr = APARELHOS[aparelho].deviceScaleFactor ?? 1;
   const recorte = async (q) => {

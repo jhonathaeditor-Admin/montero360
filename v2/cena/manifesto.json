@@ -29,7 +29,7 @@
   }
  },
  "leve": {
-  "gerado_em": "2026-12-06T20:47:36.444Z",
+  "gerado_em": "2026-12-06T20:58:02.914Z",
   "claro": {
    "retrato": {
     "orbita": [
@@ -515,31 +515,31 @@
      },
      "chegada-manutencoes-de-25": {
       "final": 0,
-      "video": 987666
+      "video": 1066004
      },
      "chegada-manutencoes-de-30": {
       "final": 0,
-      "video": 1267933
+      "video": 1377223
      },
      "chegada-manutencoes-de-35": {
       "final": 0,
-      "video": 1166003
+      "video": 1274079
      },
      "chegada-manutencoes-de-40": {
       "final": 0,
-      "video": 840402
+      "video": 898129
      },
      "chegada-manutencoes-de-45": {
       "final": 0,
-      "video": 710787
+      "video": 760035
      },
      "chegada-manutencoes-de-50": {
       "final": 0,
-      "video": 673482
+      "video": 719077
      },
      "chegada-manutencoes-de-55": {
       "final": 0,
-      "video": 523498
+      "video": 548505
      }
     },
     "poses": {
