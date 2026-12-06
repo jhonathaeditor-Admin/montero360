@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { regioesDasUnidades, localizar, paraMundo, facesLocais, regioesLocais, arestas, voltadaPara, facesVisiveis, contornoDaUniao, areaPoligono } from '../../v2/js/cena/unidades.mjs';
+import { regioesDasUnidades, localizar, paraMundo, facesLocais, regioesLocais, arestas, voltadaPara, facesVisiveis, contornoDaUniao, areaPoligono,
+  oclusoresDaCena, recortarFaces, pontoVisivel, baseDaTorre } from '../../v2/js/cena/unidades.mjs';
 import { projetor } from '../../v2/js/cena/projecao.mjs';
 
 const dados = JSON.parse(readFileSync(new URL('../../v2/cena/dados/condominio.json', import.meta.url), 'utf8'));
@@ -82,8 +83,27 @@ test('silhueta de B3-204: as duas fachadas e as faces de retorno do recuo (arest
   assert.ok(sel.every((a) => f.some((x) => x.aresta === a)));
   // fundos (B3-203): o degrau dos fundos entra; a parede da saliência da escada (núcleo) não
   assert.deepEqual(facesDe('B3-203').map((x) => x.aresta), [30, 31, 32]);
-  // ponta (B3-202): empena, paredes do recuo da ponta e o degrau da fachada
-  assert.deepEqual(facesDe('B3-202').map((x) => x.aresta), [1, 2, 3, 4, 5, 6]);
+  // ponta (B3-202): empena, paredes do recuo da ponta e o degrau da fachada. A parede lateral do recuo da ponta
+  // (aresta 2, em x = +2,515) é da 202 mas olha para os fundos (−x): retorno, nunca fachada
+  assert.deepEqual(facesDe('B3-202').map((x) => `${x.aresta}:${x.tipo}`), ['1:retorno', '2:retorno', '3:retorno', '4:fachada', '5:retorno', '6:fachada']);
+  // idem nos fundos (B3-201: aresta 0, em x = −2,515, olha para a entrada)
+  assert.deepEqual(facesDe('B3-201').filter((x) => x.tipo === 'fachada').map((x) => x.aresta), [32, 34]);
+});
+
+test('fachada sempre voltada para o lado da unidade (as paredes do recuo das pontas nunca viram alvo do outro lado)', () => {
+  for (const u of dados.unidades) {
+    const lado = u.face === 'frente' ? 1 : -1;
+    for (const f of facesLocais(tipoDe(u.id), u)) if (f.tipo === 'fachada') assert.equal(Math.sign(f.normal[0]), lado, `${u.id}: aresta ${f.aresta}`);
+  }
+  // nas quatro vistas leves do Bloco 3, nenhuma unidade da face oposta tem faces "à vista" (alvos intrusos)
+  const man = JSON.parse(readFileSync(new URL('../../v2/cena/manifesto.json', import.meta.url), 'utf8'));
+  for (const formato of ['paisagem', 'retrato']) for (const face of ['frente', 'fundos']) {
+    const pose = man.leve.claro[formato].poses[`juridico-ir-B3-${face}`];
+    const intrusas = regioes.filter((u) => u.bloco === 3 && u.face !== face && facesVisiveis(u, pose.pos).length).map((u) => u.id);
+    assert.deepEqual(intrusas, [], `${formato}/${face}`);
+    // e as da face certa continuam todas à vista
+    assert.equal(regioes.filter((u) => u.bloco === 3 && u.face === face && facesVisiveis(u, pose.pos).length).length, 32, `${formato}/${face}`);
+  }
 });
 
 test('silhueta: nenhuma face duplicada e as vizinhas do mesmo pavimento não se sobrepõem (todas as unidades)', () => {
@@ -157,4 +177,92 @@ test('contorno da união: trechos contíguos viram um polígono só; peças solt
   const d = contornoDaUniao([[[0, 0], [100, 0], [100, 20], [0, 20]], [[0, 80], [100, 80], [100, 100], [0, 100]], [[0, 0], [20, 0], [20, 100], [0, 100]], [[80, 0], [100, 0], [100, 100], [80, 100]]]);
   assert.ok(Math.abs(Math.abs(areaPoligono(d)) - 100 * 100) < 100 * 100 * 0.03, 'externo');
   assert.equal(contornoDaUniao([]), null);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Oclusão: a silhueta é recortada pelo que fica na frente da unidade (o próprio bloco, as coberturas das vagas).
+const manifesto = JSON.parse(readFileSync(new URL('../../v2/cena/manifesto.json', import.meta.url), 'utf8'));
+const oclusores = oclusoresDaCena(dados);
+const r = Object.fromEntries(regioes.map((u) => [u.id, u]));
+const recorte = (id, formato = 'paisagem') => {
+  const u = r[id], pose = manifesto.leve.claro[formato].poses[`juridico-ir-B${u.bloco}-${u.face}`];
+  // como na tomada do Jurídico: os outros blocos ficam escondidos
+  const oc = oclusores.filter((o) => o.tipo !== 'torre' || o.bloco === u.bloco);
+  return { u, pose, ...recortarFaces(facesVisiveis(u, pose.pos), pose.pos, oc), oc };
+};
+
+test('oclusores: o volume dos quatro blocos e as coberturas das vagas (na altura da telha)', () => {
+  const torres = oclusores.filter((o) => o.tipo === 'torre');
+  assert.deepEqual(torres.map((o) => o.bloco), [1, 2, 3, 4]);
+  for (const o of torres) assert.ok(o.y1 - o.y0 > 22 && o.pol.length === 36);
+  const cob = oclusores.filter((o) => o.tipo === 'cobertura');
+  assert.ok(cob.length > 100, 'coberturas em trechos');
+  // a fileira em frente à entrada do Bloco 3 (F18): telha a ~2,6–3,0 m do chão
+  const f18 = cob.filter((o) => o.id === 'F18');
+  assert.ok(f18.length > 10);
+  for (const o of f18) assert.ok(o.y0 > 1.5 && o.y1 < 4.5 && o.y1 - o.y0 < 0.6, `${o.y0} ${o.y1}`);
+});
+
+test('auto-oclusão: nos fundos, a saliência da escada esconde o começo do recuo de B3-203 (pose juridico-ir-B3-fundos)', () => {
+  for (const formato of ['paisagem', 'retrato']) {
+    const { u, pose, pecas, area, oc } = recorte('B3-203', formato);
+    const fracao = area.visivel / area.total;
+    assert.ok(fracao > 0.85 && fracao < 0.99, `${formato}: fração visível ${fracao.toFixed(3)}`);
+    assert.ok(area.escondida.torre > 0.5 && area.escondida.cobertura === 0, JSON.stringify(area.escondida));
+    // o recuo (aresta 30, x local −4,695, z local 1,785 a 4,295): a parte junto da saliência (z local 1,785) fica
+    // escondida; o resto continua à vista
+    const t = dados.torres.find((x) => x.bloco === 3);
+    const f30 = u.faces.find((f) => f.aresta === 30), ym = (f30.quad[0][1] + f30.quad[3][1]) / 2;
+    const noRecuo = (z) => paraMundo(t, [-4.695, ym - baseDaTorre(t), z]);
+    assert.equal(pontoVisivel(noRecuo(1.85), f30.normal, pose.pos, oc), false, 'junto da saliência');
+    assert.equal(pontoVisivel(noRecuo(4.2), f30.normal, pose.pos, oc), true, 'longe da saliência');
+    // nenhum pedaço da silhueta fica sobre a saliência: projetados, os pedaços não passam da quina da saliência
+    const pr = projetor(pose, pose.aspecto), W = 1000, tela = (p) => { const [x, y] = pr(p); return [x * W, (y * W) / pose.aspecto]; };
+    const quina = tela(paraMundo(t, [-5.935, ym - baseDaTorre(t), 1.785]));
+    const xs = pecas.flatMap((p) => p.map((q) => tela(q)[0]));
+    const lado = Math.sign(tela(noRecuo(4.2))[0] - quina[0]); // de que lado da quina fica o recuo na tela
+    assert.ok(xs.every((x) => (x - quina[0]) * lado >= -0.5), `pedaço além da quina: ${Math.min(...xs)} × ${quina[0]}`);
+  }
+});
+
+
+test('oclusão pelas coberturas das vagas: 1º pavimento quase todo escondido; pavimentos de cima inteiros', () => {
+  for (const formato of ['paisagem', 'retrato']) {
+    for (const id of ['B3-103', 'B3-104']) {
+      const { area } = recorte(id, formato);
+      const fracao = area.visivel / area.total;
+      assert.ok(fracao < 0.4, `${formato} ${id}: ${fracao.toFixed(3)}`);
+      assert.ok(area.escondida.cobertura > area.escondida.torre, `${id}: a cobertura é o que esconde`);
+    }
+    for (const id of ['B3-208', 'B3-201', 'B3-206', 'B3-804']) {
+      const { area } = recorte(id, formato);
+      assert.ok(area.visivel / area.total > 0.9, `${formato} ${id}`);
+      assert.equal(area.escondida.cobertura, 0, `${formato} ${id}: nenhuma cobertura na frente`);
+    }
+  }
+  // pedaços recortados: dentro das faces originais e com área igual à visível
+  const { pecas, area, u } = recorte('B3-104');
+  const somaPecas = pecas.reduce((s, p) => {
+    const [a, b] = p, L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    // área de um polígono plano vertical: projeta no plano da face (s ao longo da aresta, y)
+    const d = [(b[0] - a[0]) / L, (b[2] - a[2]) / L], pl = p.map((q) => [(q[0] - a[0]) * d[0] + (q[2] - a[2]) * d[1], q[1]]);
+    return s + Math.abs(areaPoligono(pl));
+  }, 0);
+  assert.ok(Math.abs(somaPecas - area.visivel) < 0.02 * area.total, `${somaPecas} × ${area.visivel}`);
+  const ys = u.faces.flatMap((f) => f.quad.map((q) => q[1]));
+  for (const p of pecas) for (const q of p) assert.ok(q[1] >= Math.min(...ys) - 1e-6 && q[1] <= Math.max(...ys) + 1e-6);
+});
+
+test('oclusão: sem oclusores a face sai inteira; outro bloco na frente esconde (blocos não ocultos pela tomada)', () => {
+  const u = r['B3-204'], t = dados.torres.find((x) => x.bloco === 3);
+  const cam = [t.x + 40, u.centro[1] + 6, t.z - 10];
+  const sem = recortarFaces(facesVisiveis(u, cam), cam, []);
+  assert.equal(sem.pecas.length, facesVisiveis(u, cam).length);
+  assert.ok(Math.abs(sem.area.visivel - sem.area.total) < 1e-9);
+  // câmera atrás do Bloco 2 (que fica entre ela e a fachada dos fundos do Bloco 3), na altura da unidade 305
+  const v = r['B3-305'], cam2 = [dados.torres.find((x) => x.bloco === 2).x - 30, v.centro[1], v.centro[2]];
+  const com = recortarFaces(facesVisiveis(v, cam2), cam2, oclusores);
+  assert.ok(com.area.visivel < 0.05 * com.area.total, `escondida pelo Bloco 2: ${com.area.visivel}`);
+  const semOutros = recortarFaces(facesVisiveis(v, cam2), cam2, oclusores.filter((o) => o.tipo !== 'torre' || o.bloco === 3));
+  assert.ok(semOutros.area.visivel > 0.9 * semOutros.area.total, 'com os outros blocos escondidos, à vista');
 });

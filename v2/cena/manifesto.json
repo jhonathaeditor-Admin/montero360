@@ -29,7 +29,7 @@
   }
  },
  "leve": {
-  "gerado_em": "2026-12-06T19:20:42.092Z",
+  "gerado_em": "2026-12-06T19:21:47.464Z",
   "claro": {
    "retrato": {
     "orbita": [
@@ -444,6 +444,10 @@
      "manutencoes-obras": {
       "final": 98680,
       "video": 1756222
+     },
+     "chegada-administrativo-de-00": {
+      "final": 0,
+      "video": 567877
      }
     },
     "poses": {
