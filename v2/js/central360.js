@@ -185,8 +185,14 @@ class VistaLeve {
     if (teto) this.tCongelado = setTimeout(() => this.dissolverCongelado(), 2500);
     return true;
   }
-  /** Dissolve o quadro congelado (.25 s no CSS) para o que já está por baixo. */
-  dissolverCongelado() { clearTimeout(this.tCongelado); this.congelado.classList.remove('ativo'); }
+  /** Dissolve o quadro congelado (.25 s no CSS) para o que já está por baixo; depois, solta a memória do quadro. */
+  dissolverCongelado() {
+    const c = this.congelado;
+    if (!c.classList.contains('ativo')) return;
+    clearTimeout(this.tCongelado);
+    c.classList.remove('ativo');
+    this.tCongelado = setTimeout(() => { if (!c.classList.contains('ativo')) { c.width = 0; c.height = 0; } }, 400);
+  }
   /** Avisa a desaceleração (o título e o dado entram): evento 'desacelerando' na .palco-cena. */
   avisarDesaceleracao(nome) { this.caixa.dispatchEvent(new CustomEvent('desacelerando', { detail: { tomada: nome } })); }
   /**
@@ -1196,8 +1202,8 @@ export async function chegarAoSetor(setor, { titulo }) {
 // (chegarAoSetor); a lista operacional entra quando a câmera estabiliza (ou em 2,5 s, se um ativo visual atrasar: os
 // controles não esperam a cena). Na área de exploração (só nela) o gesto lateral, as setas e os botões ‹ › trazem o
 // setor vizinho; a ordem dos cinco fica à vista. `acoes` (atalhos para as seções do setor) ficam junto do título, na
-// zona limpa do quadro, nítidas e tocáveis desde o clique. `navegacao: false` (equipe, que só tem Manutenções): sem a ordem dos cinco, sem troca de setor e sem a
-// escolha de qualidade.
+// zona limpa do quadro, nítidas e tocáveis desde o clique. `navegacao: false` (equipe, que só tem Manutenções): sem a
+// ordem dos cinco, sem troca de setor e sem a escolha de qualidade.
 const CONTROLES_SEM_CENA = 2500;
 const SALAS_SETOR = new Set(['administrativo', 'manutencoes']);
 const DA_ORBITA = new Set(['chegada-juridico', 'chegada-obras']);
