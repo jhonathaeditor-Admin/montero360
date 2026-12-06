@@ -138,5 +138,14 @@ ${temPercurso ? `<section class="band" id="percurso"><div class="max">
 </html>
 `;
   writeFileSync(join(SAIDA, 'index.html'), html);
+  // cópia versionada (docs/entrega/): mestres em JPEG de alta qualidade, gravações e câmera C — sobrevivem ao ambiente
+  const DOCS = join(RAIZ, 'docs/entrega');
+  mkdirSync(DOCS, { recursive: true });
+  for (const m of mestres) copyFileSync(join(E, `${m.arq}.jpg`), join(DOCS, `${m.arq}.jpg`));
+  for (const v of videos) {
+    copyFileSync(join(E, `${v.nome}.mp4`), join(DOCS, `${v.nome}.mp4`));
+    if (existsSync(join(G, `${v.nome}.json`))) copyFileSync(join(G, `${v.nome}.json`), join(DOCS, `${v.nome}.json`));
+  }
+  if (temPercurso) copyFileSync(perc, join(DOCS, 'percurso-claro.mp4'));
   return { mestres: mestres.length, videos: videos.length, percurso: temPercurso };
 }

@@ -42,8 +42,21 @@ node scripts/cena360/renderizar.mjs mestres        # 3840 × 2160 e 1080 × 1920
 # 4. 3D em alta: pacote do visor e tamanho no manifesto
 node scripts/cena360/alta.mjs
 
-# 5. prancha PRIVADA de conferência (saida/fontes-privadas/conferencia/)
+# 5. prancha PRIVADA de conferência (saida/fontes-privadas/conferencia/); o nome e o caminho de cada prancha vêm do
+#    registro privado saida/fontes-privadas/registro-fontes.json (gerado no passo 1, fora do Git)
 node scripts/cena360/prancha.mjs --tema claro
+
+# 6. cena-mestre exportada (glTF binário, metros, câmeras A–E nomeadas) para abrir em Blender ou outro programa
+node scripts/cena360/exportar-glb.mjs              # saida/cena360/mestre/spazio-montero.glb
+
+# 7. colisões das câmeras ao nível dos olhos (percurso a pé e fim do Explorar)
+node scripts/cena360/colisoes.mjs                  # saida/cena360/colisoes.json
+
+# 8. app: comparação Leve × 3D em alta na mesma câmera, medições, gravação e prévia (Supabase local + npm run dev)
+node scripts/dev/comparar360.mjs                   # saida/comparacao-360/
+node scripts/dev/medir360.mjs                      # saida/medicoes-360.{json,md}
+node scripts/dev/gravar360.mjs [--computador]      # saida/gravacao/
+node scripts/dev/previa360.mjs                     # saida/previa360/ (dados fictícios gravados; nada é gravado)
 ```
 
 Sistema de coordenadas (o mesmo da cena, das câmeras, das vistas leves e das regiões de toque): metros; origem no
@@ -56,10 +69,11 @@ Y para cima = cota − 580,00. "Para cima" da prancha aponta para o azimute 18,7
 |---|---|
 | `orbita` t 0..1 | câmeras A e B: t = 0 é a vista aérea de orientação; giro de 360° (60 vistas no leve, 6° cada); distância e descentramento ajustados exatamente em 72 ângulos e interpolados por spline periódica (sem salto 359°→0°) |
 | `explorar` | da vista aérea desce entre os blocos (retrato: via entre os blocos 03 e 04; paisagem: entra pela Rua Almerinda) até uma câmera baixa, a 2,1–2,5 m do chão (horizonte e orientação preservados) |
-| `percurso` | câmera C, a pé (olhos a 1,43–1,60 m do piso): do portão de pedestres pela ilha da guarita, travessia da via de entrada e passeio do muro frontal até o portão da piscina; colisões testadas por `node scripts/cena360/colisoes.mjs` (folga mínima do corpo 0,43 m) |
+| `percurso` | câmera C, a pé (olhos a 1,43–1,60 m do piso): do portão de pedestres pela ilha da guarita, travessia da via de entrada e passeio do muro frontal até o portão da piscina; colisões testadas por `node scripts/cena360/colisoes.mjs` (folga mínima do corpo 0,49 m); vídeo de inspeção em `saida/cena360/inspecao/` (fora do app) |
 | `chegada-<setor>` | chegada direta da Central; Administrativo, Financeiro e Manutenções em estúdio (`estudio-<setor>`) |
 | `estudio-manutencoes-fecho` + `obras-revelar` | corte Manutenções → Obras: close no metal → viga da cobertura (F06) → recuo até a fileira coberta |
-| `chegada-juridico`, `juridico-B<n>-<face>`, `juridico-ir-B<n>-<face>` | volumetria dos 4 blocos; cada bloco e face (os outros blocos saem de cena) |
+| `chegada-juridico`, `juridico-B<n>-<face>`, `juridico-ir-B<n>-<face>` | câmera E: volumetria dos 4 blocos; cada bloco e face (os outros blocos saem de cena) |
+| câmera D (zonas) | garagem (`chegada-obras`), lazer e área técnica: poses fixas na prancha de conferência e no GLB (`cam-D-…`) |
 
 Formatos: `retrato` (celular, 3:4 — o condomínio ocupa a metade de cima; a lista dos setores fica por cima da metade de
 baixo), `paisagem` (16:9), `mestre` (4K) e `vertical` (9:16).
@@ -85,3 +99,5 @@ histórico vazio; a busca funciona mesmo sem a cena.
 As pranchas, fotos e transcrições ficam em `saida/fontes-privadas/` (fora do Git). O app e o repositório recebem só
 números derivados (contornos, alturas, posições, cores medidas) com o código da fonte (F01–F08, FOT, SIN, VAG). O mapa
 de cobertura (confirmado / provisório / sem fonte) sai da própria cena e está na prancha privada de conferência.
+Nome, caminho e data de cada arquivo de prancha ficam só no registro privado `saida/fontes-privadas/registro-fontes.json`;
+o dado versionado descreve o documento pelo código (ex.: "Projeto arquitetônico, prancha F01").
