@@ -1,0 +1,251 @@
+// Foco de leitura e Central no navegador, só com os dados que já estão no banco (nada é gravado nem apagado: este
+// arquivo não chama limpar()). Valores longos e pendências são SIMULADOS no próprio navegador (page.route), fictícios.
+//   • telas de setor que terminam de carregar fora de ordem: a chegada é sempre a da tela que entrou;
+//   • fim do Explorar: foco de leitura sobre o título da Central, retirado no giro;
+//   • dado do setor que chega depois do pouso: o véu é recalibrado e o texto final fica legível;
+//   • cartões da Central entre 760 e 1000 px: número principal e período inteiros, sem reticências;
+//   • faixa "Pede atenção": precedência do urgente e o "+N" contado por largura, que abre o resto.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { DESKTOP, entrarNoApp, fecharNavegador, IPHONE, ir, pronto, subirApp } from './apoio-e2e.mjs';
+
+const sharp = createRequire(import.meta.url)('sharp');
+const IPHONE_ALTO = { ...IPHONE, viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 } };
+const D1440 = { viewport: { width: 1440, height: 900 } };
+
+before(subirApp);
+after(fecharNavegador);
+
+const leitura = (pg) => pg.evaluate(() => {
+  const l = document.querySelector('[data-teste="leitura"]');
+  return { ativa: l.dataset.ativa, lugar: l.dataset.setor, veu: Number(l.dataset.veu), opacidade: getComputedStyle(l).opacity };
+});
+const focoEm = (pg, lugar, timeout = 25000) => pg.waitForFunction((lugar) => {
+  const l = document.querySelector('[data-teste="leitura"]');
+  return l?.dataset.ativa === 'true' && l.dataset.setor === lugar && getComputedStyle(l).opacity === '1';
+}, lugar, { timeout });
+const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+const razao = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+/**
+ * Contraste real de cada linha de texto sobre a cena: o texto é escondido (visibility), a tela é fotografada e cada
+ * pixel do retângulo da linha é comparado com a cor do texto. Devolve o 5º percentil (p05) e o alvo WCAG da linha.
+ */
+async function contrastes(pg, raiz, esconder) {
+  const linhas = await pg.evaluate((raiz) => {
+    const cv = document.createElement('canvas').getContext('2d');
+    const out = [], w = document.createTreeWalker(document.querySelector(raiz), NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) {
+      const e = n.parentElement;
+      if (!n.textContent.trim() || e.closest('.chegada-acoes') || !e.getClientRects().length) continue;
+      const r = document.createRange(); r.selectNodeContents(n);
+      const cs = getComputedStyle(e); cv.fillStyle = cs.color; cv.fillRect(0, 0, 1, 1);
+      const rects = [...r.getClientRects()].filter((q) => q.width && q.height).map((q) => ({ x: q.left, y: q.top, w: q.width, h: q.height }));
+      if (rects.length) out.push({ texto: n.textContent.trim(), cor: [...cv.getImageData(0, 0, 1, 1).data].slice(0, 3), titulo: !!e.closest('h1'), rects });
+    }
+    return out;
+  }, raiz);
+  const tag = await pg.addStyleTag({ content: `${esconder} { visibility: hidden !important; }` });
+  await pg.waitForTimeout(150);
+  const foto = await pg.screenshot();
+  await tag.evaluate((t) => t.remove());
+  const { data, info } = await sharp(foto).raw().toBuffer({ resolveWithObject: true });
+  const k = info.width / (await pg.evaluate(() => innerWidth));
+  return linhas.map((l) => {
+    const Lt = lum(l.cor), v = [];
+    for (const q of l.rects) {
+      for (let y = Math.max(0, Math.floor(q.y * k)); y < Math.min(info.height, (q.y + q.h) * k); y++) {
+        for (let x = Math.max(0, Math.floor(q.x * k)); x < Math.min(info.width, (q.x + q.w) * k); x++) {
+          const i = (y * info.width + x) * info.channels; v.push(razao(Lt, lum([data[i], data[i + 1], data[i + 2]])));
+        }
+      }
+    }
+    v.sort((a, b) => a - b);
+    return { texto: l.texto, p05: +v[Math.floor(v.length * 0.05)].toFixed(2), alvo: l.titulo ? 3 : 4.5 };
+  });
+}
+
+test('Telas de setor que terminam de carregar fora de ordem: a chegada, a lista e a exploração são as da tela que entrou', async () => {
+  const pg = await entrarNoApp('sindico', IPHONE_ALTO);
+  await ir(pg, '#/s/administrativo');
+  await pg.waitForSelector('[data-teste="chegada-setor"].entrou', { timeout: 20000 });
+  // latência simulada: o Financeiro espera uma contagem antes de montar a tela; o Jurídico monta na hora
+  await pg.route(/rest\/v1\/m360_revisoes/, async (r) => { await new Promise((ok) => setTimeout(ok, 400)); await r.continue(); });
+  await pg.route(/rest\/v1\/m360_ocorrencias/, async (r) => { await new Promise((ok) => setTimeout(ok, 800)); await r.continue(); });
+  await pg.click('[data-teste="setor-proximo"]');
+  await pg.waitForTimeout(150);
+  await pg.click('[data-teste="setor-proximo"]', { force: true, noWaitAfter: true });
+  await pg.waitForURL(/#\/s\/juridico$/); await pronto(pg);
+  await pg.waitForSelector('.corpo-setor.pronto', { timeout: 20000 });
+  await focoEm(pg, 'juridico');
+  await pg.waitForTimeout(1200); // uma conclusão atrasada do Financeiro não pode mudar nada depois
+  const r = await pg.evaluate(() => ({
+    titulo: document.querySelector('[data-teste="chegada-setor"] h1')?.textContent,
+    palco: document.querySelector('[data-teste="palco-360"]').dataset.setor,
+    area: document.querySelector('[data-teste="area-exploracao"]')?.getAttribute('aria-label'),
+    quadro: document.querySelector('.vista-quadro.sobre')?.getAttribute('src') ?? '',
+    exploracao: JSON.parse(sessionStorage.getItem('m360.exploracao') ?? 'null')?.setor,
+    corpo: document.querySelector('.corpo-setor').className,
+  }));
+  assert.equal(r.titulo, 'Jurídico');
+  assert.equal(r.palco, 'juridico', 'o palco é o do setor da tela');
+  assert.match(r.area, /^Jurídico, setor 3 de 5/);
+  assert.match(r.quadro, /chegada-juridico-final\.webp$/, `quadro de repouso do Jurídico: ${r.quadro}`);
+  assert.equal(r.exploracao, 'juridico', '"Voltar à exploração" aponta para o setor que entrou');
+  assert.match(r.corpo, /\bpronto\b/);
+  assert.deepEqual(await leitura(pg).then(({ ativa, lugar }) => ({ ativa, lugar })), { ativa: 'true', lugar: 'juridico' });
+  assert.deepEqual(pg.erros, []);
+  await pg.context().close();
+});
+
+test('Fim do Explorar: foco de leitura sobre o título da Central (legível), dentro do palco, e o giro o retira', async () => {
+  const pg = await entrarNoApp('sindico', D1440, { tema: 'claro' });
+  await pg.waitForSelector('[data-teste="explorar"]');
+  assert.equal((await leitura(pg)).ativa, 'false', 'na vista aérea, sem foco');
+  await pg.click('[data-teste="explorar"]');
+  await pg.waitForSelector('.palco.operacoes', { timeout: 30000 });
+  await focoEm(pg, 'central');
+  await pg.waitForTimeout(400);
+  // a camada cobre o título e as duas linhas de apoio, sem passar da borda do palco
+  const caixa = await pg.evaluate(() => {
+    const l = document.querySelector('[data-teste="leitura"]').getBoundingClientRect(), p = document.querySelector('[data-teste="palco-360"]').getBoundingClientRect();
+    const t = document.querySelector('.central-titulo').getBoundingClientRect();
+    return { dentro: l.left >= p.left - 0.5 && l.top >= p.top - 0.5 && l.right <= p.right + 0.5 && l.bottom <= p.bottom + 0.5,
+      cobre: l.left <= t.left && l.top <= t.top && l.right >= t.right && l.bottom >= t.bottom, elipse: document.querySelector('[data-teste="leitura"]').style.getPropertyValue('--leitura-elipse') };
+  });
+  assert.ok(caixa.dentro, 'a caixa da camada fica dentro do palco');
+  assert.ok(caixa.cobre, 'a camada cobre o texto da Central');
+  assert.match(caixa.elipse, /^\d+px \d+px at -?\d+px -?\d+px$/, 'elipse posicionada em px, centrada no texto');
+  for (const c of await contrastes(pg, '.central-titulo', '.central-titulo')) assert.ok(c.p05 >= c.alvo, `"${c.texto}": ${c.p05} (alvo ${c.alvo})`);
+  // girar move a câmera: o foco sai
+  await pg.click('[data-teste="girar-direita"]');
+  await pg.waitForFunction(() => document.querySelector('[data-teste="leitura"]').dataset.ativa === 'false', null, { timeout: 1000 });
+  assert.deepEqual(pg.erros, []);
+  await pg.context().close();
+});
+
+test('Dado do setor que chega depois do pouso: o véu é recalibrado com o texto final, que fica legível', async () => {
+  const pg = await entrarNoApp('sindico', { ...IPHONE_ALTO, reducedMotion: 'reduce' }, { tema: 'claro' });
+  await pg.addInitScript(() => {
+    window.__veus = [];
+    new MutationObserver(() => {
+      const l = document.querySelector('[data-teste="leitura"]');
+      if (l?.dataset.veu) window.__veus.push({ veu: l.dataset.veu, dado: document.querySelector('[data-teste="dado-setor"]')?.textContent.trim() ?? '' });
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-veu'] });
+  });
+  await pg.route(/rpc\/m360_resumo_central/, async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.continue(); });
+  await ir(pg, '#/s/manutencoes');
+  await pg.reload(); await pronto(pg);
+  await focoEm(pg, 'manutencoes', 8000);
+  const noPouso = await pg.evaluate(() => document.querySelector('[data-teste="dado-setor"]').textContent.trim());
+  assert.equal(noPouso, '…', 'o foco acende antes do dado (consulta lenta)');
+  await pg.waitForFunction(() => document.querySelector('[data-teste="dado-setor"]').textContent.trim() !== '…', null, { timeout: 15000 });
+  await pg.waitForFunction(() => window.__veus.some((v) => v.dado && v.dado !== '…'), null, { timeout: 3000 });
+  const veus = await pg.evaluate(() => window.__veus);
+  assert.ok(veus.some((v) => v.dado === '…') && veus.some((v) => v.dado !== '…'), `calibrado no pouso e de novo com o dado: ${JSON.stringify(veus)}`);
+  await pg.waitForTimeout(400);
+  for (const c of await contrastes(pg, '[data-teste="chegada-setor"]', '.chegada > :not(.chegada-acoes)')) assert.ok(c.p05 >= c.alvo, `"${c.texto}": ${c.p05} (alvo ${c.alvo})`);
+  assert.deepEqual(pg.erros, []);
+  await pg.context().close();
+});
+
+test('Cartões da Central entre 760 e 1000 px: número principal e período do Financeiro inteiros, sem reticências (Obras também)', async () => {
+  const pg = await entrarNoApp('sindico', DESKTOP);
+  await pg.route(/rpc\/m360_resumo_central/, async (r) => {
+    const resp = await r.fetch(), j = await resp.json();
+    j.financeiro = { ...j.financeiro, total_pago_centavos: 12345678, periodo_rotulo: '01/12/2026 a hoje' };
+    j.obras = { lista: [{ id: '00000000-0000-0000-0000-000000000001', titulo: 'Impermeabilização da cobertura (fictícia)', aprovado_centavos: 98765432, pago_centavos: 87654321, saldo_centavos: 11111111 }], em_andamento: 1 };
+    await r.fulfill({ response: resp, json: j });
+  });
+  for (const largura of [760, 768, 800, 900, 1000]) {
+    await pg.setViewportSize({ width: largura, height: 1000 });
+    await pg.goto(pg.url()); await pg.reload(); await pronto(pg);
+    await pg.waitForSelector('[data-teste="cartao-financeiro"] .dado-principal');
+    const r = await pg.evaluate(() => {
+      const passa = [], reticencias = [];
+      for (const card of document.querySelectorAll('.setor-linha')) {
+        const cr = card.getBoundingClientRect(), dir = cr.right - parseFloat(getComputedStyle(card).borderRightWidth) + 0.5;
+        const w = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+        for (let n; (n = w.nextNode());) {
+          if (!n.textContent.trim() || !n.parentElement.getClientRects().length) continue;
+          const rr = document.createRange(); rr.selectNodeContents(n);
+          for (const q of rr.getClientRects()) if (q.width && (q.right > dir || q.left < cr.left - 0.5)) passa.push(`${card.dataset.setor}: "${n.textContent.trim()}" (${Math.round(q.right - dir)} px)`);
+        }
+        if (['financeiro', 'obras'].includes(card.dataset.setor)) {
+          for (const e of card.querySelectorAll('*')) {
+            const s = getComputedStyle(e);
+            if (e.getClientRects().length && ((s.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1) || (s.webkitLineClamp !== 'none' && e.scrollHeight > e.clientHeight + 1))) reticencias.push(`${card.dataset.setor}: ${e.className}`);
+          }
+        }
+      }
+      const linhas = (e) => { const rr = document.createRange(); rr.selectNodeContents(e); return new Set([...rr.getClientRects()].filter((q) => q.width).map((q) => Math.round(q.top))).size; };
+      const fin = document.querySelector('[data-teste="cartao-financeiro"]');
+      const principal = fin.querySelector('.dado-principal');
+      const data = [...fin.querySelectorAll('.setor-rotulo .valor')].find((e) => e.textContent === '01/12/2026');
+      const valoresObras = [...document.querySelectorAll('[data-teste="cartao-obras"] .valor')].map((e) => ({ texto: e.textContent, linhas: linhas(e) }));
+      return { passa, reticencias, principal: principal.textContent, linhasPrincipal: linhas(principal), data: !!data, linhasData: data ? linhas(data) : 0, valoresObras };
+    });
+    const onde = `${largura} px`;
+    assert.deepEqual(r.passa, [], `${onde}: nada passa da borda do cartão`);
+    assert.deepEqual(r.reticencias, [], `${onde}: sem reticências em Financeiro e Obras`);
+    assert.match(r.principal, /^R\$\s123\.456,78$/, onde);
+    assert.equal(r.linhasPrincipal, 1, `${onde}: "${r.principal}" numa linha só`);
+    assert.ok(r.data && r.linhasData === 1, `${onde}: a data do período inteira, numa linha`);
+    assert.ok(r.valoresObras.length >= 2 && r.valoresObras.every((v) => v.linhas === 1), `${onde}: valores de Obras inteiros ${JSON.stringify(r.valoresObras)}`);
+  }
+  assert.deepEqual(pg.erros, []);
+  await pg.context().close();
+});
+
+test('Faixa "Pede atenção": urgentes primeiro; o "+N" é contado por largura e abre o resto (nada some no celular)', async () => {
+  const simular = (pg) => pg.route(/rpc\/m360_resumo_central/, async (r) => {
+    const resp = await r.fetch(), j = await resp.json();
+    j.manutencoes = { abertos: 2, urgentes: 1, proxima_preventiva: { data: '2026-11-20', titulo: 'Bombas (fictícia)', equipamento: null } };
+    j.administrativo = { ...j.administrativo, contratos_vencidos: 1, contratos_vencendo: 2, documentos_a_classificar: 0 };
+    j.obras = { lista: [{ id: '00000000-0000-0000-0000-000000000001', titulo: 'Pintura (fictícia)', aprovado_centavos: 2000000, pago_centavos: 2449490, saldo_centavos: -449490 }], em_andamento: 1 };
+    j.financeiro = { ...j.financeiro, periodo_rotulo: j.financeiro.periodo_rotulo ?? '01/12/2026 a hoje', notas_pendentes: 3, revisoes_abertas: 2 };
+    await r.fulfill({ response: resp, json: j });
+  });
+  const URGENTES = [/chamado urgente/, /preventiva atrasada/, /contrato vencido/, /obra acima do aprovado/];
+  const visiveis = (pg) => pg.locator('[data-teste="atencao"] a:visible').allTextContents();
+
+  // computador: as pendências "só do celular" já estão nos cartões e não entram no "+N"
+  const pc = await entrarNoApp('sindico', D1440);
+  await simular(pc); await pc.reload(); await pronto(pc);
+  await pc.waitForSelector('[data-teste="atencao"] a');
+  let faixa = await visiveis(pc);
+  assert.equal(faixa.length, 4, JSON.stringify(faixa));
+  URGENTES.forEach((re, i) => assert.match(faixa[i], re, `precedência do urgente: ${faixa}`));
+  assert.equal(await pc.locator('[data-teste="atencao-mais-largo"]').textContent(), '+1', 'só o que não está em lugar nenhum à vista');
+  assert.equal(await pc.locator('[data-teste="atencao-mais-estreito"]').isVisible(), false);
+  assert.deepEqual(await pc.locator('[data-teste="cartao-financeiro"] .pendencia:visible').allTextContents(), ['3 notas pendentes', '2 itens para revisar']);
+  await pc.click('[data-teste="atencao-mais-largo"]');
+  faixa = await visiveis(pc);
+  assert.equal(faixa.length, 5);
+  assert.match(faixa[4], /contratos vencendo/);
+  assert.match(await pc.evaluate(() => document.activeElement?.textContent ?? ''), /contratos vencendo/, 'o foco vai para o primeiro item aberto');
+  assert.ok(!faixa.some((t) => /itens para revisar/.test(t)), 'o que já está no cartão não se repete na faixa');
+  await pc.context().close();
+
+  // celular: o cartão mostra só a primeira pendência; a segunda fica a um toque, no "+N" da faixa
+  const cel = await entrarNoApp('sindico', IPHONE_ALTO);
+  await simular(cel); await cel.reload(); await pronto(cel);
+  await cel.waitForSelector('[data-teste="atencao"] a');
+  faixa = await visiveis(cel);
+  assert.equal(faixa.length, 4, JSON.stringify(faixa));
+  URGENTES.forEach((re, i) => assert.match(faixa[i], re));
+  assert.deepEqual(await cel.locator('[data-teste="cartao-financeiro"] .pendencia:visible').allTextContents(), ['3 notas pendentes']);
+  const mais = cel.locator('[data-teste="atencao-mais-estreito"]');
+  assert.equal(await mais.textContent(), '+2');
+  const q = await mais.boundingBox();
+  assert.ok(q.height >= 36, `alvo do "+N": ${q.height} px`);
+  await mais.click();
+  faixa = await visiveis(cel);
+  assert.ok(faixa.some((t) => /2 itens para revisar/.test(t)), `a segunda pendência do Financeiro aparece: ${faixa}`);
+  assert.ok(faixa.some((t) => /contratos vencendo/.test(t)));
+  assert.equal(await cel.locator('[data-teste="atencao"] a:visible', { hasText: 'itens para revisar' }).getAttribute('href'), '#/s/financeiro?aba=revisao');
+  assert.deepEqual(cel.erros, []);
+  await cel.context().close();
+});
