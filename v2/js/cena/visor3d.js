@@ -375,14 +375,40 @@ export async function criarVisor(container, o = {}) {
   // ---------------------------------------------------------------------------------------------------------------
   // câmera e quadro
   const aspecto = () => W / H;
+  // Mesmo enquadramento do modo leve: as tomadas são calculadas na proporção da IMAGEM pré-renderizada (3:4 no
+  // retrato, 16:9 na paisagem) e convertidas para a janela visível do palco, com o mesmo recorte do quadro leve
+  // (object-fit: cover + object-position do CSS, lido de uma sonda). Sai uma pose comum (fov + descentramento), então
+  // as animações entre tomadas, unidades e poses livres continuam interpolando sem salto.
+  const ASPECTO_IMAGEM = { retrato: 3 / 4, paisagem: 16 / 9 };
+  const sonda = document.createElement('img');
+  sonda.className = 'sonda-quadro'; sonda.alt = ''; sonda.hidden = true; sonda.setAttribute('aria-hidden', 'true');
+  container.append(sonda);
+  function posicaoQuadro() {
+    // a VistaLeve esvazia o palco ao sair (replaceChildren): sem a sonda no documento, o estilo viria vazio
+    if (!sonda.isConnected) container.append(sonda);
+    const [px, py] = (getComputedStyle(sonda).objectPosition || '50% 50%').split(' ').map((v) => parseFloat(v) / 100);
+    return [Number.isFinite(px) ? px : 0.5, Number.isFinite(py) ? py : 0.5];
+  }
+  const aspectoImagem = () => ASPECTO_IMAGEM[s.formato] ?? aspecto();
+  function comoQuadro(p) {
+    const ai = ASPECTO_IMAGEM[s.formato];
+    if (!ai || !p) return p;
+    const [px, py] = posicaoQuadro();
+    const esc = Math.max(W / ai, H), iw = ai * esc, ih = esc;      // imagem escalada para cobrir o palco (px)
+    const x0 = (iw - W) * px, y0 = (ih - H) * py;                  // janela do palco dentro da imagem
+    const [dx, dy] = p.desvio ?? [0, 0];
+    const fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(p.fov) / 2) * H / ih));
+    return { ...p, fov, desvio: [(x0 + W / 2 + dx * iw - iw / 2) / W, (y0 + H / 2 + dy * ih - ih / 2) / H] };
+  }
+  const tomadaComoQuadro = (nome, t) => comoQuadro(poseDaTomada(nome, t, s.formato, aspectoImagem()));
   function poseBase(b = s.base) {
     switch (b.tipo) {
-      case 'orbita': return poseDaTomada('orbita', b.t, s.formato, aspecto());
-      case 'tomada': return poseDaTomada(b.nome, b.t, s.formato, aspecto());
+      case 'orbita': return tomadaComoQuadro('orbita', b.t);
+      case 'tomada': return tomadaComoQuadro(b.nome, b.t);
       case 'unidade': return poseUnidade(b.u);
-      case 'estudio': return s.pecas.poseEstudio(b.setor, b.t, s.formato, aspecto(), b.variante);
+      case 'estudio': return comoQuadro(s.pecas.poseEstudio(b.setor, b.t, s.formato, aspectoImagem(), b.variante));
       case 'fixa': return b.pose;
-      default: return poseDaTomada('orbita', 0, s.formato, aspecto());
+      default: return tomadaComoQuadro('orbita', 0);
     }
   }
   /** Zoom (aproximação rumo ao alvo) e deslocamento do usuário sobre a pose de repouso. */
@@ -575,7 +601,7 @@ export async function criarVisor(container, o = {}) {
   const ehAnimada = (nome) => nome === 'explorar' || nome === 'obras-revelar' || nome.startsWith('chegada-') || nome.startsWith('juridico-ir-');
 
   async function tomadaCondominio(nome, { sinal, direto, duracao } = {}) {
-    try { poseDaTomada(nome, 1, s.formato, aspecto()); } catch { return 'sem-tomada'; }
+    try { poseDaTomada(nome, 1, s.formato, aspectoImagem()); } catch { return 'sem-tomada'; }
     const vindoDoEstudio = s.ativa !== 'condominio';
     mostrarCena('condominio');
     s.ajuste.zoom = 1; s.ajuste.pan.set(0, 0, 0);
@@ -586,7 +612,7 @@ export async function criarVisor(container, o = {}) {
       atualizarCamera();
       return direto ? 'direto' : 'reduzido';
     }
-    const p0 = poseDaTomada(nome, 0, s.formato, aspecto());
+    const p0 = tomadaComoQuadro(nome, 0);
     const de = vindoDoEstudio ? null : deOnde(animada ? p0 : null) ?? (animada ? null : { ...s.poseAtual });
     return animar({
       duracao: duracao ?? duracaoDe(nome), sinal, de,
@@ -909,7 +935,11 @@ export async function criarVisor(container, o = {}) {
   const aoVisibilidade = () => { if (ativo()) pedir(); };
   document.addEventListener('visibilitychange', aoVisibilidade);
   // A VistaLeve.destruir() esvazia o container inteiro (replaceChildren): o canvas volta para o lugar dele.
-  const obsFilhos = new MutationObserver(() => { if (!s.destruido && canvas.parentNode !== container) { container.append(canvas); pedir(); } });
+  const obsFilhos = new MutationObserver(() => {
+    if (s.destruido) return;
+    if (sonda.parentNode !== container) container.append(sonda);
+    if (canvas.parentNode !== container) { container.append(canvas); pedir(); }
+  });
   obsFilhos.observe(container, { childList: true });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(s.raf); s.raf = 0; });
   canvas.addEventListener('webglcontextrestored', () => { const t = s.tema; s.tema = null; trocarTema(t); pedir(); });
@@ -986,7 +1016,7 @@ export async function criarVisor(container, o = {}) {
       for (const m of [tela.fundo, tela.vinheta]) m.dispose();
       renderer.dispose();
       renderer.forceContextLoss?.();
-      canvas.remove();
+      canvas.remove(); sonda.remove();
       s.cena = null; s.estudio = null; s.aoQuadro?.clear();
     },
   };

@@ -3,6 +3,7 @@
 // média) e balanço de cor (R − B) — além de montar uma folha lado a lado com a diferença.
 //   supabase local + `npm run dev` no ar;  node scripts/dev/comparar360.mjs  → saida/comparacao-360/
 // Chromium sem GPU (WebGL por software): o 3D em alta aqui é o mesmo código do aparelho, mas não o mesmo desempenho.
+// Resultado de referência (claro): deslocamento 0 px nos quatro casos, correlação de bordas 0,98–0,996.
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
