@@ -2,6 +2,7 @@
 //   node scripts/cena360/alta.mjs            empacota, pré-assa as texturas e escreve o manifesto
 //   node scripts/cena360/alta.mjs --sem-tex  só empacota (apaga as texturas: passam a ser geradas no navegador)
 //   node scripts/cena360/alta.mjs --refazer-tex  refaz as texturas mesmo que as atuais sejam deste código
+//   node scripts/cena360/alta.mjs --so-licencas  só reescreve v2/cena/alta/LICENCAS.txt (não empacota)
 //
 // 1) esbuild: v2/js/cena/visor3d.js → v2/cena/alta/visor3d.min.js (+ pedaços), ESM, minificado, com divisão em
 //    pedaços: o estúdio dos setores (pecas.mjs) fica num pedaço à parte, baixado só quando uma chegada de estúdio pede.
@@ -20,6 +21,10 @@
 //      bytes_estudio   pedaços das cenas de estúdio (baixados só na primeira chegada a Administrativo/Financeiro/
 //                      Manutenções), sem contar as fontes do app (já em cache)
 //      gerado_em, id, arquivos
+// 4) Licenças de terceiros: o pacote embute código de pacotes npm (three.js, MIT), e o app serve as cópias fixas de
+//    vendor/ (supabase-js, jszip, pdf-lib). O aviso de copyright e a permissão de cada um vão em v2/cena/alta/LICENCAS.txt
+//    (texto completo, tirado de node_modules), refeito a cada empacotamento; os comentários legais das bibliotecas
+//    (@license) ficam no fim de cada arquivo do pacote e todo arquivo começa apontando para LICENCAS.txt.
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -32,7 +37,7 @@ const FONTE = join(RAIZ, 'v2/js/cena/visor3d.js');
 const SAIDA = join(RAIZ, 'v2/cena/alta');
 const MANIFESTO = join(RAIZ, 'v2/cena/manifesto.json');
 const DADOS = join(RAIZ, 'v2/cena/dados/condominio.json');
-const semTex = process.argv.includes('--sem-tex'), refazerTex = process.argv.includes('--refazer-tex');
+const semTex = process.argv.includes('--sem-tex'), refazerTex = process.argv.includes('--refazer-tex'), soLicencas = process.argv.includes('--so-licencas');
 const posix = (p) => p.split(sep).join('/');
 
 // Identidade do código que gera as texturas (e do gancho): muda quando materiais/texturas/three mudam.
@@ -80,6 +85,79 @@ const plugin = {
 };
 
 // ---------------------------------------------------------------------------------------------------------------
+// 4) licenças de terceiros (v2/cena/alta/LICENCAS.txt)
+const LICENCAS = join(SAIDA, 'LICENCAS.txt');
+const BANNER = '/*! Central 360° · 3D em alta — inclui three.js (© three.js authors, licença MIT); avisos completos em LICENCAS.txt */';
+// as cópias fixas de vendor/ (as mesmas entradas de scripts/vendor.mjs para o navegador)
+const VENDOR = [
+  ['vendor/supabase.js', "export { createClient } from '@supabase/supabase-js';"],
+  ['vendor/jszip.js', "import JSZip from 'jszip'; export default JSZip;"],
+  ['vendor/pdf-lib.js', "export { PDFDocument, StandardFonts, rgb, PageSizes } from 'pdf-lib';"],
+];
+let entradasDoPacote = [];
+const pacoteDe = (caminho) => /node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(caminho)?.[1]?.replace('\\', '/') ?? null;
+const lerPacote = (nome) => { try { return JSON.parse(readFileSync(join(RAIZ, 'node_modules', nome, 'package.json'), 'utf8')); } catch { return null; } };
+/** Os pacotes das entradas e, para um pacote que já vem empacotado (ex.: jszip/dist), as dependências declaradas dele. */
+function pacotesDe(entradas) {
+  const vistos = new Set(), pilha = [...new Set(entradas.map(pacoteDe).filter(Boolean))];
+  while (pilha.length) {
+    const n = pilha.pop();
+    if (vistos.has(n) || !lerPacote(n)) continue;
+    vistos.add(n);
+    pilha.push(...Object.keys(lerPacote(n).dependencies ?? {}));
+  }
+  return [...vistos].sort();
+}
+/** Texto da licença do pacote (arquivo LICENSE*, LICENCE*, COPYING*; senão a seção de licença do README). */
+function textoDaLicenca(nome) {
+  const dir = join(RAIZ, 'node_modules', nome);
+  const arq = readdirSync(dir).find((f) => /^(licen[cs]e|copying)(\.(md|markdown|txt))?$/i.test(f));
+  let texto = arq ? readFileSync(join(dir, arq), 'utf8') : null;
+  if (!texto) {
+    const leia = readdirSync(dir).find((f) => /^readme(\.md)?$/i.test(f));
+    const m = leia && /^#+\s*licen[cs]e[^\n]*\n[\s\S]*?(?=\n#{1,6}\s|(?![\s\S]))/im.exec(readFileSync(join(dir, leia), 'utf8'));
+    texto = m ? m[0].replace(/&lt;/g, '<').replace(/&gt;/g, '>') : null;
+  }
+  // licença dupla do jszip (MIT ou GPLv3): usada sob a MIT, só ela entra
+  if (nome === 'jszip' && texto?.includes('GPL version 3')) texto = texto.slice(0, texto.indexOf('GPL version 3')).trim() + '\n\n(JSZip é usado aqui sob a licença MIT.)';
+  return texto?.trim() ?? null;
+}
+async function escreverLicencas(entradas) {
+  const doPacote = pacotesDe(entradas);
+  const porVendor = [];
+  for (const [arquivo, entrada] of VENDOR) {
+    const r = await build({ stdin: { contents: entrada, resolveDir: RAIZ, loader: 'js' }, bundle: true, format: 'esm', platform: 'browser', write: false,
+      metafile: true, outfile: join(TMP, 'vendor.js'), logLevel: 'silent' }).catch(() => null);
+    const cabeca = readFileSync(join(RAIZ, arquivo), 'utf8').slice(0, 200).match(/\/\* (\S+) ([\w.-]+) — /);
+    porVendor.push({ arquivo, versao: cabeca ? `${cabeca[1]} ${cabeca[2]}` : '?', pacotes: r ? pacotesDe(Object.keys(r.metafile.inputs)) : [] });
+  }
+  const todos = [...new Set([...doPacote, ...porVendor.flatMap((v) => v.pacotes)])].sort();
+  const faltam = [];
+  const secoes = todos.map((nome) => {
+    const j = lerPacote(nome), texto = textoDaLicenca(nome);
+    if (!texto) faltam.push(nome);
+    const site = j.homepage ?? (typeof j.repository === 'string' ? j.repository : j.repository?.url) ?? '';
+    return `${'='.repeat(100)}\n${nome} ${j.version} — ${j.license ?? 'licença não declarada'}${site ? `\n${site.replace(/^git\+/, '')}` : ''}\n${'-'.repeat(100)}\n`
+      + (texto ?? `(o pacote não traz o texto da licença; declarada no package.json: ${j.license ?? '—'}${j.author ? `; autor: ${typeof j.author === 'string' ? j.author : j.author.name}` : ''})`);
+  });
+  const conteudo = `Licenças de terceiros — Montero360, Central 360°
+Gerado por scripts/cena360/alta.mjs a partir de node_modules (não editar à mão).
+
+O 3D em alta (v2/cena/alta/*.js) embute o código destes pacotes:
+${doPacote.map((n) => `  ${n} ${lerPacote(n).version} (${lerPacote(n).license})`).join('\n')}
+
+O app (e a prévia) servem também as cópias fixas de vendor/ (scripts/vendor.mjs):
+${porVendor.map((v) => `  ${v.arquivo} (${v.versao}): ${v.pacotes.join(', ')}`).join('\n')}
+
+Os textos completos vêm a seguir, um por pacote.
+
+${secoes.join('\n\n')}
+`;
+  writeFileSync(LICENCAS, conteudo);
+  console.log(`licenças: ${posix(relative(RAIZ, LICENCAS))} (${todos.length} pacotes${faltam.length ? `; sem texto de licença: ${faltam.join(', ')}` : ''})`);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // 1) pacote. A ENTRADA (visor3d.min.js) é um carregador pequeno gerado aqui: ao ser chamado, ele começa a baixar os
 //    dados do condomínio (e o índice das texturas) JÁ, junto com o motor (three + modelo + visor, um pedaço à parte):
 //    os dois são precisos para montar a cena. O motor pega essas respostas prontas (globalThis.__visor3dPre) pela URL.
@@ -110,7 +188,9 @@ async function empacotar() {
     outdir: TMP,
     bundle: true, format: 'esm', splitting: true, minify: true, target: 'es2020',
     supported: { 'top-level-await': true }, // pecas.mjs carrega as fontes no topo do módulo (todo navegador com módulos ES dinâmicos)
-    chunkNames: 'pedaco-[hash]', sourcemap: false, legalComments: 'none', metafile: true, logLevel: 'warning',
+    chunkNames: 'pedaco-[hash]', sourcemap: false, metafile: true, logLevel: 'warning',
+    // avisos de licença: os comentários legais das bibliotecas no fim de cada arquivo e, no começo, onde está o texto todo
+    legalComments: 'eof', banner: { js: BANNER },
     define: { __ALTA_ID__: JSON.stringify(identidade) },
     plugins: [virtual, plugin],
   });
@@ -119,12 +199,21 @@ async function empacotar() {
   for (const f of readdirSync(SAIDA)) if (/\.(m?js|map)$/.test(f)) rmSync(join(SAIDA, f));
   for (const f of readdirSync(TMP)) renameSync(join(TMP, f), join(SAIDA, f));
   rmSync(TMP, { recursive: true, force: true });
+  entradasDoPacote = Object.keys(r.metafile.inputs);
   const saidas = Object.fromEntries(Object.entries(r.metafile.outputs).map(([k, v]) => [posix(relative(TMP, join(RAIZ, k))), v]));
   console.log(`pacote em ${Date.now() - t0} ms:`, Object.entries(saidas).map(([k, v]) => `${k} ${(v.bytes / 1024).toFixed(0)} KB`).join(', '));
   return saidas;
 }
 
+if (soLicencas) {
+  // só as licenças: as entradas do pacote vêm de um empacotamento em memória (nada é gravado em v2/cena/alta)
+  const r = await build({ entryPoints: [FONTE], bundle: true, format: 'esm', splitting: true, outdir: join(TMP, 'licencas'), write: false, metafile: true,
+    target: 'es2020', supported: { 'top-level-await': true }, define: { __ALTA_ID__: JSON.stringify(identidade) }, logLevel: 'warning', plugins: [plugin] });
+  await escreverLicencas(Object.keys(r.metafile.inputs));
+  process.exit(0);
+}
 const saidas = await empacotar();
+await escreverLicencas(entradasDoPacote);
 if (!ganchoOk && !semTex) console.warn('alta: sem gancho de texturas');
 
 // ---------------------------------------------------------------------------------------------------------------

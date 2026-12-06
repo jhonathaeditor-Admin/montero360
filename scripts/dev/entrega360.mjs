@@ -1,6 +1,8 @@
 // Página de entrada da prévia da Central 360° (saida/previa360/index.html): abre a Central e mostra os renders mestres,
-// a gravação curta e a câmera C. Só material de fachada/terreno e dados FICTÍCIOS — nada da pasta privada (plantas,
-// prancha de conferência) entra aqui. Chamado por previa360.mjs ao montar a prévia.
+// as gravações (rodada 2: salas, foco de leitura e Jurídico; rodada 1: Central e setores), os pares antes/depois com a
+// versão anterior (saida/comparacao-leitura/ e saida/comparacao-selecao/) e a câmera C. Só material de fachada/terreno e
+// dados FICTÍCIOS — nada da pasta privada (plantas, prancha de conferência) entra aqui. Chamado por previa360.mjs ao
+// montar a prévia. Com { docs: false } não copia nada para docs/entrega/ (para conferir a página fora da entrega).
 import { existsSync, mkdirSync, readFileSync, copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -11,7 +13,7 @@ const sharp = require('sharp');
 const RAIZ = new URL('../../', import.meta.url).pathname;
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export async function montarEntrega(SAIDA) {
+export async function montarEntrega(SAIDA, { docs = true } = {}) {
   const E = join(SAIDA, 'entrega');
   mkdirSync(E, { recursive: true });
   const M = join(RAIZ, 'saida/cena360/mestres');
@@ -26,11 +28,42 @@ export async function montarEntrega(SAIDA) {
   }
   const videos = [];
   const G = join(RAIZ, 'saida/gravacao');
-  for (const nome of ['central360-iphone-claro', 'central360-computador-claro']) {
+  // as gravações desta rodada primeiro (gravar-salas.mjs); as da rodada 1 (gravar360.mjs) continuam, quando existem
+  for (const [nome, titulo] of [['salas-computador-claro', 'Rodada 2: salas, foco de leitura e Jurídico'], ['salas-iphone-claro', 'Rodada 2: salas, foco de leitura e Jurídico'],
+    ['central360-iphone-claro', 'Rodada 1: Central e setores'], ['central360-computador-claro', 'Rodada 1: Central e setores']]) {
     if (!existsSync(join(G, `${nome}.mp4`))) continue;
     copyFileSync(join(G, `${nome}.mp4`), join(E, `${nome}.mp4`));
     const info = existsSync(join(G, `${nome}.json`)) ? JSON.parse(readFileSync(join(G, `${nome}.json`), 'utf8')) : null;
-    videos.push({ nome, info, vertical: nome.includes('iphone') });
+    videos.push({ nome, titulo, info, vertical: nome.includes('iphone') });
+  }
+  // pares antes/depois com a versão anterior (comparar-leitura.mjs e comparar-selecao.mjs): PNG → um JPEG por imagem
+  // (até 1800 px de largura; o visualizador de artefatos limita o número de arquivos da prévia)
+  const FACE = { frente: 'fachada de entrada', fundos: 'fachada dos fundos' };
+  const APARELHO = { computador: 'computador 1440 × 900', iphone: 'iPhone 13' };
+  const SETOR = { financeiro: 'Financeiro', obras: 'Obras', administrativo: 'Administrativo', manutencoes: 'Manutenções', juridico: 'Jurídico' };
+  const comparacoes = [];
+  for (const [grupo, titulo, nota] of [
+    ['comparacao-leitura', 'Quadro de leitura no pouso de cada setor', 'Recorte: a área do título, do dado e da descrição.'],
+    ['comparacao-selecao', 'Seleção da unidade no Jurídico', 'Recorte: a unidade selecionada (silhueta, etiqueta) e o entorno.']]) {
+    const C = join(RAIZ, 'saida', grupo);
+    if (!existsSync(join(C, 'resumo.json'))) continue;
+    const resumo = JSON.parse(readFileSync(join(C, 'resumo.json'), 'utf8')), itens = [];
+    mkdirSync(join(E, 'comparacao', grupo), { recursive: true });
+    for (const c of resumo.casos ?? []) {
+      // comparar-leitura: <setor>-<aparelho>-<tema>(.png, -texto.png); comparar-selecao: lista `arquivos`
+      const arquivos = c.arquivos ?? [`${c.caso}.png`, `${c.caso}-texto.png`];
+      const [, setor, aparelho, tema] = /^(.+)-(computador|iphone)-(claro|escuro)$/.exec(c.caso) ?? [];
+      const legenda = c.unidade ? `${c.unidade} (${FACE[c.face] ?? c.face}) · ${APARELHO[c.aparelho] ?? c.aparelho} · tema ${c.tema}`
+        : `${SETOR[setor] ?? setor ?? c.caso} · ${APARELHO[aparelho] ?? aparelho ?? ''} · tema ${tema ?? ''}`;
+      for (const arq of arquivos) {
+        if (!existsSync(join(C, arq))) continue;
+        const base = arq.replace(/\.png$/, ''), recorte = /-(texto|selecao)$/.test(base);
+        await sharp(join(C, arq)).resize({ width: 1800, withoutEnlargement: true }).jpeg({ quality: 84, mozjpeg: true }).toFile(join(E, 'comparacao', grupo, `${base}.jpg`));
+        const m = await sharp(join(E, 'comparacao', grupo, `${base}.jpg`)).metadata();
+        itens.push({ arq: `comparacao/${grupo}/${base}`, legenda: recorte ? `${legenda} · recorte` : legenda, l: m.width, a: m.height });
+      }
+    }
+    if (itens.length) comparacoes.push({ grupo, titulo, nota, itens, resumo });
   }
   const perc = join(RAIZ, 'saida/cena360/inspecao/claro/percurso.mp4');
   const temPercurso = existsSync(perc);
@@ -41,8 +74,10 @@ export async function montarEntrega(SAIDA) {
   const cartaoMestre = (m) => `<figure class="cartao${m.l < m.a ? ' alto' : ''}"><a href="entrega/${m.arq}.jpg"><img src="entrega/${m.arq}-tela.jpg" alt="${esc(m.titulo)}" loading="lazy" width="${m.l}" height="${m.a}"></a>
       <figcaption><b>${esc(m.titulo)}</b><span>${m.l} × ${m.a} · <a href="entrega/${m.arq}.jpg">abrir em tamanho real</a></span></figcaption></figure>`;
   const cartaoVideo = (v) => `<figure class="video${v.vertical ? ' alto' : ''}"><video src="entrega/${v.nome}.mp4" controls playsinline preload="metadata"></video>
-      <figcaption><b>${v.vertical ? 'iPhone 13 emulado (390 × 664)' : 'Computador 1440 × 900'}</b><span>${esc(v.info?.aparelho ?? '')}</span>
+      <figcaption><b>${esc(v.titulo)} · ${v.vertical ? 'iPhone 13 emulado (390 × 664)' : 'computador 1440 × 900'}</b><span>${esc(v.info?.aparelho ?? '')}</span>
       ${v.info ? `<ol class="roteiro">${v.info.roteiro.map((r) => `<li><span class="t">${esc(r.s.toFixed(1).replace('.', ','))} s</span>${esc(r.nome)}</li>`).join('')}</ol>` : ''}</figcaption></figure>`;
+  const cartaoComparacao = (i) => `<figure class="cartao"><a href="entrega/${i.arq}.jpg"><img src="entrega/${i.arq}.jpg" alt="${esc(`Antes e depois: ${i.legenda}`)}" loading="lazy" width="${i.l}" height="${i.a}"></a>
+      <figcaption><b>${esc(i.legenda)}</b><span>à esquerda a versão anterior, à direita a atual · <a href="entrega/${i.arq}.jpg">abrir em tamanho real</a></span></figcaption></figure>`;
   const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
   const html = `<!DOCTYPE html>
@@ -85,6 +120,8 @@ figure img,figure video{display:block;width:100%;height:auto;background:#000}
 .cartao.alto img{max-height:560px;object-fit:contain}
 figcaption{padding:12px 14px;display:grid;gap:2px}figcaption span{color:var(--ink2);font-size:14px}
 .video.alto video{max-height:640px}
+.pares{grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))}
+h3{font-family:Outfit,Inter,system-ui,sans-serif;font-weight:600;font-size:19px;margin:26px 0 10px}
 .roteiro{list-style:none;margin:8px 0 0;padding:0;font-size:14px;display:grid;gap:2px}
 .roteiro .t{display:inline-block;width:4.2em;color:var(--ouro);font-variant-numeric:tabular-nums;white-space:nowrap}
 .lista{margin:0;padding-left:1.2em;display:grid;gap:6px;max-width:70ch}
@@ -101,7 +138,7 @@ footer{border-top:1px solid var(--borda);color:var(--ink2);font-size:14px}
     <span class="selo">Prévia · dados fictícios · nada é gravado</span>
     <h1>Central 360° do Spazio Montero</h1>
     <p>Versão de desenvolvimento do Montero360. O app abaixo é o mesmo do desenvolvimento, com respostas gravadas de um banco local com dados fictícios: navegue, gire o condomínio, abra os setores e localize unidades no Jurídico.</p>
-    <div class="acoes"><a class="btn" href="v2/index.html">Abrir a Central</a>${mestres.length ? '<a class="btn sec" href="#renders">Ver os renders</a>' : ''}${videos.length ? '<a class="btn sec" href="#gravacao">Ver a gravação</a>' : ''}</div>
+    <div class="acoes"><a class="btn" href="v2/index.html">Abrir a Central</a>${mestres.length ? '<a class="btn sec" href="#renders">Ver os renders</a>' : ''}${videos.length ? `<a class="btn sec" href="#gravacao">Ver ${videos.length > 1 ? 'as gravações' : 'a gravação'}</a>` : ''}${comparacoes.length ? '<a class="btn sec" href="#antes-depois">Antes e depois</a>' : ''}</div>
   </div>
 </header>
 
@@ -124,9 +161,17 @@ ${mestres.length ? `<section class="band" id="renders"><div class="max">
 </div></section>` : ''}
 
 ${videos.length ? `<section class="band" id="gravacao"><div class="max">
-  <h2>Gravação curta</h2>
+  <h2>${videos.length > 1 ? 'Gravações curtas' : 'Gravação curta'}</h2>
   <div class="grade">${videos.map(cartaoVideo).join('')}</div>
-  <p class="nota">Gravada no Chromium com o iPhone emulado (sem GPU, WebGL por software). Não equivale a um iPhone físico, que não foi testado.</p>
+  <p class="nota">${videos.length > 1 ? 'Gravadas' : 'Gravada'} no Chromium (sem GPU, WebGL por software), com o computador e o iPhone emulados. Não equivale a um iPhone físico, que não foi testado.</p>
+</div></section>` : ''}
+
+${comparacoes.length ? `<section class="band" id="antes-depois"><div class="max">
+  <h2>Antes e depois</h2>
+  <p class="nota">O mesmo quadro na versão anterior (rodada 1, à esquerda) e na atual (à direita): mesmo banco local com dados fictícios, Chromium sem GPU, qualidade Leve. A ficha fica no estado em que cada versão a abre.</p>
+  ${comparacoes.map((c) => `<h3>${esc(c.titulo)}</h3>
+  <div class="grade pares">${c.itens.map(cartaoComparacao).join('')}</div>
+  <p class="nota">${esc(c.nota)}</p>`).join('\n  ')}
 </div></section>` : ''}
 
 ${temPercurso ? `<section class="band" id="percurso"><div class="max">
@@ -135,12 +180,15 @@ ${temPercurso ? `<section class="band" id="percurso"><div class="max">
     <figcaption><b>Do portão de pedestres ao portão da piscina</b><span>Olhos a 1,43–1,60 m do piso; colisões testadas (folga mínima do corpo 0,49 m). Os portões estão modelados fechados, por isso o percurso começa do lado de dentro.</span></figcaption></figure></div>
 </div></section>` : ''}
 
-<footer class="band"><div class="max">Montado em ${esc(hoje)} a partir da branch de desenvolvimento. Sem plantas internas, dados de moradores ou históricos reais nesta prévia.</div></footer>
+<footer class="band"><div class="max">Montado em ${esc(hoje)} a partir da branch de desenvolvimento. Sem plantas internas, dados de moradores ou históricos reais nesta prévia.${existsSync(join(SAIDA, 'v2/cena/alta/LICENCAS.txt')) ? ' <a href="v2/cena/alta/LICENCAS.txt">Licenças de terceiros</a> (three.js e as bibliotecas de vendor/).' : ''}</div></footer>
 </body>
 </html>
 `;
   writeFileSync(join(SAIDA, 'index.html'), html);
-  // cópia versionada (docs/entrega/): mestres em JPEG de alta qualidade, gravações e câmera C — sobrevivem ao ambiente
+  const resultado = { mestres: mestres.length, videos: videos.length, percurso: temPercurso, comparacoes: comparacoes.reduce((n, c) => n + c.itens.length, 0) };
+  if (!docs) return resultado;
+  // cópia versionada (docs/entrega/): mestres em JPEG de alta qualidade, gravações, pares antes/depois (JPEG) e
+  // câmera C — sobrevivem ao ambiente
   const DOCS = join(RAIZ, 'docs/entrega');
   mkdirSync(DOCS, { recursive: true });
   for (const m of mestres) copyFileSync(join(E, `${m.arq}.jpg`), join(DOCS, `${m.arq}.jpg`));
@@ -148,6 +196,11 @@ ${temPercurso ? `<section class="band" id="percurso"><div class="max">
     copyFileSync(join(E, `${v.nome}.mp4`), join(DOCS, `${v.nome}.mp4`));
     if (existsSync(join(G, `${v.nome}.json`))) copyFileSync(join(G, `${v.nome}.json`), join(DOCS, `${v.nome}.json`));
   }
+  for (const c of comparacoes) {
+    mkdirSync(join(DOCS, 'comparacao', c.grupo), { recursive: true });
+    for (const i of c.itens) copyFileSync(join(E, `${i.arq}.jpg`), join(DOCS, `${i.arq}.jpg`));
+    writeFileSync(join(DOCS, 'comparacao', c.grupo, 'resumo.json'), JSON.stringify(c.resumo, null, 1));
+  }
   if (temPercurso) copyFileSync(join(E, 'percurso-claro.mp4'), join(DOCS, 'percurso-claro.mp4'));
-  return { mestres: mestres.length, videos: videos.length, percurso: temPercurso };
+  return resultado;
 }

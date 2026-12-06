@@ -5,6 +5,7 @@
 //     cima do começo do recuo), pontas do lado da ficha (B3-208, B3-201: a unidade INTEIRA na área livre), 1º pavimento
 //     (B3-104: a cobertura das vagas fica por cima; contorno tracejado e aviso na ficha), unidade sem histórico;
 //   • nenhuma região tocável de unidade da face oposta; tocar a cobertura das vagas não escolhe a unidade de trás;
+//   • pilar da cobertura das vagas na frente da unidade (B4-106, Leve): a silhueta vira peças e não passa por cima dele;
 //   • histórico longo (40 itens) no computador e no iPhone: a ficha cresce e rola, a unidade continua à vista;
 //   • rotação 390×664 ↔ 750×342 (e 844×390) e 1440 → 700 px com a ficha aberta: a unidade fica fora da ficha e
 //     o botão Localizar continua descoberto;
@@ -97,7 +98,8 @@ const uniao = (a, b) => (!a ? b : !b ? a : { x0: Math.min(a.x0, b.x0), y0: Math.
 const cx = (r) => JSON.stringify(r && Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v)])));
 
 /**
- * Espera a silhueta da unidade `id` (aquisição terminada) e confere: UMA silhueta com UM contorno, a etiqueta curta
+ * Espera a silhueta da unidade `id` (aquisição terminada) e confere: UMA silhueta com UM contorno (no 1º pavimento, um
+ * pilar da cobertura das vagas na frente pode cortar a parte à vista em mais de uma peça), a etiqueta curta
  * "B3 · 204" no palco à vista, fora da ficha e fora da unidade; a unidade INTEIRA (parte à vista e contorno tracejado)
  * no palco à vista e fora da ficha; no celular, nada sob a busca; o botão Localizar descoberto.
  */
@@ -109,7 +111,9 @@ async function conferir(pg, id, rotulo = '') {
   const [, b, a] = /^B(\d)-(\d+)$/.exec(id), msg = `${rotulo} ${id}`;
   assert.equal(r.n, 1, `${msg}: uma silhueta só`);
   assert.equal(r.unidade, id, msg);
-  assert.ok(r.subcaminhos <= 1 && (r.subcaminhos === 1 || r.oculta), `${msg}: um contorno só (${r.subcaminhos})`);
+  // só os pilares da cobertura das vagas (até ~3 m do chão) cortam a parte à vista em peças: no 1º pavimento
+  const primeiro = /^B\d-1\d\d$/.test(id);
+  assert.ok((r.subcaminhos === 1 || (primeiro && r.subcaminhos > 1) || r.oculta) && (primeiro || r.subcaminhos <= 1), `${msg}: um contorno só (${r.subcaminhos})`);
   assert.equal(r.etiqueta, `B${b} · ${a}`, msg);
   assert.equal(r.titulo, `Bloco ${b} · Apto ${a}`, msg);
   const unid = uniao(r.s, r.oculta);
@@ -281,6 +285,54 @@ for (const nivel of ['leve', 'alta']) {
     await pg.context().close();
   });
 }
+
+test('Jurídico (Leve): pilar da cobertura das vagas na frente da unidade (B4-106) — nem o filete nem o preenchimento passam por cima dele', { timeout: 120000 }, async () => {
+  const pg = await abrirJuridico(COMPUTADOR, { historico: {} });
+  await buscar(pg, 4, '106');
+  const r = await conferir(pg, 'B4-106', 'computador');
+  assert.ok(r.subcaminhos >= 2, `o pilar corta a parte à vista em peças (${r.subcaminhos})`);
+  // os pilares na frente da parte à vista, projetados como no quadro (a mesma conta do teste da saliência de B3-203):
+  // o eixo do pilar fica fora do preenchimento e do filete; logo ao lado dele, a unidade continua marcada
+  const m = await pg.evaluate(async () => {
+    const { projetor, acomodacao } = await import('/v2/js/cena/projecao.mjs');
+    const U = await import('/v2/js/cena/unidades.mjs');
+    const man = await (await fetch('/v2/cena/manifesto.json')).json(), d = await (await fetch('/v2/cena/dados/condominio.json')).json();
+    const img = document.querySelector('.vista-quadro.sobre.pronto') ?? document.querySelector('.vista-quadro'), src = img.getAttribute('src');
+    const formato = /\/retrato\//.test(src) ? 'retrato' : 'paisagem', tema = /\/escuro\//.test(src) ? 'escuro' : 'claro';
+    const pose = man.leve[tema][formato].poses['juridico-ir-B4-frente'];
+    const proj = projetor(pose, pose.aspecto), aco = acomodacao(img, pose.aspecto), cena = document.querySelector('.palco-cena');
+    const k = Number(cena.style.scale || 1), [tx, ty] = (cena.style.translate || '0px 0px').split(' ').map((v) => parseFloat(v) || 0);
+    const tela = (p) => { const [x, y] = aco.paraTela(proj(p)); return [x * k + tx, y * k + ty]; };
+    const u = U.regioesDasUnidades(d).find((x) => x.id === 'B4-106');
+    const oc = U.oclusoresDaCena(d).filter((o) => o.tipo !== 'torre' || o.bloco === 4);
+    const faces = U.facesVisiveis(u, pose.pos);
+    const sem = U.contornosDaUniao(U.recortarFaces(faces, pose.pos, oc.filter((o) => o.tipo !== 'pilar')).pecas.map((q) => q.map(tela)), { minimo: 0.05 });
+    const dentro = ([x, y], pol) => { let c = false; for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) if ((pol[i][1] > y) !== (pol[j][1] > y) && x < ((pol[j][0] - pol[i][0]) * (y - pol[i][1])) / (pol[j][1] - pol[i][1]) + pol[i][0]) c = !c; return c; };
+    const preench = document.querySelector('.juridico-selecao .sel-preench'), filete = document.querySelector('[data-teste="silhueta-unidade"]');
+    const P = (x, y) => new DOMPoint(x, y), dist = Math.hypot(u.centro[0] - pose.pos[0], u.centro[2] - pose.pos[2]);
+    const pilares = [];
+    for (const o of oc.filter((x) => x.tipo === 'pilar')) {
+      const cx = (o.pol[0][0] + o.pol[2][0]) / 2, cz = (o.pol[0][1] + o.pol[2][1]) / 2;
+      if (Math.hypot(cx - pose.pos[0], cz - pose.pos[2]) > dist) continue;
+      for (let i = 1; i < 20; i++) {
+        const y = o.y0 + ((o.y1 - o.y0) * i) / 20, q = tela([cx, y, cz]);
+        if (!sem.some((c) => dentro(q, c))) continue; // sem o pilar, este ponto seria da silhueta
+        const xs = o.pol.map(([px, pz]) => tela([px, y, pz])[0]), x0 = Math.min(...xs), x1 = Math.max(...xs);
+        pilares.push({ id: o.id, largura: x1 - x0, sobre: preench.isPointInFill(P(...q)) || filete.isPointInStroke(P(...q)),
+          ladoE: preench.isPointInFill(P(x0 - 3, q[1])), ladoD: preench.isPointInFill(P(x1 + 3, q[1])) });
+        break;
+      }
+    }
+    return pilares;
+  });
+  assert.ok(m.length >= 1, 'um pilar na frente da parte à vista');
+  for (const p of m) {
+    assert.ok(!p.sobre, `${p.id}: a silhueta passa por cima do pilar ${JSON.stringify(p)}`);
+    assert.ok(p.ladoE || p.ladoD, `${p.id}: ao lado do pilar a unidade continua marcada ${JSON.stringify(p)}`);
+  }
+  assert.deepEqual(pg.erros, []);
+  await pg.context().close();
+});
 
 test('Jurídico: tema escuro e movimento reduzido (Leve) — cores da seleção do tema, sem animação, e a mesma área livre', { timeout: 240000 }, async () => {
   for (const ap of [IPHONE, COMPUTADOR]) {

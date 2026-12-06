@@ -21,8 +21,13 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .vista-quadro { transition: transform .5s cubic-bezier(.2, .7, .2, 1); transform-origin: 0 0; }
 .vista-quadro.sobre, .vista-video { opacity: 0; transition: opacity .18s ease; pointer-events: none; }
 .vista-quadro.sobre.pronto { opacity: 1; }
+.vista-quadro.sobre.na-hora { transition: none; } /* por baixo do quadro congelado: entra na hora, o congelado dissolve */
 .vista-video.tocando { opacity: 1; }
 .vista-video.emenda { transition: none; } /* troca entre trechos de uma sequência: mesmo quadro, sem dissolver */
+/* quadro congelado (central360.js: VistaLeve.congelar): o último quadro de um trecho interrompido, por cima da cena e
+   no mesmo enquadramento dos vídeos; aparece na hora e a chegada seguinte dissolve a partir dele (.25 s) */
+.palco-cena > canvas.vista-congelado { object-fit: cover; opacity: 0; transition: opacity .25s ease; pointer-events: none; }
+.palco-cena > canvas.vista-congelado.ativo { opacity: 1; transition: none; }
 /* cor de ambientação do setor (muda com a escolha) — separada das cores de alerta */
 .palco::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
   background: linear-gradient(to bottom, color-mix(in srgb, var(--fundo) 62%, transparent) 0, transparent 15%); }
@@ -127,7 +132,7 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .equipe360 { --palco-h: min(30svh, 250px); }
 .equipe360 .palco-equipe { position: relative; margin: -16px -16px 12px; }
 .equipe360 .palco-lugar { position: relative; top: auto; margin: 0; }
-.equipe360 .palco-cena > img, .equipe360 .palco-cena > video { object-position: 50% 24%; }
+.equipe360 .palco-cena > img, .equipe360 .palco-cena > video, .equipe360 .palco-cena > canvas.vista-congelado { object-position: 50% 24%; }
 .equipe360 .palco-ui { bottom: 10px; top: auto; justify-content: flex-end; }
 .equipe360 .portaria-cab { position: absolute; left: 16px; top: 10px; z-index: 3; pointer-events: none; }
 @media (min-width: 760px) { .equipe360 { --palco-h: min(36vh, 320px); } .equipe360 .palco-equipe { margin: -16px 0 16px; } .equipe360 .palco-lugar { border-radius: 0 0 20px 20px; } }
@@ -142,7 +147,13 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
    final). A máscara elíptica chega a transparente antes das bordas da caixa: nenhum recorte retangular. O desfoque é
    medido no tamanho final da tela: menor no celular, maior no computador largo. Acima da cor de ambientação do setor
    (::after, z 1) e abaixo da área de toque (z 2, depois no documento), da interface e da camada do Jurídico (z 3). */
-.palco { --leitura-desfoque: 3px; }
+/* Registradas para poderem esmaecer: a cor do véu e o desfoque (recalibrados com o foco aceso) e o halo das letras
+   (entra e sai com o foco). Sem @property (navegador antigo), mudam de uma vez, como antes. */
+@property --leitura-cor { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --leitura-desfoque { syntax: '<length>'; inherits: true; initial-value: 3px; }
+@property --halo { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --halo-suave { syntax: '<color>'; inherits: true; initial-value: transparent; }
+.palco { --leitura-desfoque: 3px; } /* base pela largura; o JS calibra no pouso (3–5 px, textura do fundo e tema) */
 .palco-leitura { position: absolute; z-index: 2; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0; visibility: hidden;
   --leitura-cor: color-mix(in srgb, var(--fundo) var(--leitura-veu, 24%), transparent);
   /* A caixa fica dentro do palco (o JS a recorta); a elipse, centrada no texto, vem em px: "rx ry at x y". */
@@ -153,7 +164,9 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   mask-image: radial-gradient(var(--leitura-elipse, closest-side), #000 0, #000 68%, rgba(0, 0, 0, .8) 78%, rgba(0, 0, 0, .38) 89%, transparent 100%);
   -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
   transition: opacity .25s ease, visibility 0s linear .25s; }
-.palco-leitura[data-ativa="true"] { opacity: 1; visibility: visible; transition: opacity .25s ease; }
+/* acesa: só a opacidade entra (os valores calibrados já estão lá); recalibrações com o foco aceso esmaecem o véu e o
+   desfoque em vez de pular */
+.palco-leitura[data-ativa="true"] { opacity: 1; visibility: visible; transition: opacity .25s ease, --leitura-cor .25s ease, --leitura-desfoque .25s ease; }
 /* reforço local: o mesmo véu, mais denso, só atrás de uma linha que o véu da elipse não deixa legível (o JS calibra) */
 .leitura-reforco { position: absolute; pointer-events: none; --reforco-cor: color-mix(in srgb, var(--fundo) var(--reforco-veu, 0%), transparent);
   background: var(--reforco-cor);
@@ -164,21 +177,27 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
    Os atalhos (.chegada-acao) têm cor e fundo próprios e não mudam. */
 :root, [data-tema="claro"] { --leitura-texto-inv: #F8F5EF; --leitura-texto2-inv: #E6E1D7; --leitura-fundo-inv: #121318; --leitura-verm-inv: #FFA295; }
 [data-tema="escuro"] { --leitura-texto-inv: #16171B; --leitura-texto2-inv: #33353C; --leitura-fundo-inv: #F6F2E9; --leitura-verm-inv: #A3231A; }
-.chegada, .central-titulo { transition: color .25s ease; }
+.chegada, .central-titulo { transition: color .25s ease, --halo .25s ease, --halo-suave .25s ease; }
 .chegada[data-polaridade="invertida"], .central-titulo[data-polaridade="invertida"] { color: var(--leitura-texto-inv); --chegada-texto2: var(--leitura-texto2-inv); --chegada-verm: var(--leitura-verm-inv); }
 .central-titulo[data-polaridade="invertida"] :is(.sobre, .operacoes-rotulo) { color: var(--leitura-texto2-inv); }
 .palco-leitura[data-polaridade="invertida"] { --leitura-cor: color-mix(in srgb, var(--leitura-fundo-inv) var(--leitura-veu, 24%), transparent); }
 /* halo das letras: a cor do véu colada ao traço (1 e 3 px) e suave em volta (8 e 16 px) — legível sobre fundo misto sem
-   manchar a cena; entra e sai com o foco */
-.chegada, .central-titulo { --halo: color-mix(in srgb, var(--fundo) 90%, transparent); --halo-suave: color-mix(in srgb, var(--fundo) 50%, transparent); }
-.chegada[data-polaridade="invertida"], .central-titulo[data-polaridade="invertida"] { --halo: color-mix(in srgb, var(--leitura-fundo-inv) 86%, transparent); --halo-suave: color-mix(in srgb, var(--leitura-fundo-inv) 46%, transparent); }
-.chegada *, .central-titulo * { transition: text-shadow .25s ease; }
-/* na linha com halo, o texto secundário usa a cor principal (a hierarquia fica pelo tamanho) e um contorno contínuo
-   de ~1,5 px da cor do véu é pintado POR TRÁS das letras (paint-order), mais as sombras suaves em volta */
-.leitura-halo, .leitura-halo * { color: var(--leitura-halo-texto, var(--texto)) !important; -webkit-text-stroke: 3px var(--halo); paint-order: stroke fill;
+   manchar a cena. Entra e sai com o foco (data-leitura="acesa" no texto, posto pelo JS junto com a camada): --halo e
+   --halo-suave esmaecem de/para transparente em .25 s, e com eles o contorno e as sombras. */
+.chegada, .central-titulo { --halo: transparent; --halo-suave: transparent; }
+.chegada[data-leitura="acesa"], .central-titulo[data-leitura="acesa"] { --halo: color-mix(in srgb, var(--fundo) 90%, transparent); --halo-suave: color-mix(in srgb, var(--fundo) 50%, transparent); }
+.chegada[data-leitura="acesa"][data-polaridade="invertida"], .central-titulo[data-leitura="acesa"][data-polaridade="invertida"] { --halo: color-mix(in srgb, var(--leitura-fundo-inv) 86%, transparent); --halo-suave: color-mix(in srgb, var(--leitura-fundo-inv) 46%, transparent); }
+/* as cores das linhas (polaridade, texto secundário com halo) também mudam com transição */
+.chegada *, .central-titulo * { transition: color .25s ease; }
+/* durante a medição das cores (calibrarLeitura) nada transiciona: a cor lida é a do estado pedido */
+.leitura-medindo, .leitura-medindo * { transition: none !important; }
+/* na linha com halo, um contorno contínuo de ~1,5 px da cor do véu é pintado POR TRÁS das letras (paint-order), mais as
+   sombras suaves em volta; com o foco aceso, o texto secundário usa a cor principal (a hierarquia fica pelo tamanho) */
+.leitura-halo, .leitura-halo * { -webkit-text-stroke: 3px var(--halo); paint-order: stroke fill;
   text-shadow: 0 0 2px var(--halo), 0 0 4px var(--halo), 0 0 8px var(--halo-suave), 0 0 14px var(--halo-suave); }
+[data-leitura="acesa"] :is(.leitura-halo, .leitura-halo *) { color: var(--leitura-halo-texto, var(--texto)) !important; }
 .chegada[data-polaridade="invertida"], .central-titulo[data-polaridade="invertida"] { --leitura-halo-texto: var(--leitura-texto-inv); }
-.leitura-halo .verm, .leitura-halo.verm, .leitura-halo .verm b { color: var(--chegada-verm) !important; }
+[data-leitura="acesa"] :is(.leitura-halo .verm, .leitura-halo.verm, .leitura-halo .verm b) { color: var(--chegada-verm) !important; }
 .palco-leitura[data-polaridade="invertida"] .leitura-reforco { --reforco-cor: color-mix(in srgb, var(--leitura-fundo-inv) var(--reforco-veu, 0%), transparent); }
 /* atalhos do setor no quadro de chegada: nítidos, com alvo de 44 px e escuta própria (a .chegada não recebe toques) */
 .chegada-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; pointer-events: auto; }
@@ -187,7 +206,11 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   font-weight: 600; font-size: .875rem; text-decoration: none; white-space: nowrap; box-shadow: var(--sombra-cartao); }
 @media (hover: hover) { .chegada-acao:hover { background: var(--sup); border-color: var(--texto3); } }
 .chegada-acao:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; border-radius: 999px; }
-.chegada.entrando .chegada-acoes { animation: chegar-dado .7s cubic-bezier(.2, .7, .2, 1) .55s both; }
+/* Chegada (central360.js: chegarAoSetor): desde o clique ('chegando') só os atalhos aparecem — e já respondem —; ordem,
+   nome e dado esperam a desaceleração da câmera ('entrando') e entram com ela, não com o clique. O espaço do texto fica
+   reservado (opacidade), então os atalhos não pulam quando ele entra. */
+.chegada.chegando:not(.entrando):not(.entrou) > :not(.chegada-acoes) { opacity: 0; }
+.chegada.chegando .chegada-acoes { animation: chegar-dado .45s cubic-bezier(.2, .7, .2, 1) both; }
 @media (max-width: 759px) {
   .chegada-acoes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
   .chegada-acoes:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -211,9 +234,10 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .chegada-obra { font-size: .875rem; color: var(--chegada-texto2); }
 .chegada.entrando .chegada-nome { animation: chegar-nome .9s cubic-bezier(.2, .7, .2, 1) both; }
 .chegada.entrando .chegada-ordem { animation: chegar-nome .7s cubic-bezier(.2, .7, .2, 1) both; }
-.chegada.entrando .chegada-dado { animation: chegar-dado .8s cubic-bezier(.2, .7, .2, 1) .45s both; }
+/* o dado logo atrás do nome, ainda na desaceleração (começa ~0,55 s antes do pouso) */
+.chegada.entrando .chegada-dado { animation: chegar-dado .8s cubic-bezier(.2, .7, .2, 1) .25s both; }
 /* Obras: aprovado, pago e saldo entram juntos durante o recuo da câmera */
-.chegada.entrando .tres-valores > * { animation: chegar-dado .7s cubic-bezier(.2, .7, .2, 1) .35s both; }
+.chegada.entrando .tres-valores > * { animation: chegar-dado .7s cubic-bezier(.2, .7, .2, 1) .2s both; }
 @keyframes chegar-nome { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
 @keyframes chegar-dado { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 .palco-cena { transition: transform .25s ease; transform: translateX(calc(var(--arrasto, 0) * 6%)); }
@@ -282,7 +306,7 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 @media (min-width: 760px) {
   .central360, .tela-setor.com-palco { --palco-h: min(70vh, 680px); }
   .palco-lugar { position: relative; top: auto; margin: -16px 0 0; border-radius: 0 0 20px 20px; }
-  .palco-cena > img, .palco-cena > video { object-position: 50% 40%; }
+  .palco-cena > img, .palco-cena > video, .palco-cena > canvas.vista-congelado { object-position: 50% 40%; }
   .central-titulo { left: 24px; top: 20px; } .central-titulo h1 { font-size: 2.5rem; }
   .palco-ui { left: 20px; right: 20px; top: 20px; bottom: auto; justify-content: flex-end; }
   .palco-ui .giro { position: absolute; left: 0; right: 0; top: calc(var(--palco-h) * .42); justify-content: space-between; pointer-events: none; }
@@ -336,5 +360,5 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 }
 @media (min-width: 1280px) { .palco { --leitura-desfoque: 5px; } }
 @media (prefers-reduced-motion: reduce) {
-  .chegada.entrando *, .corpo-setor, .palco-cena, .vista-quadro, .vista-quadro.sobre, .vista-video, .setores-360, .ficha-unidade, .palco-leitura { animation: none !important; transition: none !important; }
+  .chegada.entrando *, .chegada.chegando *, .corpo-setor, .palco-cena, .vista-quadro, .vista-quadro.sobre, .vista-video, .palco-cena > canvas.vista-congelado, .setores-360, .ficha-unidade, .palco-leitura { animation: none !important; transition: none !important; }
 }

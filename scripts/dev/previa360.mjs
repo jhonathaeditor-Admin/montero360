@@ -4,6 +4,9 @@
 //   1. supabase local no ar, `npm run mes-ficticio && node scripts/dev/vitrine-iphone.mjs --so-dados`, `npm run dev`
 //   2. node scripts/dev/previa360.mjs            (grava e monta em saida/previa360/)
 //      node scripts/dev/previa360.mjs --so-montar (só recopia os arquivos, reaproveitando a gravação)
+//   A página de entrada (entrega360.mjs) leva o que já estiver em saida/: renders mestres, gravações (saida/gravacao/:
+//   salas-*-claro da rodada 2 e central360-*-claro da rodada 1), pares antes/depois (saida/comparacao-leitura/ e
+//   saida/comparacao-selecao/: rodar antes scripts/dev/comparar-leitura.mjs e comparar-selecao.mjs) e a câmera C.
 //
 // O que funciona na prévia: navegar por tudo o que foi visitado na gravação (Central, setores, abas, registros), girar
 // o condomínio, Explorar, chegadas, gesto lateral, qualidade Leve/Alta, Jurídico (busca e toque; histórico das unidades
@@ -178,8 +181,14 @@ function montar() {
   // aviso permanente: prévia com dados fictícios
   html = html.replace('</body>', '<div style="position:fixed;right:8px;bottom:calc(var(--atalhos-h, 0px) + 8px + env(safe-area-inset-bottom));z-index:30;font:600 11px/1.3 system-ui,sans-serif;padding:3px 8px;border-radius:999px;background:#c2410c;color:#fff;pointer-events:none">Prévia · dados fictícios · nada é gravado</div>\n</body>');
   writeFileSync(join(SAIDA, 'v2/index.html'), html);
-  // página de entrada: abrir a Central, renders mestres, gravação e câmera C (sem material privado)
-  return montarEntrega(SAIDA).then((r) => console.log(`prévia montada em ${SAIDA} (${Object.keys(g.respostas).length} respostas gravadas; entrada: ${r.mestres} mestres, ${r.videos} gravações${r.percurso ? ', percurso' : ''})`));
+  // página de entrada: abrir a Central, renders mestres, gravações, antes/depois e câmera C (sem material privado)
+  return montarEntrega(SAIDA).then((r) => {
+    // o visualizador de artefatos aceita até 512 arquivos: avisa (não corta nada) quando a prévia passa disso
+    const contar = (d) => readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? contar(join(d, e.name)) : 1), 0);
+    const n = contar(SAIDA);
+    if (n > 512) console.warn(`ATENÇÃO: a prévia tem ${n} arquivos (o visualizador de artefatos aceita até 512): v2/cena/leve tem ${contar(join(SAIDA, 'v2/cena/leve'))}`);
+    return r;
+  }).then((r) => console.log(`prévia montada em ${SAIDA} (${Object.keys(g.respostas).length} respostas gravadas; entrada: ${r.mestres} mestres, ${r.videos} gravações, ${r.comparacoes} imagens antes/depois${r.percurso ? ', percurso' : ''})`));
 }
 
 if (!soMontar) await gravar();

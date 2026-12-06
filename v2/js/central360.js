@@ -58,6 +58,28 @@ const mb = (bytes) => `${(bytes / 1048576).toLocaleString('pt-BR', { maximumFrac
 
 // ---------------------------------------------------------------------------------------------------------------
 // Vista LEVE: quadros da órbita carregados por proximidade do ângulo atual; vídeos para as tomadas.
+//
+// Camadas da .palco-cena, de baixo para cima: a vista da órbita, o quadro final (repouso) de uma tomada, os dois
+// vídeos (buffer duplo das sequências) e o quadro congelado. O quadro final só acende no POUSO real (por baixo do
+// último quadro do vídeo, que é o mesmo) — nunca por baixo de um vídeo em curso, onde um quadro sem pintura o deixaria
+// à mostra no meio do voo. Um trecho interrompido (outro destino, Central) congela o último quadro decodificado num
+// canvas por cima de tudo, e a chegada seguinte dissolve a partir dele: o destino abandonado não acende.
+//
+// Quanto antes do fim do ÚLTIMO trecho de uma chegada o título e o dado entram: o evento 'desacelerando' na .palco-cena
+// (chegarAoSetor escuta). É quando a câmera desacelera para o pouso; o 3D em alta dispara o mesmo evento no mesmo
+// elemento quando faltam esses segundos da animação da tomada. Sem vídeo (ou com movimento reduzido), na hora.
+export const DESACELERACAO = 0.8;
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Para um vídeo e o deixa vazio (sem quadro nem pôster: transparente). */
+function limparVideo(v) {
+  v.onended = v.onerror = null; v.pause(); v.classList.remove('tocando', 'emenda');
+  v.removeAttribute('src'); v.removeAttribute('poster'); v.load();
+}
+/** `fn` no primeiro quadro de `v` apresentado na tela (rVFC; sem ele, no quadro seguinte ao 'playing'). */
+function aoPrimeiroQuadro(v, fn) {
+  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => fn());
+  else v.addEventListener('playing', () => requestAnimationFrame(() => fn()), { once: true });
+}
 class VistaLeve {
   constructor(caixa) {
     this.caixa = caixa; this.modo = 'leve';
@@ -68,8 +90,12 @@ class VistaLeve {
     // segundo vídeo (buffer duplo): o trecho seguinte de uma sequência já carregado e parado no 1º quadro
     this.video2 = h('video', { class: 'vista-video', muted: true, playsInline: true, preload: 'auto', 'aria-hidden': 'true', tabindex: '-1', disablepictureinpicture: '' });
     this.video2.setAttribute('muted', ''); this.video2.setAttribute('playsinline', '');
-    caixa.append(this.img, this.sobre, this.video, this.video2);
-    this.cache = new Map(); this.i = 0; this.base = ''; this.atual = null; this.encerrar = null;
+    // quadro congelado: o que estava na tela quando um trecho foi interrompido (ou no pouso, até o quadro final decodificar)
+    this.congelado = h('canvas', { class: 'vista-congelado', 'aria-hidden': 'true', width: 0, height: 0 });
+    caixa.append(this.img, this.sobre, this.video, this.video2, this.congelado);
+    // atual: a tomada cujo repouso está na tela (null em movimento); vez: conta os pedidos (um pouso que termina depois
+    // de outro pedido não mexe no que já é do pedido novo)
+    this.cache = new Map(); this.i = 0; this.base = ''; this.atual = null; this.encerrar = null; this.vez = 0; this.tCongelado = 0;
     this.atualizarBase();
   }
   atualizarBase() {
@@ -126,92 +152,195 @@ class VistaLeve {
     for (let s = 1; s <= n; s++) { await this.mostrar(ini + s * sinal); await new Promise((r) => setTimeout(r, passo)); }
     this.carregarZona();
   }
-  /** Toca uma tomada pré-renderizada; resolve no fim (ou quando cancelada). O quadro final fica por baixo. */
-  /** Mostra o quadro final (repouso) de uma tomada, sem movimento. Devolve false se ele não existe. */
+  /**
+   * Mostra o quadro final (repouso) de uma tomada, sem movimento. Devolve false se ele não existe. Um quadro congelado
+   * por cima (trecho interrompido) dissolve assim que o quadro final estiver decodificado.
+   */
   mostrarFinal(nome) {
     const a = ativosAtuais();
     if (a && !a.tomadas?.[nome]) return false;
-    this.atual = nome;
+    this.vez++; this.atual = nome;
+    // por baixo de um quadro congelado, o quadro final entra na hora (o congelado é que dissolve)
+    this.sobre.classList.toggle('na-hora', this.congelado.classList.contains('ativo'));
     this.sobre.src = `${this.base}${nome}-final.webp`; this.sobre.classList.add('pronto');
+    this.sobre.decode().catch(() => {}).then(() => { if (this.atual === nome) this.dissolverCongelado(); });
     return true;
   }
-  tocar(nome, { cancelar, direto } = {}) {
+  /**
+   * Congela o que está na tela (o vídeo visível de cima, com quadro decodificado) num canvas por cima da cena. Devolve
+   * false se nenhum vídeo tem quadro (ainda no pôster, que é o mesmo que está por baixo). Com `teto`, dissolve sozinho
+   * depois de um tempo, se nenhuma chegada o fizer antes.
+   */
+  congelar({ teto = true } = {}) {
+    const v = [this.video2, this.video].find((x) => x.classList.contains('tocando') && x.readyState >= 2 && x.videoWidth);
+    if (!v) return false;
+    const c = this.congelado;
+    try {
+      if (c.width !== v.videoWidth || c.height !== v.videoHeight) { c.width = v.videoWidth; c.height = v.videoHeight; }
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    } catch { return false; }
+    c.classList.add('ativo');
+    clearTimeout(this.tCongelado);
+    if (teto) this.tCongelado = setTimeout(() => this.dissolverCongelado(), 2500);
+    return true;
+  }
+  /** Dissolve o quadro congelado (.25 s no CSS) para o que já está por baixo. */
+  dissolverCongelado() { clearTimeout(this.tCongelado); this.congelado.classList.remove('ativo'); }
+  /** Avisa a desaceleração (o título e o dado entram): evento 'desacelerando' na .palco-cena. */
+  avisarDesaceleracao(nome) { this.caixa.dispatchEvent(new CustomEvent('desacelerando', { detail: { tomada: nome } })); }
+  /**
+   * Vigia o vídeo `v` (o ÚLTIMO trecho de uma chegada) e avisa a desaceleração quando faltam DESACELERACAO s para o fim,
+   * uma vez. `agora()` avisa já (se ainda não avisou: fim sem o aviso); `cancelar()` desiste (trecho interrompido).
+   */
+  vigiarDesaceleracao(v, nome) {
+    let feito = false;
+    const perto = (t) => Number.isFinite(v.duration) && v.duration - t <= DESACELERACAO + 0.02;
+    const avisar = () => { if (feito) return; feito = true; v.removeEventListener('timeupdate', aoTempo); this.avisarDesaceleracao(nome); };
+    const aoTempo = () => { if (perto(v.currentTime)) avisar(); };
+    if (v.requestVideoFrameCallback) {
+      const quadro = (_, m) => { if (feito) return; if (perto(m.mediaTime)) avisar(); else v.requestVideoFrameCallback(quadro); };
+      v.requestVideoFrameCallback(quadro);
+    } else v.addEventListener('timeupdate', aoTempo);
+    return { agora: avisar, cancelar: () => { feito = true; v.removeEventListener('timeupdate', aoTempo); } };
+  }
+  /**
+   * Pouso de um trecho (fim real, ou vídeo que falhou/travou): o quadro que está na tela fica congelado por cima, o
+   * quadro final acende por baixo e, decodificado, o congelado dissolve para ele (no fim real são o mesmo quadro).
+   * Sem o quadro final, o último quadro do vídeo fica no lugar. `vez`: se outro pedido chegou nesse meio-tempo, o
+   * repouso e o congelado já são dele; os vídeos só são limpos se nenhum trecho novo os estiver usando.
+   */
+  async concluir(videos, final, vez) {
+    const congelou = this.congelar({ teto: false });
+    // o quadro final entra na hora, por baixo do congelado (sem esmaecer: a vista da órbita não aparece no meio)
+    this.sobre.src = `${this.base}${final}-final.webp`; this.sobre.classList.add('pronto', 'na-hora');
+    const ok = await Promise.race([this.sobre.decode().then(() => true, () => false), espera(900).then(() => false)]);
+    if (vez !== this.vez && this.encerrar) return;
+    for (const v of videos) limparVideo(v);
+    delete this.caixa.dataset.clip;
+    if (vez !== this.vez) return;
+    if (ok) { this.atual = final; this.dissolverCongelado(); } else if (!congelou) this.dissolverCongelado();
+  }
+  /**
+   * Trecho interrompido (outro destino, Central, troca de qualidade): congela o quadro na tela, apaga o quadro final por
+   * baixo (o destino abandonado não aparece nem ao dissolver) e limpa os vídeos.
+   */
+  interromper(videos) {
+    if (this.congelar()) { this.atual = null; this.sobre.classList.remove('pronto', 'na-hora'); }
+    for (const v of videos) limparVideo(v);
+    delete this.caixa.dataset.clip;
+  }
+  /**
+   * Toca uma tomada pré-renderizada; resolve no fim (ou quando cancelada). Sem vídeo (`direto`, ainda não renderizado,
+   * movimento reduzido), vai direto ao quadro final. `final`: o repouso mostrado no pouso (por padrão, o da própria
+   * tomada; numa ligação entre salas, o repouso comum da sala de destino, que é a mesma pose).
+   */
+  tocar(nome, { cancelar, direto, final = nome } = {}) {
     return new Promise((ok) => {
+      this.vez++;
       const a = ativosAtuais();
-      if (a && !a.tomadas?.[nome]) { ok('sem-video'); return; } // ainda não renderizada: fica onde está
-      const fim = `${this.base}${nome}-final.webp`;
-      this.atual = nome;
-      this.sobre.src = fim; this.sobre.classList.add('pronto');
-      if (direto) { ok('direto'); return; }
-      if (a && !a.tomadas[nome].video) { ok('sem-video'); return; } // só o quadro final existe (ainda sem vídeo)
-      if (movimentoReduzido()) { this.caixa.classList.add('em-repouso'); ok('reduzido'); return; }
-      const v = this.video;
-      let feito = false;
-      const encerrar = (motivo) => { if (feito) return; feito = true; this.encerrar = null; clearTimeout(teto); v.pause(); v.classList.remove('tocando'); v.removeAttribute('src'); v.load(); delete this.caixa.dataset.clip; ok(motivo); };
-      this.encerrar?.('substituido'); this.encerrar = encerrar;
-      const teto = setTimeout(() => encerrar('tempo'), 20000); // vídeo que trava sem erro: o quadro final já está por baixo
+      // ainda não renderizada: fica onde está
+      if (a && !a.tomadas?.[nome]) { this.dissolverCongelado(); this.avisarDesaceleracao(nome); ok('sem-video'); return; }
+      const semVideo = direto ? 'direto' : a && !a.tomadas[nome].video ? 'sem-video' : movimentoReduzido() ? 'reduzido' : null;
+      if (semVideo) {
+        this.encerrar?.('substituido');
+        if (semVideo === 'reduzido') this.caixa.classList.add('em-repouso');
+        this.mostrarFinal(final);
+        this.avisarDesaceleracao(nome); ok(semVideo); return;
+      }
+      this.encerrar?.('substituido');
+      const v = this.video, vez = ++this.vez;
+      let feito = false, vigia = null;
+      const encerrar = (motivo) => {
+        if (feito) return; feito = true; this.encerrar = null; clearTimeout(teto);
+        if (motivo === 'cancelado' || motivo === 'substituido' || motivo === 'destruida') { vigia?.cancelar(); this.interromper([v]); ok(motivo); return; }
+        if (vigia) vigia.agora(); else this.avisarDesaceleracao(nome); // o pouso: o título entra, no máximo agora
+        this.concluir([v], final, vez).then(() => ok(motivo));
+      };
+      this.encerrar = encerrar;
+      const teto = setTimeout(() => encerrar('tempo'), 20000); // vídeo que trava sem erro: vai ao quadro final
       cancelar?.addEventListener('abort', () => encerrar('cancelado'), { once: true });
       v.onended = () => encerrar('fim'); v.onerror = () => encerrar('sem-video');
       v.poster = `${this.base}${nome}-inicio.webp`;
       v.src = `${this.base}${nome}.mp4`;
       v.classList.add('tocando'); this.caixa.dataset.clip = nome;
+      vigia = this.vigiarDesaceleracao(v, nome);
+      // o primeiro quadro pintado: a câmera saiu do repouso anterior; o congelado (trecho interrompido) dissolve para ele
+      aoPrimeiroQuadro(v, () => { if (!feito) { this.atual = null; this.dissolverCongelado(); } });
       v.play().catch(() => encerrar('sem-video'));
     });
   }
   /**
    * Toca uma sequência de tomadas sem emenda visível (buffer duplo): enquanto a primeira toca, a segunda já está
-   * carregada e parada no 1º quadro — que é o último da anterior. A troca acontece no primeiro quadro pintado do vídeo
-   * seguinte, sem transição (nada do quadro final por baixo aparece). Resolve como tocar().
+   * carregada e parada no 1º quadro — que é o último da anterior —, com esse quadro (-inicio.webp) como pôster. A troca
+   * acontece no primeiro quadro pintado do vídeo seguinte (requestVideoFrameCallback), por cima e sem transição; o
+   * primeiro só sai no quadro de animação seguinte, com o segundo já pintado. Nada do quadro final aparece antes do
+   * pouso (ele só acende no fim). A desaceleração é avisada pelo segundo trecho. Resolve como tocar().
    */
-  tocarSequencia(nomes, { cancelar } = {}) {
+  tocarSequencia(nomes, { cancelar, final = nomes[1] } = {}) {
     const [n1, n2] = nomes;
     return new Promise((ok) => {
       const a = ativosAtuais();
-      if (a && (!a.tomadas?.[n1]?.video || !a.tomadas?.[n2]?.video)) { this.tocar(n2, { cancelar }).then(ok); return; }
-      this.atual = n2;
-      this.sobre.src = `${this.base}${n2}-final.webp`; this.sobre.classList.add('pronto');
-      const v1 = this.video, v2 = this.video2;
-      let feito = false;
-      const limpar = (v) => { v.onended = v.onerror = null; v.pause(); v.classList.remove('tocando', 'emenda'); v.removeAttribute('src'); v.removeAttribute('poster'); v.load(); };
-      const encerrar = (motivo) => { if (feito) return; feito = true; this.encerrar = null; clearTimeout(teto); limpar(v1); limpar(v2); delete this.caixa.dataset.clip; ok(motivo); };
-      this.encerrar?.('substituido'); this.encerrar = encerrar;
+      if (a && (!a.tomadas?.[n1]?.video || !a.tomadas?.[n2]?.video)) { this.tocar(n2, { cancelar, final }).then(ok); return; }
+      this.encerrar?.('substituido');
+      const v1 = this.video, v2 = this.video2, vez = ++this.vez;
+      let feito = false, vigia = null;
+      const encerrar = (motivo) => {
+        if (feito) return; feito = true; this.encerrar = null; clearTimeout(teto);
+        if (motivo === 'cancelado' || motivo === 'substituido' || motivo === 'destruida') { vigia?.cancelar(); this.interromper([v1, v2]); ok(motivo); return; }
+        if (vigia) vigia.agora(); else this.avisarDesaceleracao(n2);
+        this.concluir([v1, v2], final, vez).then(() => ok(motivo));
+      };
+      this.encerrar = encerrar;
       const teto = setTimeout(() => encerrar('tempo'), 25000);
       cancelar?.addEventListener('abort', () => encerrar('cancelado'), { once: true });
       v1.onerror = () => encerrar('sem-video'); v2.onerror = () => encerrar('sem-video');
-      v2.src = `${this.base}${n2}.mp4`; v2.load();
+      v2.poster = `${this.base}${n2}-inicio.webp`; v2.src = `${this.base}${n2}.mp4`; v2.load();
       v1.onended = () => {
         if (feito) return;
-        v2.play().then(() => {
-          const trocar = () => { if (feito) return; v1.classList.add('emenda'); v2.classList.add('emenda', 'tocando'); v1.classList.remove('tocando'); this.caixa.dataset.clip = n2; };
-          if (v2.requestVideoFrameCallback) v2.requestVideoFrameCallback(trocar); else trocar();
-        }).catch(() => encerrar('sem-video'));
+        vigia = this.vigiarDesaceleracao(v2, n2);
+        aoPrimeiroQuadro(v2, () => {
+          if (feito) return;
+          v2.classList.add('emenda', 'tocando'); this.caixa.dataset.clip = n2;
+          requestAnimationFrame(() => { if (!feito) { v1.classList.add('emenda'); v1.classList.remove('tocando'); } });
+        });
+        v2.play().catch(() => encerrar('sem-video'));
       };
       v2.onended = () => encerrar('fim');
       v1.poster = `${this.base}${n1}-inicio.webp`; v1.src = `${this.base}${n1}.mp4`;
       v1.classList.add('tocando'); this.caixa.dataset.clip = n1;
+      aoPrimeiroQuadro(v1, () => { if (!feito) { this.atual = null; this.dissolverCongelado(); } });
       v1.play().catch(() => encerrar('sem-video'));
     });
   }
-  /** Sai do quadro final de um setor de volta à vista da órbita por baixo (dissolve curto). */
+  /** Sai do quadro final que está na tela (repouso de um setor) de volta à vista da órbita por baixo (dissolve curto). */
   async voltarAOrbita() {
-    if (!this.atual) return;
+    if (!this.sobre.classList.contains('pronto')) return;
     this.atual = null;
-    this.sobre.classList.remove('pronto');
+    this.sobre.classList.remove('pronto', 'na-hora');
     await new Promise((r) => setTimeout(r, movimentoReduzido() ? 0 : 200));
   }
   /**
-   * Chegada a uma sala (Administrativo, Manutenções) no modo leve: parte da vista da órbita que está na tela. Gira até
-   * o início de arco pré-renderizado mais próximo (no máximo 12°, ~0,15 s), toca o arco desse início e, emendado, o
-   * trecho comum até a porta e o pouso. Vindo de outro setor, dissolve antes para a vista da órbita de onde a pessoa
-   * saiu. Sem os arcos (ainda não renderizados): o trecho comum, como antes.
+   * Chegada a uma sala (Administrativo, Manutenções) no modo leve.
+   *  • Da OUTRA sala, em repouso nela (this.atual = 'chegada-<outra>'), com a ligação pré-renderizada no manifesto
+   *    ('chegada-<setor>-de-<outra>': do repouso de uma sala, saindo pela porta, até o repouso da outra): toca a ligação
+   *    direto, sem voltar à órbita — como no 3D em alta. O pouso mostra o repouso comum da sala ('chegada-<setor>'), que
+   *    é a mesma pose, para o resto (foco de leitura, tema, próxima ligação) não distinguir os caminhos. Sem a ligação
+   *    no manifesto (ainda não renderizada), como abaixo.
+   *  • Da órbita: parte da vista que está na tela. Gira até o início de arco pré-renderizado mais próximo (no máximo
+   *    12°, ~0,15 s), toca o arco desse início e, emendado, o trecho comum até a porta e o pouso. Vindo de outro setor,
+   *    dissolve antes para a vista da órbita de onde a pessoa saiu. Sem os arcos (ainda não renderizados): o trecho
+   *    comum, como antes.
    */
   async chegarSala(setor, { cancelar } = {}) {
     const comum = `chegada-${setor}`;
     if (movimentoReduzido()) return this.tocar(comum, { cancelar });
+    this.vez++;
+    const outra = setor === 'administrativo' ? 'manutencoes' : 'administrativo', ligacao = `${comum}-de-${outra}`;
+    const a = ativosAtuais();
+    if (this.atual === `chegada-${outra}` && a?.tomadas?.[ligacao]?.video) return this.tocar(ligacao, { cancelar, final: comum });
     await this.voltarAOrbita();
     if (cancelar?.aborted) return 'cancelado';
     const k = (Math.round(this.i / PASSO_ARCO) * PASSO_ARCO) % PASSOS, arco = `${comum}-de-${String(k).padStart(2, '0')}`;
-    const a = ativosAtuais();
     if (a && !a.tomadas?.[arco]?.video) return this.tocar(comum, { cancelar });
     await this.girarPara(k / PASSOS, { duracao: 160 });
     if (cancelar?.aborted) return 'cancelado';
@@ -219,19 +348,25 @@ class VistaLeve {
   }
   /**
    * Tomadas que começam na vista aérea do ângulo 0 (Jurídico, Obras): gira até lá passando pelas vistas intermediárias
-   * (sem pular para a câmera padrão) e então toca. Vindo de outro setor, dissolve antes para a órbita.
+   * (sem pular para a câmera padrão) e então toca. Vindo de outro setor, dissolve antes para a órbita (e um trecho
+   * interrompido congelado dissolve junto, para o giro ficar à vista).
    */
   async chegarDaOrbita(nome, { cancelar } = {}) {
     if (movimentoReduzido()) return this.tocar(nome, { cancelar });
+    this.vez++;
     await this.voltarAOrbita();
     if (cancelar?.aborted) return 'cancelado';
     let d = ((0 - this.i) % PASSOS + PASSOS) % PASSOS; if (d > PASSOS / 2) d -= PASSOS;
-    if (d) await this.girarPara(0, { duracao: Math.min(520, 18 * Math.abs(d)) });
+    if (d) { this.dissolverCongelado(); await this.girarPara(0, { duracao: Math.min(520, 18 * Math.abs(d)) }); }
     if (cancelar?.aborted) return 'cancelado';
     return this.tocar(nome, { cancelar });
   }
-  repouso() { this.encerrar?.('substituido'); this.atual = null; this.sobre.classList.remove('pronto'); this.sobre.removeAttribute('src'); this.caixa.style.translate = ''; this.caixa.style.scale = ''; }
-  destruir() { this.encerrar?.('destruida'); this.video.pause(); this.video2.pause(); delete this.caixa.dataset.clip; this.caixa.replaceChildren(); }
+  repouso() {
+    this.vez++; this.encerrar?.('substituido'); this.atual = null; this.sobre.classList.remove('pronto', 'na-hora'); this.sobre.removeAttribute('src');
+    this.caixa.style.translate = ''; this.caixa.style.scale = '';
+    this.dissolverCongelado(); // um trecho interrompido no caminho dissolve para a vista da órbita
+  }
+  destruir() { this.encerrar?.('destruida'); clearTimeout(this.tCongelado); this.video.pause(); this.video2.pause(); delete this.caixa.dataset.clip; this.caixa.replaceChildren(); }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -300,16 +435,35 @@ export function novaTrajetoria() {
 // valor em alerta sobre um trecho escuro) ganha um reforço local, mais denso, só atrás dela. É composição depois do
 // render (backdrop-filter): vale igual para o quadro/vídeo do Leve e o canvas do 3D em alta, e o texto, os botões e os
 // marcadores ficam por cima, nítidos. Parado, nada é redesenhado a cada quadro.
-// Girar, mover a câmera, trocar de setor, Explorar ou voltar à Central retiram o efeito suavemente (≈250 ms); o arrasto
-// lateral que só desloca a cena o suspende e ele volta no fim do gesto.
+// Decisão (Leve): o mesmo backdrop-filter em tempo real sobre o quadro final, e não um quadro final já tratado
+// (desfocado e com véu atrás do texto, gerado no render). Motivos: (1) um caminho só nos dois níveis — o 3D em alta não
+// tem quadro pronto, e o mesmo código calibra, posiciona e retira o efeito; (2) nenhum ativo a mais por tomada, tema e
+// formato (o texto sobre a cena varia com o dado, a largura e o texto ampliado: um quadro tratado teria de supor onde
+// ele fica, e erraria quando o dado muda ou quebra em mais linhas); (3) com a câmera parada a camada é composta uma vez
+// e nada é redesenhado a cada quadro, então o custo é o de um filtro estático, não o de uma animação.
+// Girar, mover a câmera, trocar de setor, Explorar ou voltar à Central retiram o efeito suavemente (≈250 ms: a camada,
+// o halo das letras e a polaridade esmaecem juntos); o arrasto lateral que só desloca a cena o suspende e ele volta no
+// fim do gesto. Na entrada, a camada só acende depois da 1ª calibragem (ou num teto curto), já com o véu do pouso.
 const POUSO = new Set(['fim', 'direto', 'reduzido', 'sem-video']);
-// fração mínima e máxima do véu da cor de fundo, por tema: o véu da elipse é só uma correção leve de luminância (os
-// contornos da cena continuam reconhecíveis); o que ele não resolve fica com o halo junto das letras (HALO)
-const VEU = { claro: [0.08, 0.4], escuro: [0.1, 0.42] };
-// Halo das letras (text-shadow da cor do véu, nítido junto do traço e suave em volta) numa linha que o véu da elipse
-// não deixa legível: no contorno das letras equivale a ~80% de véu. Só se nem isso bastar entra o reforço local.
-const HALO = 0.8;
+// Véu da elipse, por tema: só uma correção leve de luminância, e só quando alguma linha pede (0 quando todas já passam).
+// O teto fica baixo — os contornos da cena continuam reconhecíveis e a elipse não vira uma mancha leitosa —; o que ele
+// não resolve fica com o halo junto das letras e, se nem o halo bastar, com o reforço local atrás da linha.
+const VEU_MAX = { claro: 0.26, escuro: 0.28 };
+// Halo das letras (contorno e sombras da cor do véu) numa linha que o véu da elipse não deixa legível. Quanto ele vale
+// em véu foi MEDIDO no navegador junto do traço (faixa de 2 px em volta das letras, como em leitura.test.mjs): o
+// contorno cobre o primeiro 1,5 px, e a borda da faixa fica só com as sombras borradas do desenho da letra — fortes
+// atrás de um traço grosso, fracas atrás de um traço fino. Num título grande vale ~50% de véu; num dado de 24 px, 0,55
+// já deixou a linha em 4,49:1, e em rótulos de 12–14 px quase nada (2,6–3,9:1 com 0,55). Por isso o modelo é
+// conservador: só o título (h1) conta com o halo; nas outras linhas, o que a elipse não resolve vem do reforço local
+// (o halo continua por cima, como margem).
+const HALO = { titulo: 0.5, texto: 0 };
 const VEU_LOCAL = 0.92; // teto do véu somado (elipse + reforço) atrás de uma linha que o véu máximo não deixa legível
+// Desfoque atrás do texto, de 3 a 5 px. A base vem da largura da tela (CSS: 3 / 4 / 5 px); a calibragem soma ou tira
+// até 1 px pela textura do fundo atrás do texto (energia de alta frequência: detalhe miúdo — janelas, grades, carros —
+// pede mais desfoque; fundo liso pede menos, e a cena fica mais reconhecível) e pelo tema (no escuro, pontos de luz
+// miúdos atrás do texto claro pedem um pouco mais).
+const DESFOQUE = { min: 3, max: 5, liso: 0.6, miudo: 2.6, escuro: 0.5 }; // liso/miúdo: energia média (ΔL* a cada 2 px)
+const ACENDER = 400; // teto curto para acender a camada se a 1ª calibragem demorar (quadro final ainda decodificando)
 
 /** Onde o endereço está: o setor (#/s/…), 'central' (#/) ou null (outra tela). */
 function lugarDaRota() {
@@ -342,19 +496,34 @@ function focarLeitura(texto, { sinal, lugar, tomada }) {
   foco.mut = new MutationObserver(foco.reposicionar); foco.mut.observe(texto, { childList: true, subtree: true, characterData: true });
   texto.addEventListener('animationend', foco.reposicionar);
   sinal.addEventListener('abort', () => { if (p.foco === foco) retirarLeitura(); }, { once: true });
-  p.leitura.replaceChildren(); // reforços de um pouso anterior não aparecem no lugar errado
+  p.leitura.dataset.setor = lugar;
+  // A camada e o halo só acendem calibrados (véu, desfoque e polaridade deste pouso): na 1ª calibragem ou, se ela
+  // demorar, num teto curto. Até lá o véu fica no teto do tema, nunca no valor do pouso anterior.
+  foco.acender = () => {
+    if (p.foco !== foco || foco.aceso) return;
+    foco.aceso = true; clearTimeout(foco.tAcender);
+    getComputedStyle(p.leitura).opacity; // os valores calibrados entram já, sem transição; só a opacidade esmaece
+    p.leitura.dataset.ativa = 'true'; texto.dataset.leitura = 'acesa';
+  };
+  if (p.leitura.dataset.ativa !== 'true') {
+    p.leitura.replaceChildren(); // reforços de um pouso anterior não aparecem no lugar errado
+    p.leitura.style.setProperty('--leitura-veu', `${Math.round(VEU_MAX[tema()] * 100)}%`);
+    foco.tAcender = setTimeout(foco.acender, ACENDER);
+  } else foco.acender(); // já acesa (mesmo pouso, outro texto): continua
   posicionarLeitura();
   calibrarLeitura();
-  p.leitura.dataset.setor = lugar;
-  p.leitura.dataset.ativa = 'true';
 }
 function soltarFoco(p) {
   const f = p.foco; if (!f) return;
-  f.obs?.disconnect(); f.mut?.disconnect(); clearTimeout(f.tCal);
+  f.obs?.disconnect(); f.mut?.disconnect(); clearTimeout(f.tCal); clearTimeout(f.tAcender);
   f.titulo.removeEventListener('animationend', f.reposicionar);
-  delete f.titulo.dataset.polaridade; // sem o véu, o texto volta à polaridade do tema (transição de cor no CSS)
-  for (const l of f.linhas ?? []) l.el.classList.remove('leitura-halo');
-  p.leitura.dataset.polaridade = 'normal';
+  // Halo e polaridade saem junto com a camada (≈250 ms): sem 'acesa', --halo e --halo-suave (registrados no CSS)
+  // esmaecem até transparente e as cores voltam às do tema com transição. O contorno das letras (largura não animável)
+  // só é tirado depois, já transparente; a camada guarda a polaridade dela enquanto esmaece.
+  delete f.titulo.dataset.leitura;
+  delete f.titulo.dataset.polaridade;
+  const titulo = f.titulo, comHalo = [...titulo.querySelectorAll('.leitura-halo')];
+  setTimeout(() => { if (palco?.foco?.titulo !== titulo) for (const el of comHalo) el.classList.remove('leitura-halo'); }, 320);
   p.foco = null;
 }
 /** Retira o foco de leitura (a transição de saída fica no CSS). */
@@ -447,6 +616,9 @@ function desenharReforcos(f) {
 
 const linear = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const luminancia = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+// a mesma conta por tabela (passo de 1/4 de nível), para os laços da calibragem
+const LINEAR = Float32Array.from({ length: 1021 }, (_, i) => linear(i / 4));
+const lum3 = (r, g, b) => 0.2126 * LINEAR[Math.round(r * 4)] + 0.7152 * LINEAR[Math.round(g * 4)] + 0.0722 * LINEAR[Math.round(b * 4)];
 const contraste = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 let pintor = null;
 /** Qualquer cor CSS (hex, rgb, color-mix…) → [r, g, b, a] (a de 0 a 1), pelo próprio navegador. */
@@ -462,20 +634,25 @@ function corRGBA(s) {
  * Réplica reduzida do que fica atrás da camada: o render (no Leve, o quadro final com object-fit: cover na posição do
  * quadro; no 3D em alta, a cópia do próprio canvas, que ocupa o palco inteiro) e a ambientação do palco por cima
  * (.palco::after em central360.css: o degradê do topo e, num setor, a cor dele na base). Uma amostra a cada `passo` px
- * faz as vezes do fundo já desfocado.
+ * faz as vezes do fundo já desfocado. `regiao` (px do palco): só aquele trecho (padrão: o palco inteiro).
  */
-function fundoDoPalco(p, fonte, passo) {
-  const W = p.el.clientWidth, H = p.el.clientHeight, cw = Math.max(1, Math.ceil(W / passo)), ch = Math.max(1, Math.ceil(H / passo));
+function fundoDoPalco(p, fonte, passo, regiao = null) {
+  const W = p.el.clientWidth, H = p.el.clientHeight, r = regiao ?? { x: 0, y: 0, w: W, h: H };
+  const cw = Math.max(1, Math.ceil(r.w / passo)), ch = Math.max(1, Math.ceil(r.h / passo));
   const cv = h('canvas', { width: cw, height: ch }), cx = cv.getContext('2d', { willReadFrequently: true });
   cx.imageSmoothingQuality = 'high';
-  if (fonte instanceof HTMLCanvasElement) cx.drawImage(fonte, 0, 0, cw, ch);
-  else {
+  if (fonte instanceof HTMLCanvasElement) {
+    const k = fonte.width / W; // a cópia do canvas do 3D em alta cobre o palco inteiro
+    cx.drawImage(fonte, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, r.w / passo, r.h / passo);
+  } else {
+    // só o trecho da imagem que cai na região (object-fit: cover na posição do quadro): reduzir a imagem inteira em
+    // qualidade alta custaria dezenas de ms no pouso
     const quadro = p.cena.querySelector('img');
     const [px, py] = (quadro ? getComputedStyle(quadro).objectPosition : innerWidth >= 760 ? '50% 40%' : '50% 0%').split(' ').map((v) => parseFloat(v) / 100);
-    const iw = fonte.naturalWidth, ih = fonte.naturalHeight, s = Math.max(W / iw, H / ih);
-    cx.drawImage(fonte, ((W - iw * s) * px) / passo, ((H - ih * s) * py) / passo, (iw * s) / passo, (ih * s) / passo);
+    const iw = fonte.naturalWidth, ih = fonte.naturalHeight, s = Math.max(W / iw, H / ih), ox = (W - iw * s) * px, oy = (H - ih * s) * py;
+    cx.drawImage(fonte, (r.x - ox) / s, (r.y - oy) / s, r.w / s, r.h / s, 0, 0, r.w / passo, r.h / passo);
   }
-  cx.scale(1 / passo, 1 / passo);
+  cx.scale(1 / passo, 1 / passo); cx.translate(-r.x, -r.y); // daqui em diante, em px do palco
   const comAlfa = (cor, a) => (cor ? `rgba(${cor[0]}, ${cor[1]}, ${cor[2]}, ${a})` : 'transparent');
   const fundo = corRGBA(getComputedStyle(document.body).backgroundColor);
   if (p.el.dataset.setor) {
@@ -521,58 +698,142 @@ function acompanharQuadros(p) {
 }
 
 /**
+ * Cores de cada linha do texto nas duas polaridades, sem o halo e sem transições: lidas no meio de uma transição de cor,
+ * viriam com a cor de antes (o título herda a cor da .chegada, que tem transição). O estado do título volta antes de as
+ * transições voltarem, então nada esmaece por causa da leitura.
+ */
+function coresDasLinhas(f) {
+  const t = f.titulo, pol = t.dataset.polaridade, acesa = t.dataset.leitura;
+  t.classList.add('leitura-medindo'); delete t.dataset.leitura;
+  const ler = (q) => { t.dataset.polaridade = q; return f.linhas.map((l) => corRGBA(getComputedStyle(l.el).color)); };
+  const cores = { normal: ler('normal'), invertida: ler('invertida') };
+  if (pol) t.dataset.polaridade = pol; else delete t.dataset.polaridade;
+  if (acesa) t.dataset.leitura = acesa;
+  for (const l of f.linhas) getComputedStyle(l.el).color; // o estado de volta, ainda sem transição
+  t.classList.remove('leitura-medindo');
+  return cores;
+}
+
+/** Lightness L* (0–100) de uma luminância relativa: diferenças iguais parecem iguais no claro e no escuro. */
+const claridade = (y) => (y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y);
+/**
+ * Grade fina do fundo em volta do texto (o trecho do palco que o desfoque mistura atrás dele): a cada 2 px (no 3D em
+ * alta, na resolução da cópia do canvas), em três canais separados.
+ */
+function gradeDoFundo(p, f, fonte) {
+  const W = p.el.clientWidth, H = p.el.clientHeight, m = 3 * DESFOQUE.max + 4;
+  const passo = fonte instanceof HTMLCanvasElement ? Math.max(2, W / fonte.width) : 2;
+  const x0 = Math.max(0, Math.floor(f.texto.x - m)), y0 = Math.max(0, Math.floor(f.texto.y - m));
+  const r = { x: x0, y: y0, w: Math.min(W, Math.ceil(f.texto.x + f.texto.w + m)) - x0, h: Math.min(H, Math.ceil(f.texto.y + f.texto.h + m)) - y0 };
+  const { dados, cw, ch } = fundoDoPalco(p, fonte, passo, r);
+  const canais = [0, 1, 2].map((k) => { const c = new Float32Array(cw * ch); for (let i = 0; i < cw * ch; i++) c[i] = dados[4 * i + k]; return c; });
+  return { canais, cw, ch, passo, x: r.x, y: r.y };
+}
+/**
+ * Desfoque do pouso (3–5 px): base pela largura (CSS), ± 1 px pela energia de alta frequência do fundo atrás do texto
+ * (média da diferença de L* entre amostras vizinhas a cada 2 px) e meio pixel a mais no tema escuro.
+ */
+function desfoqueDoPouso(p, f, g, tm) {
+  const base = parseFloat(getComputedStyle(p.el).getPropertyValue('--leitura-desfoque')) || 3;
+  const { canais: [R, G, B], cw, ch, passo } = g;
+  const L = new Float32Array(cw * ch);
+  for (let i = 0; i < cw * ch; i++) L[i] = claridade(lum3(R[i], G[i], B[i]));
+  // só atrás do texto (a grade tem uma margem em volta)
+  const xa = Math.max(0, Math.floor((f.texto.x - g.x) / passo)), xb = Math.min(cw - 1, Math.ceil((f.texto.x + f.texto.w - g.x) / passo));
+  const ya = Math.max(0, Math.floor((f.texto.y - g.y) / passo)), yb = Math.min(ch - 1, Math.ceil((f.texto.y + f.texto.h - g.y) / passo));
+  let soma = 0, n = 0;
+  for (let y = ya; y < yb; y++) for (let x = xa; x < xb; x++) {
+    const i = y * cw + x; soma += (Math.abs(L[i + 1] - L[i]) + Math.abs(L[i + cw] - L[i])) / 2; n++;
+  }
+  const energia = n ? (soma / n) * (2 / passo) : 0; // por 2 px, também quando a fonte é mais grossa (3D em alta)
+  const ajuste = 2 * Math.min(1, Math.max(0, (energia - DESFOQUE.liso) / (DESFOQUE.miudo - DESFOQUE.liso))) - 1;
+  const d = Math.min(DESFOQUE.max, Math.max(DESFOQUE.min, base + ajuste + (tm === 'escuro' ? DESFOQUE.escuro : 0)));
+  return { desfoque: Math.round(d * 2) / 2, energia };
+}
+/** Uma passada de média móvel (raio r, borda repetida) ao longo de uma linha ou coluna da grade. */
+function caixa1d(src, dst, ini, n, salto, r) {
+  const k = 2 * r + 1;
+  let soma = 0;
+  for (let i = -r; i <= r; i++) soma += src[ini + Math.min(n - 1, Math.max(0, i)) * salto];
+  for (let i = 0; i < n; i++) {
+    dst[ini + i * salto] = soma / k;
+    soma += src[ini + Math.min(n - 1, i + r + 1) * salto] - src[ini + Math.max(0, i - r) * salto];
+  }
+}
+/**
+ * O fundo como o backdrop-filter o deixa: desfoque gaussiano de desvio `sigma` px aproximado por três médias móveis
+ * (horizontal e vertical) na grade — o que o desfoque traz da vizinhança (um telhado claro logo acima de um rótulo)
+ * entra na conta. O raio fica no lado de menos desfoque (conservador: extremos sobram).
+ */
+function desfocarGrade(g, sigma) {
+  const s = sigma / g.passo, r = Math.max(1, Math.floor((Math.sqrt(4 * s * s + 1) - 1) / 2)), { cw, ch } = g;
+  const t = new Float32Array(cw * ch);
+  for (const c of g.canais) {
+    for (let k = 0; k < 3; k++) {
+      for (let y = 0; y < ch; y++) caixa1d(c, t, y * cw, cw, 1, r);
+      for (let x = 0; x < cw; x++) caixa1d(t, c, x, ch, cw, r);
+    }
+  }
+  return g;
+}
+
+/**
  * Véu de luminância calibrado pelo fundo. Cada linha do texto (inclusive os valores em alerta) pede o menor véu que lhe
  * dá contraste WCAG — 3:1 no título grande, 4,5:1 em todo o resto (dado principal, rótulos e valores), com margem —
- * sobre o fundo real deste pouso, tolerando no máximo 4% das amostras abaixo. A elipse recebe o maior pedido, dentro do
- * mínimo e do máximo do tema; a linha que pede mais que o máximo ganha um reforço local só atrás dela. O fundo é o
- * quadro final do Leve ou, no 3D em alta, o último quadro desenhado com a câmera parada nesta pose (acompanharQuadros);
- * enquanto ele não existe, o quadro leve serve de aproximação, com margem maior, e o próximo quadro recalibra.
+ * sobre o fundo real deste pouso, tolerando no máximo 4% das amostras abaixo. A elipse recebe o maior pedido até o teto
+ * do tema (0 quando todas as linhas já passam: nenhum véu sem necessidade); a linha que pede mais que a elipse ganha o
+ * halo nas letras e, se nem o halo (modelo conservador, HALO) bastar, um reforço local só atrás dela. O desfoque também
+ * é calibrado aqui (desfoqueDoPouso). O fundo é o quadro final do Leve ou, no 3D em alta, o último quadro desenhado com
+ * a câmera parada nesta pose (acompanharQuadros); enquanto ele não existe, o quadro leve serve de aproximação, com
+ * margem maior, e o próximo quadro recalibra.
  */
 async function calibrarLeitura() {
   const p = palco, f = p?.foco;
   if (!f?.texto) return;
   const n = ++f.calibragem;
-  const tm = tema(), [vmin, vmax] = VEU[tm];
+  const tm = tema(), vmax = VEU_MAX[tm];
   const aplicar = (v, reforcos = []) => {
     p.leitura.style.setProperty('--leitura-veu', `${Math.round(v * 100)}%`); p.leitura.dataset.veu = v.toFixed(2);
     p.leitura.dataset.fundo = real ? 'render' : 'quadro-leve';
     f.reforcos = reforcos; desenharReforcos(f);
+    f.acender?.();
   };
   const real = p.vista.modo === 'alta' && p.quadroAlta?.camera === cameraAlta(p) && p.quadroAlta?.tema === tm ? p.quadroAlta.cv : null;
   let fonte = real;
   if (!fonte) {
     const a = ativosAtuais();
-    if (a && !a.tomadas?.[f.tomada]) { aplicar((vmin + vmax) / 2); return; } // sem o quadro para medir: um véu médio
+    if (a && !a.tomadas?.[f.tomada]) { aplicar(vmax); return; } // sem o quadro para medir: o teto do véu
     const img = new Image(); img.decoding = 'async'; img.src = `${RAIZ}leve/${tm}/${formatoTela()}/${f.tomada}-final.webp`;
-    try { await img.decode(); } catch { if (p.foco === f && n === f.calibragem) aplicar((vmin + vmax) / 2); return; }
+    try { await img.decode(); } catch { if (p.foco === f && n === f.calibragem) aplicar(vmax); return; }
     fonte = img;
   }
   if (p.foco !== f || n !== f.calibragem || tema() !== tm) return;
   posicionarLeitura(); // a geometria de agora (o texto pode ter mudado durante a decodificação)
+  if (!f.linhas.length) return;
+  // Desfoque deste pouso (antes do véu: o fundo da medida do véu é o desfocado com ele)
+  const grade = gradeDoFundo(p, f, fonte);
+  const { desfoque, energia } = desfoqueDoPouso(p, f, grade, tm);
+  p.leitura.style.setProperty('--leitura-desfoque', `${desfoque}px`);
+  p.leitura.dataset.desfoque = String(desfoque); p.leitura.dataset.energia = energia.toFixed(1);
   // Polaridade: o texto da chegada pode trocar de polaridade (claro sobre véu escuro no tema claro; escuro sobre véu
   // claro no escuro) quando o fundo atrás dele pede isso — um véu leve basta e a cena não é "lavada" (manchas leitosas
   // sobre fachadas escuras). As cores de cada linha nas duas polaridades vêm do próprio CSS.
   const raizCss = getComputedStyle(document.documentElement);
   const fundos = { normal: corRGBA(getComputedStyle(document.body).backgroundColor), invertida: corRGBA(raizCss.getPropertyValue('--leitura-fundo-inv').trim()) };
-  const antes = f.titulo.dataset.polaridade ?? 'normal';
-  const coresEm = (pol) => { f.titulo.dataset.polaridade = pol; return f.linhas.map((l) => corRGBA(getComputedStyle(l.el).color)); };
-  const cores = { normal: coresEm('normal'), invertida: coresEm('invertida') };
-  f.titulo.dataset.polaridade = antes;
+  const cores = coresDasLinhas(f);
   const margem = p.vista.modo === 'alta' && !real ? 0.4 : 0;
   const linhasEm = (pol) => f.linhas.map((l, i) => {
     const cor = cores[pol][i];
     return cor && { ...l, L: luminancia(cor), alvo: (l.el.closest('h1') ? 3.3 : 4.8) + margem };
   }).filter(Boolean);
-  if (!f.linhas.length || !fundos.normal) return;
-  const passo = Math.max(3, 1.5 * (parseFloat(getComputedStyle(p.el).getPropertyValue('--leitura-desfoque')) || 3));
-  const { dados, cw, ch } = fundoDoPalco(p, fonte, passo);
+  if (!fundos.normal) return;
+  // o fundo desfocado como na tela; as amostras de cada linha vêm do retângulo dela (no máximo ~500 por linha)
+  const { canais: [R, G, B], cw, ch, passo, x: gx, y: gy } = desfocarGrade(grade, desfoque);
   const amostrasDe = (l) => {
-    const a = [];
-    for (let y = Math.max(0, Math.floor(l.y / passo)); y < Math.min(ch, Math.ceil((l.y + l.h) / passo)); y++) {
-      for (let x = Math.max(0, Math.floor(l.x / passo)); x < Math.min(cw, Math.ceil((l.x + l.w) / passo)); x++) {
-        const i = (y * cw + x) * 4; a.push([dados[i], dados[i + 1], dados[i + 2]]);
-      }
-    }
+    const xa = Math.max(0, Math.floor((l.x - gx) / passo)), xb = Math.min(cw, Math.ceil((l.x + l.w - gx) / passo));
+    const ya = Math.max(0, Math.floor((l.y - gy) / passo)), yb = Math.min(ch, Math.ceil((l.y + l.h - gy) / passo));
+    const salto = Math.max(1, Math.round(Math.sqrt(((xb - xa) * (yb - ya)) / 500))), a = [];
+    for (let y = ya; y < yb; y += salto) for (let x = xa; x < xb; x += salto) { const i = y * cw + x; a.push([R[i], G[i], B[i]]); }
     return a;
   };
   const amostras = new Map(f.linhas.map((l) => [l.el, amostrasDe(l)]));
@@ -582,10 +843,13 @@ async function calibrarLeitura() {
     for (const l of linhas) {
       const am = amostras.get(l.el) ?? [];
       l.precisa = Infinity;
+      const tolera = 0.04 * am.length;
       for (let v = 0; v <= VEU_LOCAL + 1e-6; v += 0.02) {
         let falhas = 0;
-        for (const c of am) if (contraste(l.L, luminancia([0, 1, 2].map((k) => v * fundo[k] + (1 - v) * c[k]))) < l.alvo) falhas++;
-        if (falhas <= 0.04 * am.length) { l.precisa = v; break; }
+        for (const c of am) {
+          if (contraste(l.L, lum3(v * fundo[0] + (1 - v) * c[0], v * fundo[1] + (1 - v) * c[1], v * fundo[2] + (1 - v) * c[2])) < l.alvo && ++falhas > tolera) break;
+        }
+        if (falhas <= tolera) { l.precisa = v; break; }
       }
     }
     // o que cada polaridade pede: o maior véu das linhas (para escolher), e o que sobra para os reforços locais
@@ -596,14 +860,18 @@ async function calibrarLeitura() {
   const m = invertida && normal && invertida.pede + 0.12 < normal.pede ? invertida : normal;
   if (!m) return;
   f.titulo.dataset.polaridade = m.pol; p.leitura.dataset.polaridade = m.pol;
-  const veu = Math.max(vmin, Math.min(vmax, m.pede));
-  // linhas que o véu não resolve: halo nas letras; e, se nem o halo (≈ 1 − (1 − véu)(1 − HALO)) bastar, um reforço
-  // local suave que soma o que falta, até VEU_LOCAL
-  const comHalo = 1 - (1 - veu) * (1 - HALO);
-  for (const l of f.linhas) l.el.classList.toggle('leitura-halo', m.linhas.some((x) => x.el === l.el && x.precisa > veu + 1e-6));
-  const reforcos = m.linhas.filter((l) => l.precisa > comHalo + 1e-6)
+  // véu da elipse: 0 se todas as linhas já passam; senão o maior pedido, até o teto do tema
+  const veu = m.pede <= 1e-6 ? 0 : Math.min(vmax, m.pede);
+  // linhas que o véu não resolve: halo nas letras; e, se nem o halo (≈ 1 − (1 − véu)(1 − HALO), só no título) bastar,
+  // um reforço local suave que soma o que falta, até VEU_LOCAL (o halo continua por cima, como margem)
+  const comHalo = (l) => 1 - (1 - veu) * (1 - (l.el.closest('h1') ? HALO.titulo : HALO.texto));
+  const pedeHalo = (el) => m.linhas.some((x) => x.el === el && x.precisa > veu + 1e-6);
+  for (const el of f.titulo.querySelectorAll('.leitura-halo')) if (!f.linhas.some((l) => l.el === el)) el.classList.remove('leitura-halo');
+  for (const l of f.linhas) l.el.classList.toggle('leitura-halo', pedeHalo(l.el));
+  const reforcos = m.linhas.filter((l) => l.precisa > comHalo(l) + 1e-6)
     .map((l) => ({ el: l.el, v: 1 - (1 - Math.min(l.precisa, VEU_LOCAL)) / (1 - veu) }));
   p.leitura.dataset.halos = String(m.linhas.filter((l) => l.precisa > veu + 1e-6).length);
+  f.pedidos = m.linhas.map((l) => ({ texto: l.el.textContent.trim().slice(0, 32), precisa: Number.isFinite(l.precisa) ? +l.precisa.toFixed(2) : null }));
   aplicar(veu, reforcos);
 }
 
@@ -872,16 +1140,31 @@ export function irCentral() {
   p.vista.irParaInicio ? p.vista.irParaInicio() : p.vista.girarPara(0, { duracao: 0 });
 }
 
+// Título e dado entram na DESACELERAÇÃO da câmera, não no clique: no evento 'desacelerando' da .palco-cena (o Leve o
+// dispara quando faltam DESACELERACAO s do último trecho; o 3D em alta, da animação da tomada). Se ele não vier, num teto
+// de segurança — estendido enquanto a trajetória ainda corre, até um máximo —, e no pouso no mais tardar. No estúdio
+// (Financeiro) e com movimento reduzido, na hora.
+const TETO_ENTRADA = 2200, TETO_ENTRADA_MAX = 4000;
 /**
- * Chegada a um setor a partir da Central: toca a tomada do setor (cancela a anterior), compõe título e dado com o
- * movimento e resolve quando a câmera estabiliza.
+ * Chegada a um setor a partir da Central: toca a tomada do setor (cancela a anterior), faz título e dado entrarem na
+ * desaceleração e resolve quando a câmera estabiliza. Os atalhos do quadro de chegada aparecem e respondem desde o
+ * clique, antes do texto ('chegando' no CSS).
  */
 export async function chegarAoSetor(setor, { titulo }) {
   const p = obterPalco();
   const sinal = novaTrajetoria();
   p.setor = setor; p.estado = 'setor';
   p.el.dataset.setor = setor;
-  titulo?.classList.remove('entrou'); void titulo?.offsetWidth; titulo?.classList.add('entrando');
+  titulo?.classList.remove('entrou', 'entrando'); void titulo?.offsetWidth; titulo?.classList.add('chegando');
+  let pousou = false, tEntrada = 0;
+  const t0 = performance.now();
+  const aoDesacelerar = () => entrar();
+  const parar = () => { clearTimeout(tEntrada); p.cena.removeEventListener('desacelerando', aoDesacelerar); };
+  const entrar = () => { parar(); if (!sinal.aborted) titulo?.classList.add('entrando'); };
+  const conferir = () => { if (pousou || performance.now() - t0 >= TETO_ENTRADA_MAX) entrar(); else tEntrada = setTimeout(conferir, 200); };
+  sinal.addEventListener('abort', parar, { once: true });
+  if (setor === 'financeiro' || movimentoReduzido()) entrar();
+  else { p.cena.addEventListener('desacelerando', aoDesacelerar); tEntrada = setTimeout(conferir, TETO_ENTRADA); }
   let nome = p.anterior === 'manutencoes' && setor === 'obras' ? 'manutencoes-obras' : `chegada-${setor}`;
   const a = ativosAtuais();
   if (!p.vista.tocarTomada && a && !a.tomadas?.[nome]?.video && nome === 'manutencoes-obras') nome = 'chegada-obras'; // sem o vídeo da passagem
@@ -895,17 +1178,20 @@ export async function chegarAoSetor(setor, { titulo }) {
         : p.vista.tocar(nome, { cancelar: sinal });
   // O foco de leitura vem só do pouso real — mesmo que chegue depois do teto abaixo — e nunca de uma conclusão
   // interrompida (sinal abortado: outro setor, Explorar, Central) nem de um vídeo substituído ou que não terminou.
-  tomada.then((r) => { if (POUSO.has(r) && !sinal.aborted) { titulo?.classList.add('entrou'); focarLeitura(titulo, { sinal, lugar: setor, tomada: nome }); } }, () => {});
+  tomada.then((r) => {
+    pousou = true; entrar(); // no pouso, no mais tardar
+    if (POUSO.has(r) && !sinal.aborted) { titulo?.classList.add('entrou'); focarLeitura(titulo, { sinal, lugar: setor, tomada: nome }); }
+  }, () => { pousou = true; entrar(); });
   // teto: mesmo se a tomada não terminar (troca de qualidade, vídeo travado), título e lista aparecem
   const r = await Promise.race([tomada, new Promise((ok) => setTimeout(() => ok('tempo'), 15000))]);
   if (sinal.aborted) return 'cancelado';
-  titulo?.classList.add('entrou');
+  entrar(); titulo?.classList.add('entrou');
   return r === 'cancelado' ? 'interrompido' : r;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// CHEGADA A UM SETOR: o palco sobe ao cabeçalho do setor. Título e dado principal entram com o movimento; a lista
-// operacional entra quando a câmera estabiliza (ou em 2,5 s, se um ativo visual atrasar: os controles não esperam a
+// CHEGADA A UM SETOR: o palco sobe ao cabeçalho do setor. Título e dado principal entram na desaceleração da câmera
+// (chegarAoSetor); a lista operacional entra quando a câmera estabiliza (ou em 2,5 s, se um ativo visual atrasar: os controles não esperam a
 // cena). Na área de exploração (só nela) o gesto lateral, as setas e os botões ‹ › trazem o setor vizinho; a ordem dos
 // cinco fica à vista. `acoes` (atalhos para as seções do setor) ficam junto do título, na zona limpa do quadro, nítidas
 // e tocáveis. `navegacao: false` (equipe, que só tem Manutenções): sem a ordem dos cinco, sem troca de setor e sem a
