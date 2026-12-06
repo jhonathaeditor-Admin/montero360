@@ -1057,7 +1057,7 @@ export function montarSalas(dados, plano, m, { tema = 'claro', cores, ancoras = 
     c.grupo.traverse((o) => { if (o.isMesh && o.castShadow) o.layers.enable(CAMADA_SALAS); });
     grupo.add(c.grupo);
     portas.set(d.porta.id, c.pivo);
-    luzes.push(...c.luzes.filter((l) => !l.virtual));
+    for (const l of c.luzes) if (!l.virtual) { l.userData.sala = nome; luzes.push(l); }
     c.luzes.filter((l) => l.virtual).slice(0, 2).forEach((l, j) => u.salaLuzPos.value[k * 2 + j].copy(l.position));
     // paredes (colisão das câmeras: as malhas já entram no raycast de colisoes.mjs; aqui as caixas para quem precisar)
     const paredes = [
@@ -1098,14 +1098,15 @@ export function montarSalas(dados, plano, m, { tema = 'claro', cores, ancoras = 
   const ms = sombras.malha(m, 'salas-sombra-contato-entorno'); if (ms) grupo.add(ms);
   const pas = camadaPasseio(plano, m); if (pas) grupo.add(pas);
 
-  // Centros das salas: as luzes (PointLights com sombra) só ficam ligadas com a câmera a menos de PERTO_LUZ m de uma
-  // delas — de longe (arcos aéreos, órbita) não aparecem e custariam 6 mapas de sombra por luz em cada passada.
-  const centros = Object.values(info).map((i) => i.centro);
-  const PERTO_LUZ = 22;
+  // Pré-render: as luzes dos painéis (PointLights com sombra, 6 mapas por luz em cada passada) só acendem na sala de que
+  // a câmera se aproxima (a mais próxima, a menos de PERTO_LUZ m). De longe (arcos aéreos, órbita) não aparecem; a
+  // outra sala está fechada nesse percurso (porta fechada, janela para o outro lado).
+  const PERTO_LUZ = 16;
   function antesDoQuadro(o, p) {
     if (p?.pos && luzes.length) {
-      const perto = centros.some((c) => Math.hypot(p.pos[0] - c[0], p.pos[1] - c[1], p.pos[2] - c[2]) < PERTO_LUZ);
-      for (const l of luzes) l.visible = perto;
+      let qual = null, dMin = PERTO_LUZ;
+      for (const [nome, i] of Object.entries(info)) { const d = Math.hypot(p.pos[0] - i.centro[0], p.pos[1] - i.centro[1], p.pos[2] - i.centro[2]); if (d < dMin) { dMin = d; qual = nome; } }
+      for (const l of luzes) l.visible = l.userData.sala === qual;
     }
     const fr = p?.portas ?? o?.portas ?? null;
     for (const [id, pv] of portas) {

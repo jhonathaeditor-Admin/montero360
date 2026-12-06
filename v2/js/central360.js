@@ -147,7 +147,7 @@ class VistaLeve {
       if (movimentoReduzido()) { this.caixa.classList.add('em-repouso'); ok('reduzido'); return; }
       const v = this.video;
       let feito = false;
-      const encerrar = (motivo) => { if (feito) return; feito = true; this.encerrar = null; clearTimeout(teto); v.pause(); v.classList.remove('tocando'); v.removeAttribute('src'); v.load(); ok(motivo); };
+      const encerrar = (motivo) => { if (feito) return; feito = true; this.encerrar = null; clearTimeout(teto); v.pause(); v.classList.remove('tocando'); v.removeAttribute('src'); v.load(); delete this.caixa.dataset.clip; ok(motivo); };
       this.encerrar?.('substituido'); this.encerrar = encerrar;
       const teto = setTimeout(() => encerrar('tempo'), 20000); // vídeo que trava sem erro: o quadro final já está por baixo
       cancelar?.addEventListener('abort', () => encerrar('cancelado'), { once: true });
@@ -283,35 +283,59 @@ export function novaTrajetoria() {
 // ---------------------------------------------------------------------------------------------------------------
 // FOCO DE LEITURA NO POUSO. Durante a trajetória o render fica nítido; quando a câmera POUSA (fim real da tomada ou do
 // clipe, sinal não abortado) e há texto sobre a cena, uma camada persistente do palco desfoca só o render ATRÁS do
-// texto da chegada: máscara elíptica de bordas graduais (sem recorte retangular) e um véu da cor de fundo do tema,
-// calibrado pelo quadro final daquele pouso (clareia atrás de texto escuro no claro; escurece atrás de texto claro no
-// escuro). É composição depois do render (backdrop-filter): vale igual para o quadro/vídeo do Leve e o canvas do 3D em
-// alta, e o texto, os botões e os marcadores ficam por cima, nítidos. Parado, nada é redesenhado a cada quadro.
-// Girar, arrastar, trocar de setor, Explorar ou voltar à Central retiram o efeito suavemente (≈250 ms).
+// texto pousado (a chegada de um setor, ou o título da Central no fim do Explorar): máscara elíptica de bordas graduais
+// (sem recorte retangular) e um véu da cor de fundo do tema, calibrado pelo quadro final daquele pouso (clareia atrás de
+// texto escuro no claro; escurece atrás de texto claro no escuro). Uma linha que nem o véu máximo deixa legível (ex.: um
+// valor em alerta sobre um trecho escuro) ganha um reforço local, mais denso, só atrás dela. É composição depois do
+// render (backdrop-filter): vale igual para o quadro/vídeo do Leve e o canvas do 3D em alta, e o texto, os botões e os
+// marcadores ficam por cima, nítidos. Parado, nada é redesenhado a cada quadro.
+// Girar, mover a câmera, trocar de setor, Explorar ou voltar à Central retiram o efeito suavemente (≈250 ms); o arrasto
+// lateral que só desloca a cena o suspende e ele volta no fim do gesto.
 const POUSO = new Set(['fim', 'direto', 'reduzido', 'sem-video']);
 const VEU = { claro: [0.08, 0.64], escuro: [0.12, 0.6] }; // fração mínima e máxima do véu da cor de fundo, por tema
+const VEU_LOCAL = 0.92; // teto do véu somado (elipse + reforço) atrás de uma linha que o véu máximo não deixa legível
 
-/** Acende o foco de leitura sobre o texto `titulo` (a .chegada), se `sinal` ainda é a trajetória em curso. */
-function focarLeitura(titulo, { sinal, setor, tomada }) {
+/** Onde o endereço está: o setor (#/s/…), 'central' (#/) ou null (outra tela). */
+function lugarDaRota() {
+  const caminho = location.hash.replace(/^#/, '').split('?')[0] || '/';
+  return /^\/s\/([a-z]+)/.exec(caminho)?.[1] ?? (caminho === '/' ? 'central' : null);
+}
+
+/**
+ * Acende o foco de leitura sobre `texto` (o bloco de texto pousado sobre a cena), se `sinal` ainda é a trajetória em
+ * curso e o endereço ainda é `lugar` (o setor, ou 'central'). `tomada`: o quadro final que serve de fundo à calibragem.
+ */
+function focarLeitura(texto, { sinal, lugar, tomada }) {
   const p = palco;
-  if (!p || !titulo || !sinal || sinal.aborted || sinal !== p.controle?.signal || !document.contains(titulo)) return;
+  if (!p || !texto || !sinal || sinal.aborted || sinal !== p.controle?.signal || !document.contains(texto)) return;
   if (p.el.classList.contains('com-unidade')) return; // Jurídico com unidade escolhida: o título some, sem foco
-  // a pessoa já pediu outro setor (a tela nova ainda carrega): a conclusão desta chegada é descartada
-  if (/^#\/s\/([a-z]+)/.exec(location.hash)?.[1] !== setor) return;
+  // a pessoa já pediu outro lugar (a tela nova ainda carrega): a conclusão deste pouso é descartada
+  if (lugarDaRota() !== lugar) return;
   soltarFoco(p);
-  const foco = { titulo, setor, tomada, geracao: p.geracao, texto: null, reposicionar: () => posicionarLeitura() };
+  const foco = { titulo: texto, lugar, tomada, geracao: p.geracao, texto: null, linhas: [], reforcos: [], calibragem: 0, tCal: 0 };
+  // O dado do setor chega depois (consulta) e a entrada anima: a caixa acompanha o texto, e o véu é recalibrado (com
+  // uma espera curta) sempre que a área ou o conteúdo do texto mudam — o fundo atrás dele pode ser outro.
+  foco.reposicionar = () => {
+    if (p.foco !== foco) return;
+    const antes = foco.chave;
+    posicionarLeitura();
+    if (foco.chave !== antes) { clearTimeout(foco.tCal); foco.tCal = setTimeout(calibrarLeitura, 120); }
+  };
   p.foco = foco;
-  foco.obs = new ResizeObserver(foco.reposicionar); foco.obs.observe(titulo); // o dado chega depois (consulta)
-  titulo.addEventListener('animationend', foco.reposicionar);
+  foco.obs = new ResizeObserver(foco.reposicionar); foco.obs.observe(texto);
+  foco.mut = new MutationObserver(foco.reposicionar); foco.mut.observe(texto, { childList: true, subtree: true, characterData: true });
+  texto.addEventListener('animationend', foco.reposicionar);
   sinal.addEventListener('abort', () => { if (p.foco === foco) retirarLeitura(); }, { once: true });
+  p.leitura.replaceChildren(); // reforços de um pouso anterior não aparecem no lugar errado
   posicionarLeitura();
   calibrarLeitura();
-  p.leitura.dataset.setor = setor;
+  p.leitura.dataset.setor = lugar;
   p.leitura.dataset.ativa = 'true';
 }
 function soltarFoco(p) {
   const f = p.foco; if (!f) return;
-  f.obs?.disconnect(); f.titulo.removeEventListener('animationend', f.reposicionar);
+  f.obs?.disconnect(); f.mut?.disconnect(); clearTimeout(f.tCal);
+  f.titulo.removeEventListener('animationend', f.reposicionar);
   p.foco = null;
 }
 /** Retira o foco de leitura (a transição de saída fica no CSS). */
@@ -320,7 +344,7 @@ export function retirarLeitura() {
   soltarFoco(palco);
   palco.leitura.dataset.ativa = 'false';
 }
-// O arrasto lateral do Leve desloca a cena sob a camada: o foco sai durante o gesto e volta se o setor não mudou.
+// Gesto que só desloca a cena sob a camada: o foco sai durante o gesto e volta se nada mais mudou.
 const suspenderLeitura = () => { if (palco?.foco) palco.leitura.dataset.ativa = 'false'; };
 function retomarLeitura() {
   const f = palco?.foco;
@@ -328,114 +352,216 @@ function retomarLeitura() {
 }
 
 /**
- * Caixa do véu: a união das linhas de texto da chegada (sem a translação da animação de entrada, que pode não ter
- * terminado no pouso), ampliada para que a elipse da máscara cubra o texto inteiro e chegue a transparente antes das
- * bordas da caixa. Relativa ao palco (a .chegada e o palco ocupam o mesmo lugar).
+ * Linhas do texto do foco, por elemento: retângulo (relativo ao palco) sem a translação da animação de entrada, que
+ * pode não ter terminado no pouso. Os atalhos (.chegada-acoes) ficam de fora: são botões com fundo próprio.
  */
-function posicionarLeitura() {
-  const p = palco, f = p?.foco;
-  if (!f || !document.contains(f.titulo)) return;
-  const base = p.el.getBoundingClientRect(), r = document.createRange();
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+function linhasDoFoco(f, base) {
+  const r = document.createRange(), porElemento = new Map();
   const w = document.createTreeWalker(f.titulo, NodeFilter.SHOW_TEXT);
   for (let n; (n = w.nextNode());) {
-    if (!n.textContent.trim() || n.parentElement.closest('.chegada-acoes')) continue;
+    const el = n.parentElement;
+    if (!n.textContent.trim() || el.closest('.chegada-acoes')) continue;
     let dx = 0, dy = 0;
-    for (let e = n.parentElement; e && e !== f.titulo; e = e.parentElement) {
+    for (let e = el; e && e !== f.titulo; e = e.parentElement) {
       const t = getComputedStyle(e).transform;
       if (t && t !== 'none') { const m = new DOMMatrixReadOnly(t); dx += m.e; dy += m.f; }
     }
     r.selectNodeContents(n);
     for (const q of r.getClientRects()) {
-      x0 = Math.min(x0, q.left - dx); x1 = Math.max(x1, q.right - dx); y0 = Math.min(y0, q.top - dy); y1 = Math.max(y1, q.bottom - dy);
+      if (!q.width || !q.height) continue;
+      const c = porElemento.get(el) ?? { el, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      c.x0 = Math.min(c.x0, q.left - dx - base.left); c.x1 = Math.max(c.x1, q.right - dx - base.left);
+      c.y0 = Math.min(c.y0, q.top - dy - base.top); c.y1 = Math.max(c.y1, q.bottom - dy - base.top);
+      porElemento.set(el, c);
     }
   }
-  if (x0 === Infinity) return;
-  f.texto = { x: x0 - base.left, y: y0 - base.top, w: x1 - x0, h: y1 - y0 };
-  // cantos do texto a ~0,7 do raio da elipse (ainda opacos na máscara e sob o véu) + folga fixa
-  const rx = (x1 - x0) / 2 / 0.5 + 20, ry = (y1 - y0) / 2 / 0.5 + 20;
-  const cx = f.texto.x + f.texto.w / 2, cy = f.texto.y + f.texto.h / 2;
-  Object.assign(p.leitura.style, { left: `${Math.round(cx - rx)}px`, top: `${Math.round(cy - ry)}px`, width: `${Math.round(2 * rx)}px`, height: `${Math.round(2 * ry)}px` });
+  return [...porElemento.values()].map((c) => ({ el: c.el, x: c.x0, y: c.y0, w: c.x1 - c.x0, h: c.y1 - c.y0 }));
+}
+
+/**
+ * Caixa do véu: a elipse que cobre a união das linhas de texto (os cantos do texto ficam a ~0,7 do raio, ainda opacos
+ * na máscara e sob o véu) e chega a transparente antes da borda dela. A caixa da camada fica DENTRO do palco — fora
+ * dele o Chromium desenha uma faixa borrada com borda dura —, e a elipse continua centrada no texto: o véu e a máscara
+ * recebem centro e raios em px (--leitura-elipse), em vez de ocupar a caixa inteira.
+ */
+function posicionarLeitura() {
+  const p = palco, f = p?.foco;
+  if (!f || !document.contains(f.titulo)) return;
+  const base = p.el.getBoundingClientRect();
+  const linhas = linhasDoFoco(f, base);
+  if (!linhas.length) return;
+  const x0 = Math.min(...linhas.map((l) => l.x)), y0 = Math.min(...linhas.map((l) => l.y));
+  const x1 = Math.max(...linhas.map((l) => l.x + l.w)), y1 = Math.max(...linhas.map((l) => l.y + l.h));
+  f.linhas = linhas;
+  f.texto = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  f.chave = `${[x0, y0, x1, y1].map(Math.round).join(',')}|${f.titulo.textContent}`;
+  const rx = f.texto.w / 2 / 0.5 + 20, ry = f.texto.h / 2 / 0.5 + 20;
+  const cx = x0 + f.texto.w / 2, cy = y0 + f.texto.h / 2;
+  const W = p.el.clientWidth, H = p.el.clientHeight;
+  const L = Math.max(0, Math.round(cx - rx)), T = Math.max(0, Math.round(cy - ry));
+  const R = Math.max(L, Math.min(W, Math.round(cx + rx))), B = Math.max(T, Math.min(H, Math.round(cy + ry)));
+  f.caixa = { x: L, y: T, w: R - L, h: B - T };
+  Object.assign(p.leitura.style, { left: `${L}px`, top: `${T}px`, width: `${R - L}px`, height: `${B - T}px` });
+  p.leitura.style.setProperty('--leitura-elipse', `${Math.round(rx)}px ${Math.round(ry)}px at ${Math.round(cx - L)}px ${Math.round(cy - T)}px`);
+  desenharReforcos(f);
+}
+
+/** Reforço local: uma elipse mais densa do mesmo véu, só atrás de cada linha que pediu (dentro da camada). */
+function desenharReforcos(f) {
+  const p = palco;
+  if (p.foco !== f || !f.caixa) return;
+  const filhos = [];
+  for (const r of f.reforcos) {
+    const l = f.linhas.find((x) => x.el === r.el);
+    if (!l) continue;
+    // os cantos da linha ficam dentro da parte cheia do gradiente (72% do raio), a borda se dissolve até 100%
+    const rx = l.w / 2 / 0.6 + 6, ry = l.h / 2 / 0.4 + 4, cx = l.x + l.w / 2, cy = l.y + l.h / 2;
+    const d = h('div', { class: 'leitura-reforco', 'data-teste': 'leitura-reforco' });
+    Object.assign(d.style, { left: `${Math.round(cx - rx - f.caixa.x)}px`, top: `${Math.round(cy - ry - f.caixa.y)}px`, width: `${Math.round(2 * rx)}px`, height: `${Math.round(2 * ry)}px` });
+    d.style.setProperty('--reforco-veu', `${Math.round(r.v * 100)}%`);
+    filhos.push(d);
+  }
+  p.leitura.replaceChildren(...filhos);
+  p.leitura.dataset.reforcos = String(filhos.length);
 }
 
 const linear = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const luminancia = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 const contraste = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-function corRGB(s) {
-  const m = /rgba?\(([^)]+)\)/.exec(s); if (m) return m[1].split(/[\s,/]+/).filter(Boolean).slice(0, 3).map(Number);
-  const c = /color\(srgb ([^)]+)\)/.exec(s); if (c) return c[1].trim().split(/\s+/).slice(0, 3).map((x) => Number(x) * 255);
-  return null;
+let pintor = null;
+/** Qualquer cor CSS (hex, rgb, color-mix…) → [r, g, b, a] (a de 0 a 1), pelo próprio navegador. */
+function corRGBA(s) {
+  if (!s) return null;
+  pintor ??= h('canvas', { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+  pintor.clearRect(0, 0, 1, 1); pintor.fillStyle = '#000'; pintor.fillStyle = s; pintor.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = pintor.getImageData(0, 0, 1, 1).data;
+  return a ? [r, g, b, a / 255] : null;
 }
 
 /**
- * Véu de luminância calibrado pelo fundo: o menor (entre o mínimo e o máximo do tema) que dá ao texto da chegada o
- * contraste WCAG (3:1 nos títulos grandes, 4,5:1 no resto, com margem) sobre o quadro final deste pouso. A média por
- * célula da área do texto faz as vezes do fundo já desfocado. O 3D em alta tem o mesmo enquadramento do quadro leve.
+ * Réplica reduzida do que fica atrás da camada: o quadro final (object-fit: cover, na posição do quadro leve — o 3D em
+ * alta tem o mesmo enquadramento) e a ambientação do palco por cima (.palco::after em central360.css: o degradê do
+ * topo e, num setor, a cor dele na base). Uma amostra a cada `passo` px faz as vezes do fundo já desfocado.
+ */
+function fundoDoPalco(p, img, passo) {
+  const W = p.el.clientWidth, H = p.el.clientHeight, cw = Math.max(1, Math.ceil(W / passo)), ch = Math.max(1, Math.ceil(H / passo));
+  const cv = h('canvas', { width: cw, height: ch }), cx = cv.getContext('2d', { willReadFrequently: true });
+  cx.imageSmoothingQuality = 'high';
+  const quadro = p.cena.querySelector('img');
+  const [px, py] = (quadro ? getComputedStyle(quadro).objectPosition : innerWidth >= 760 ? '50% 40%' : '50% 0%').split(' ').map((v) => parseFloat(v) / 100);
+  const iw = img.naturalWidth, ih = img.naturalHeight, s = Math.max(W / iw, H / ih);
+  cx.drawImage(img, ((W - iw * s) * px) / passo, ((H - ih * s) * py) / passo, (iw * s) / passo, (ih * s) / passo);
+  cx.scale(1 / passo, 1 / passo);
+  const comAlfa = (cor, a) => (cor ? `rgba(${cor[0]}, ${cor[1]}, ${cor[2]}, ${a})` : 'transparent');
+  const fundo = corRGBA(getComputedStyle(document.body).backgroundColor);
+  if (p.el.dataset.setor) {
+    const cor = corRGBA(getComputedStyle(p.el).getPropertyValue('--cor-setor').trim());
+    if (cor) {
+      cx.save(); cx.translate(W / 2, H); cx.scale(1, (0.7 * H) / (1.2 * W));
+      const g = cx.createRadialGradient(0, 0, 0, 0, 0, 1.2 * W);
+      g.addColorStop(0, comAlfa(cor, 0.3)); g.addColorStop(0.7, comAlfa(cor, 0));
+      cx.fillStyle = g; cx.fillRect(-1.2 * W, -1.2 * W, 2.4 * W, 2.4 * W); cx.restore();
+    }
+  }
+  const [a0, fim] = p.el.dataset.setor ? [0.55, 0.14] : [0.62, 0.15];
+  const g = cx.createLinearGradient(0, 0, 0, fim * H);
+  g.addColorStop(0, comAlfa(fundo, a0)); g.addColorStop(1, comAlfa(fundo, 0));
+  cx.fillStyle = g; cx.fillRect(0, 0, W, fim * H);
+  return { dados: cx.getImageData(0, 0, cw, ch).data, cw, ch };
+}
+
+/**
+ * Véu de luminância calibrado pelo fundo. Cada linha do texto (inclusive os valores em alerta) pede o menor véu que lhe
+ * dá contraste WCAG — 3:1 no título grande, 4,5:1 em todo o resto (dado principal, rótulos e valores), com margem —
+ * sobre o fundo real deste pouso, tolerando no máximo 4% das amostras abaixo. A elipse recebe o maior pedido, dentro do
+ * mínimo e do máximo do tema; a linha que pede mais que o máximo ganha um reforço local só atrás dela. No 3D em alta
+ * o quadro leve é uma aproximação do render: a margem é maior.
  */
 async function calibrarLeitura() {
   const p = palco, f = p?.foco;
   if (!f?.texto) return;
+  const n = ++f.calibragem;
   const tm = tema(), [vmin, vmax] = VEU[tm];
-  const aplicar = (v) => { p.leitura.style.setProperty('--leitura-veu', `${Math.round(v * 100)}%`); p.leitura.dataset.veu = v.toFixed(2); };
+  const aplicar = (v, reforcos = []) => {
+    p.leitura.style.setProperty('--leitura-veu', `${Math.round(v * 100)}%`); p.leitura.dataset.veu = v.toFixed(2);
+    f.reforcos = reforcos; desenharReforcos(f);
+  };
   const a = ativosAtuais();
   if (a && !a.tomadas?.[f.tomada]) { aplicar((vmin + vmax) / 2); return; } // sem o quadro para medir: um véu médio
   const img = new Image(); img.decoding = 'async'; img.src = `${RAIZ}leve/${tm}/${formatoTela()}/${f.tomada}-final.webp`;
-  try { await img.decode(); } catch { if (p.foco === f) aplicar((vmin + vmax) / 2); return; }
-  if (p.foco !== f || tema() !== tm) return;
-  const cores = [...f.titulo.querySelectorAll('.chegada-ordem, .chegada-nome, .dado-principal, .dado-rotulo, .chegada-obra, .tres-valores small, .tres-valores b')]
-    .filter((e) => e.textContent.trim() && !e.closest('.chegada-acoes')).map((e) => {
-      const cs = getComputedStyle(e), px = parseFloat(cs.fontSize), rgb = corRGB(cs.color);
-      return rgb && { L: luminancia(rgb), alvo: px >= 24 || (px >= 18.66 && Number(cs.fontWeight) >= 700) ? 3.3 : 4.8 };
-    }).filter(Boolean);
-  const fundo = corRGB(getComputedStyle(document.body).backgroundColor);
-  if (!cores.length || !fundo) return;
-  // palco → imagem (object-fit: cover; a posição é a do quadro leve, também no 3D em alta)
-  const W = p.el.clientWidth, H = p.el.clientHeight, iw = img.naturalWidth, ih = img.naturalHeight;
-  const quadro = p.cena.querySelector('img');
-  const [px, py] = (quadro ? getComputedStyle(quadro).objectPosition : innerWidth >= 760 ? '50% 40%' : '50% 0%').split(' ').map((v) => parseFloat(v) / 100);
-  const s = Math.max(W / iw, H / ih), ox = (W - iw * s) * px, oy = (H - ih * s) * py, t = f.texto;
-  const cols = 24, rows = Math.max(3, Math.min(16, Math.round((cols * t.h) / Math.max(1, t.w))));
-  const cv = h('canvas', { width: cols, height: rows }), cx = cv.getContext('2d', { willReadFrequently: true });
-  cx.imageSmoothingQuality = 'high';
-  cx.drawImage(img, (t.x - ox) / s, (t.y - oy) / s, t.w / s, t.h / s, 0, 0, cols, rows);
-  const d = cx.getImageData(0, 0, cols, rows).data, n = cols * rows;
-  let veu = vmax;
-  for (let v = vmin; v <= vmax + 1e-6; v += 0.02) {
-    let falhas = 0;
-    for (let i = 0; i < d.length; i += 4) {
-      const Lb = luminancia([0, 1, 2].map((k) => v * fundo[k] + (1 - v) * d[i + k]));
-      if (cores.some((c) => contraste(c.L, Lb) < c.alvo)) falhas++;
+  try { await img.decode(); } catch { if (p.foco === f && n === f.calibragem) aplicar((vmin + vmax) / 2); return; }
+  if (p.foco !== f || n !== f.calibragem || tema() !== tm) return;
+  posicionarLeitura(); // a geometria de agora (o texto pode ter mudado durante a decodificação)
+  const fundo = corRGBA(getComputedStyle(document.body).backgroundColor);
+  const margem = p.vista.modo === 'alta' ? 0.4 : 0;
+  const linhas = f.linhas.map((l) => {
+    const cor = corRGBA(getComputedStyle(l.el).color);
+    return cor && { ...l, L: luminancia(cor), alvo: (l.el.closest('h1') ? 3.3 : 4.8) + margem };
+  }).filter(Boolean);
+  if (!linhas.length || !fundo) return;
+  const passo = Math.max(3, 1.5 * (parseFloat(getComputedStyle(p.el).getPropertyValue('--leitura-desfoque')) || 3));
+  const { dados, cw, ch } = fundoDoPalco(p, img, passo);
+  for (const l of linhas) {
+    const amostras = [];
+    for (let y = Math.max(0, Math.floor(l.y / passo)); y < Math.min(ch, Math.ceil((l.y + l.h) / passo)); y++) {
+      for (let x = Math.max(0, Math.floor(l.x / passo)); x < Math.min(cw, Math.ceil((l.x + l.w) / passo)); x++) {
+        const i = (y * cw + x) * 4; amostras.push([dados[i], dados[i + 1], dados[i + 2]]);
+      }
     }
-    if (falhas <= 0.04 * n) { veu = v; break; }
+    l.precisa = Infinity;
+    for (let v = 0; v <= VEU_LOCAL + 1e-6; v += 0.02) {
+      let falhas = 0;
+      for (const c of amostras) if (contraste(l.L, luminancia([0, 1, 2].map((k) => v * fundo[k] + (1 - v) * c[k]))) < l.alvo) falhas++;
+      if (falhas <= 0.04 * amostras.length) { l.precisa = v; break; }
+    }
   }
-  aplicar(veu);
+  const veu = Math.max(vmin, Math.min(vmax, Math.max(...linhas.map((l) => l.precisa))));
+  // reforço: o véu somado atrás da linha (1 − (1 − véu)(1 − reforço)) chega ao que ela pediu, até VEU_LOCAL
+  const reforcos = linhas.filter((l) => l.precisa > veu + 1e-6)
+    .map((l) => ({ el: l.el, v: 1 - (1 - Math.min(l.precisa, VEU_LOCAL)) / (1 - veu) }));
+  aplicar(veu, reforcos);
 }
 
-/** Escutas do palco que retiram o foco: gestos sobre a cena, troca de endereço, unidade escolhida no Jurídico. */
+/**
+ * Escutas do palco que retiram o foco: gestos que movem a câmera, troca de endereço, unidade escolhida no Jurídico.
+ * O arrasto lateral sobre a área de exploração desloca a cena sob a camada (Leve e 3D em alta): o foco é suspenso e
+ * volta no fim do gesto, a não ser que o setor tenha mudado ou que a câmera do 3D em alta tenha mesmo se movido (na
+ * tela do setor a área de exploração cobre o canvas, então arrastar ali não gira a câmera).
+ */
 function escutarLeitura(el) {
   let g = null;
-  el.addEventListener('pointerdown', (e) => { g = palco.foco && e.target.closest?.('.palco-toque') ? { x: e.clientX, y: e.clientY, id: e.pointerId, ativo: false } : null; });
+  const ponteiros = new Set();
+  // instantâneo da câmera do 3D em alta (pose-base, tomada, ângulo e aproximação); no Leve, null
+  const camera = () => { const e = palco.vista.estado?.(); return e ? `${e.base}|${e.tomada}|${e.t}|${e.zoom}` : null; };
+  el.addEventListener('pointerdown', (e) => {
+    ponteiros.add(e.pointerId);
+    // dois dedos sobre a cena: no 3D em alta a pinça aproxima a câmera — o foco sai de vez
+    if (ponteiros.size > 1) { g = null; if (palco.foco && palco.vista.modo === 'alta') retirarLeitura(); return; }
+    const canvas = !!palco.vista.canvas && e.target === palco.vista.canvas;
+    g = palco.foco && (canvas || e.target.closest?.('.palco-toque')) ? { x: e.clientX, y: e.clientY, id: e.pointerId, ativo: false, canvas, camera: camera() } : null;
+  });
   el.addEventListener('pointermove', (e) => {
     if (!g || g.ativo || e.pointerId !== g.id) return;
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
-    // no 3D em alta qualquer arrasto move a câmera; no Leve só o gesto lateral desloca a cena
-    if (palco.vista.modo === 'alta' ? Math.hypot(dx, dy) > 6 : Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
-      g.ativo = true;
-      if (palco.vista.modo === 'alta') retirarLeitura(); else suspenderLeitura();
-    }
+    // sobre o próprio canvas do alta qualquer arrasto gira a câmera; sobre a área de exploração, só o lateral desloca
+    if (g.canvas ? Math.hypot(dx, dy) > 6 : Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) { g.ativo = true; suspenderLeitura(); }
   });
   const fim = (e) => {
     if (!g || e.pointerId !== g.id) return;
-    const { ativo } = g; g = null;
-    // o gesto pode ter trocado de setor (o endereço muda antes desta escuta): aí o foco sai de vez
-    if (ativo && palco.foco) { if (/^#\/s\/([a-z]+)/.exec(location.hash)?.[1] === palco.foco.setor) retomarLeitura(); else retirarLeitura(); }
+    const { ativo, camera: antes } = g; g = null;
+    if (!palco.foco) return;
+    // o gesto pode ter trocado de setor (o endereço muda antes desta escuta) ou movido a câmera: aí o foco sai de vez
+    if (lugarDaRota() !== palco.foco.lugar || (antes !== null && camera() !== antes)) retirarLeitura();
+    else if (ativo) retomarLeitura();
   };
   el.addEventListener('pointerup', fim); el.addEventListener('pointercancel', fim);
+  // o ponteiro pode ser solto fora do palco: a contagem dos dedos não fica presa
+  for (const tipo of ['pointerup', 'pointercancel']) addEventListener(tipo, (e) => ponteiros.delete(e.pointerId), true);
   el.addEventListener('wheel', (e) => {
     const rola = (document.scrollingElement?.scrollHeight ?? 0) > innerHeight + 4;
     if (palco.foco && palco.vista.modo === 'alta' && e.target.closest?.('.palco-toque') && (!rola || e.ctrlKey || e.metaKey)) retirarLeitura();
   }, { passive: true });
-  addEventListener('hashchange', () => { if (palco.foco && /^#\/s\/([a-z]+)/.exec(location.hash)?.[1] !== palco.foco.setor) retirarLeitura(); });
+  addEventListener('hashchange', () => { if (palco.foco && lugarDaRota() !== palco.foco.lugar) retirarLeitura(); });
   new MutationObserver(() => { if (palco.foco && el.classList.contains('com-unidade')) retirarLeitura(); }).observe(el, { attributes: true, attributeFilter: ['class'] });
 }
 
@@ -449,7 +575,9 @@ const nomeVista = (t) => {
 /** Controles de giro (na área da cena): arrastar, botões e setas do teclado. */
 function controlesGiro(alvo) {
   const p = obterPalco();
+  // girar move a câmera: o foco de leitura (ex.: o do fim do Explorar) sai na hora
   const girar = (passos) => {
+    retirarLeitura();
     const t = p.vista.angulo + passos / PASSOS;
     p.vista.girarPara(t, { duracao: 260 });
     alvo.setAttribute('aria-valuenow', String(Math.round((((t % 1) + 1) % 1) * 360)));
@@ -464,7 +592,7 @@ function controlesGiro(alvo) {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { girar(-1); e.preventDefault(); }
     else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { girar(1); e.preventDefault(); }
     else if (e.key === 'PageUp') { girar(-5); e.preventDefault(); } else if (e.key === 'PageDown') { girar(5); e.preventDefault(); }
-    else if (e.key === 'Home') { p.vista.girarPara(0); e.preventDefault(); }
+    else if (e.key === 'Home') { retirarLeitura(); p.vista.girarPara(0); e.preventDefault(); }
   });
   // Arrasto horizontal = giro (a rolagem vertical da página continua livre: touch-action pan-y).
   let ini = null;
@@ -473,7 +601,7 @@ function controlesGiro(alvo) {
     if (!ini || e.pointerId !== ini.id) return;
     const dx = e.clientX - ini.x;
     if (!ini.moveu && Math.abs(dx) < 6) return;
-    if (!ini.moveu) { ini.moveu = true; alvo.setPointerCapture?.(e.pointerId); alvo.classList.add('arrastando'); }
+    if (!ini.moveu) { ini.moveu = true; alvo.setPointerCapture?.(e.pointerId); alvo.classList.add('arrastando'); retirarLeitura(); }
     const t = ini.t - dx / Math.max(320, alvo.clientWidth) * 0.6; // largura do palco ≈ 216°
     p.vista.mostrar ? p.vista.mostrar(t * PASSOS) : p.vista.girarPara(t, { duracao: 0 });
     alvo.setAttribute('aria-valuenow', String(Math.round((((t % 1) + 1) % 1) * 360)));
@@ -585,14 +713,17 @@ export function palcoCentral({ aoFimExplorar } = {}) {
     if (sinal.aborted) return;
     const r = p.vista.tocarTomada ? await p.vista.tocarTomada('explorar', { cancelar: sinal }) : await p.vista.tocar('explorar', { cancelar: sinal });
     p.el.classList.remove('explorando');
-    if (r === 'cancelado') return;
+    if (r === 'cancelado' || sinal.aborted) return;
     p.estado = 'operacoes'; p.el.classList.add('operacoes');
     anunciar('Você está entre os blocos. Escolha um setor.');
     aoFimExplorar?.();
+    // pousou entre os blocos: o título da Central (e as duas linhas de apoio) fica sobre a cena → foco de leitura
+    focarLeitura(lugar.querySelector('.central-titulo'), { sinal, lugar: 'central', tomada: 'explorar' });
   } }, icone('avancar', { tamanho: 18 }), 'Explorar');
   const sair = h('button', { class: 'btn-aerea', type: 'button', 'data-teste': 'voltar-aerea', onclick: () => irCentral() }, 'Vista aérea');
   const ui = h('div', { class: 'palco-ui' }, controlesGiro(area), h('div', { class: 'palco-acoes' }, explorar, sair, seletorQualidade()));
-  p.aoMontar = () => {
+  const lugar = h('div', { class: 'palco-lugar', 'data-palco': '' });
+  lugar.aoMontar = () => {
     const foraDaAerea = p.estado !== 'central';
     novaTrajetoria();
     limparPalco(p);
@@ -603,7 +734,7 @@ export function palcoCentral({ aoFimExplorar } = {}) {
     p.vista.repouso?.();
     if (foraDaAerea) p.vista.irParaInicio ? p.vista.irParaInicio() : p.vista.girarPara(0, { duracao: 0 });
   };
-  return h('div', { class: 'palco-lugar', 'data-palco': '' });
+  return lugar;
 }
 
 /**
@@ -614,7 +745,8 @@ export function palcoEquipe() {
   const p = obterPalco();
   const area = h('div', { class: 'palco-toque', 'data-teste': 'area-giro' });
   const ui = h('div', { class: 'palco-ui' }, controlesGiro(area));
-  p.aoMontar = () => {
+  const lugar = h('div', { class: 'palco-lugar', 'data-palco': '' });
+  lugar.aoMontar = () => {
     novaTrajetoria();
     limparPalco(p);
     p.el.append(area, ui);
@@ -622,17 +754,21 @@ export function palcoEquipe() {
     p.estado = 'central'; p.setor = null;
     p.vista.repouso?.();
   };
-  return h('div', { class: 'palco-lugar', 'data-palco': '' });
+  return lugar;
 }
 
-/** Coloca o palco único no lugar reservado pela tela que acabou de entrar e inicia o que ela pediu. */
+/**
+ * Coloca o palco único no lugar reservado pela tela que acabou de entrar e inicia o que ELA pediu. O que fazer ao
+ * montar fica preso ao próprio lugar ([data-palco]) da tela que o criou: telas que terminam de carregar fora de ordem
+ * (uma consulta mais lenta) nunca trocam a chegada uma da outra, e uma tela descartada pelo roteador não deixa nada.
+ */
 export function encaixarPalco(raiz) {
   const lugar = raiz?.querySelector?.('[data-palco]');
   // tela sem palco (ex.: um registro): a ficha do Jurídico e afins saem junto com a cena
   if (!lugar) { palco?.controle?.abort(); if (palco?.extra) { palco.extra.destruir?.(); palco.extra = null; } return; }
   if (!palco) return;
   lugar.prepend(palco.el);
-  const f = palco.aoMontar; palco.aoMontar = null;
+  const f = lugar.aoMontar; lugar.aoMontar = null;
   f?.();
 }
 
@@ -669,7 +805,7 @@ export async function chegarAoSetor(setor, { titulo }) {
         : p.vista.tocar(nome, { cancelar: sinal });
   // O foco de leitura vem só do pouso real — mesmo que chegue depois do teto abaixo — e nunca de uma conclusão
   // interrompida (sinal abortado: outro setor, Explorar, Central) nem de um vídeo substituído ou que não terminou.
-  tomada.then((r) => { if (POUSO.has(r) && !sinal.aborted) { titulo?.classList.add('entrou'); focarLeitura(titulo, { sinal, setor, tomada: nome }); } }, () => {});
+  tomada.then((r) => { if (POUSO.has(r) && !sinal.aborted) { titulo?.classList.add('entrou'); focarLeitura(titulo, { sinal, lugar: setor, tomada: nome }); } }, () => {});
   // teto: mesmo se a tomada não terminar (troca de qualidade, vídeo travado), título e lista aparecem
   const r = await Promise.race([tomada, new Promise((ok) => setTimeout(() => ok('tempo'), 15000))]);
   if (sinal.aborted) return 'cancelado';
@@ -733,12 +869,16 @@ export function heroiSetor(setor, { conteudo, dado, acoes, navegacao = true } = 
       h('span', { class: 'ponto', 'aria-hidden': 'true' }), h('span', { class: 'nome' }, `${k + 1}. ${CURTOS[s]}`))))),
     h('button', { class: 'giro-btn', type: 'button', 'aria-label': `Próximo setor: ${NOMES[vizinho(1)]}`, 'data-teste': 'setor-proximo', onclick: () => ir(1) }, icone('avancar', { tamanho: 20 }))) : null;
   const ui = navegacao ? h('div', { class: 'palco-ui' }, h('div', { class: 'palco-acoes' }, seletorQualidade())) : null;
-  const heroi = h('div', { class: `heroi-setor${navegacao ? '' : ' sem-navegacao'}`, 'data-setor': setor }, h('div', { class: 'palco-lugar', 'data-palco': '' }, titulo), nav);
-  // Já estava neste setor (volta de um registro, outra seção): sem nova chegada, mesmo enquadramento.
-  const mesmo = p.setor === setor && p.estado === 'setor';
-  if (conteudo) conteudo.classList.add(mesmo ? 'pronto' : 'aguardando');
-  exploracao.gravar({ setor, qualidade: qualidade.ler() });
-  p.aoMontar = async () => {
+  const lugar = h('div', { class: 'palco-lugar', 'data-palco': '' }, titulo);
+  const heroi = h('div', { class: `heroi-setor${navegacao ? '' : ' sem-navegacao'}`, 'data-setor': setor }, lugar, nav);
+  // Tudo o que depende de qual tela de fato entrou acontece ao montar (e só para esta tela): uma tela de outro setor
+  // que terminou de carregar depois e foi descartada não grava a exploração nem a chegada dela.
+  if (conteudo) conteudo.classList.add('aguardando');
+  lugar.aoMontar = async () => {
+    // Já estava neste setor (volta de um registro, outra seção): sem nova chegada, mesmo enquadramento.
+    const mesmo = p.setor === setor && p.estado === 'setor';
+    if (mesmo) conteudo?.classList.replace('aguardando', 'pronto');
+    exploracao.gravar({ setor, qualidade: qualidade.ler() });
     limparPalco(p);
     p.el.append(area);
     if (ui) p.el.append(ui);
@@ -754,7 +894,7 @@ export function heroiSetor(setor, { conteudo, dado, acoes, navegacao = true } = 
       // a câmera já está pousada aqui: o estado legível vem junto com o quadro de repouso
       const sinal = novaTrajetoria();
       titulo.classList.add('entrou'); p.vista.mostrarFinal?.(`chegada-${setor}`);
-      focarLeitura(titulo, { sinal, setor, tomada: `chegada-${setor}` });
+      focarLeitura(titulo, { sinal, lugar: setor, tomada: `chegada-${setor}` });
     } else {
       const chegada = chegarAoSetor(setor, { titulo });
       const sinal = p.controle.signal;

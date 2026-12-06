@@ -135,13 +135,18 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .palco { --leitura-desfoque: 3px; }
 .palco-leitura { position: absolute; z-index: 2; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0; visibility: hidden;
   --leitura-cor: color-mix(in srgb, var(--fundo) var(--leitura-veu, 24%), transparent);
+  /* A caixa fica dentro do palco (o JS a recorta); a elipse, centrada no texto, vem em px: "rx ry at x y". */
   /* o véu fica sob o texto e se dissolve antes do desfoque, que se estende mais e some devagar */
-  background: radial-gradient(closest-side, var(--leitura-cor) 0, var(--leitura-cor) 70%, transparent 96%);
+  background: radial-gradient(var(--leitura-elipse, closest-side), var(--leitura-cor) 0, var(--leitura-cor) 70%, transparent 96%);
   -webkit-backdrop-filter: blur(var(--leitura-desfoque)); backdrop-filter: blur(var(--leitura-desfoque));
-  -webkit-mask-image: radial-gradient(closest-side, #000 0, #000 68%, rgba(0, 0, 0, .8) 78%, rgba(0, 0, 0, .38) 89%, transparent 100%);
-  mask-image: radial-gradient(closest-side, #000 0, #000 68%, rgba(0, 0, 0, .8) 78%, rgba(0, 0, 0, .38) 89%, transparent 100%);
+  -webkit-mask-image: radial-gradient(var(--leitura-elipse, closest-side), #000 0, #000 68%, rgba(0, 0, 0, .8) 78%, rgba(0, 0, 0, .38) 89%, transparent 100%);
+  mask-image: radial-gradient(var(--leitura-elipse, closest-side), #000 0, #000 68%, rgba(0, 0, 0, .8) 78%, rgba(0, 0, 0, .38) 89%, transparent 100%);
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
   transition: opacity .25s ease, visibility 0s linear .25s; }
 .palco-leitura[data-ativa="true"] { opacity: 1; visibility: visible; transition: opacity .25s ease; }
+/* reforço local: o mesmo véu, mais denso, só atrás de uma linha que o véu da elipse não deixa legível (o JS calibra) */
+.leitura-reforco { position: absolute; pointer-events: none; --reforco-cor: color-mix(in srgb, var(--fundo) var(--reforco-veu, 0%), transparent);
+  background: radial-gradient(closest-side, var(--reforco-cor) 0, var(--reforco-cor) 72%, transparent 100%); }
 /* atalhos do setor no quadro de chegada: nítidos, com alvo de 44 px e escuta própria (a .chegada não recebe toques) */
 .chegada-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; pointer-events: auto; }
 .chegada-acao { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border-radius: 999px;
@@ -164,7 +169,10 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .tres-valores { display: grid; grid-template-columns: repeat(3, auto); gap: 4px 18px; justify-content: start; margin-top: 4px; }
 .tres-valores small { display: block; font-size: .75rem; color: var(--chegada-texto2); }
 .tres-valores b { font-size: 1.125rem; font-variant-numeric: tabular-nums; }
-.tres-valores .verm b { color: var(--verm); }
+/* alerta sobre a cena: o vermelho puxado para a cor do texto (mais escuro no claro, mais claro no escuro), legível
+   sobre o véu; a calibragem do foco de leitura mede esta linha como as outras */
+.chegada { --chegada-verm: color-mix(in srgb, var(--verm) 72%, var(--texto)); }
+.chegada .verm, .chegada .dado-principal.verm, .tres-valores .verm b { color: var(--chegada-verm); }
 .chegada-obra { font-size: .875rem; color: var(--chegada-texto2); }
 .chegada.entrando .chegada-nome { animation: chegar-nome .9s cubic-bezier(.2, .7, .2, 1) both; }
 .chegada.entrando .chegada-ordem { animation: chegar-nome .7s cubic-bezier(.2, .7, .2, 1) both; }
@@ -228,11 +236,12 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   transition: transform .35s cubic-bezier(.2, .7, .2, 1); transform: translateY(100%); }
 .ficha-unidade.visivel { transform: translateY(calc(100% - min(36svh, 280px))); }
 .ficha-unidade.visivel.aberta { transform: none; }
-.ficha-unidade .alca { align-self: center; width: 64px; height: 28px; display: grid; place-items: center; border: 0; background: none; cursor: grab; touch-action: none; }
+.ficha-unidade .alca { align-self: center; width: 64px; height: 28px; flex-shrink: 0; display: grid; place-items: center; border: 0; background: none; cursor: grab; touch-action: none; }
 .ficha-unidade .alca::before { content: ''; width: 38px; height: 5px; border-radius: 3px; background: var(--borda2); }
-.ficha-cab { display: flex; align-items: center; gap: 8px; padding: 0 16px 8px; }
+.ficha-cab { display: flex; align-items: center; gap: 8px; padding: 0 16px 8px; flex-shrink: 0; }
 .ficha-cab h2 { font-size: 1.125rem; flex: 1; }
-.ficha-corpo { overflow-y: auto; padding: 0 16px 16px; overscroll-behavior: contain; touch-action: pan-y; }
+/* histórico longo: a alça e o cabeçalho mantêm o tamanho; quem rola é o corpo */
+.ficha-corpo { overflow-y: auto; min-height: 0; padding: 0 16px 16px; overscroll-behavior: contain; touch-action: pan-y; }
 .ficha-resumo { color: var(--texto2); font-size: .875rem; margin: 0 0 10px; }
 
 @media (min-width: 760px) {

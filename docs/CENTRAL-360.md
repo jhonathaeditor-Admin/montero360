@@ -13,7 +13,9 @@ navegação. Portaria e zeladoria recebem a mesma cena (com giro), só com as a�
 | Jurídico sobre a cena: blocos, unidades, busca, ficha | `v2/js/juridico360.js` |
 | Cena (geometria em metros, materiais, luz) — a MESMA no render e no 3D em alta | `v2/js/cena/modelo/*.mjs` |
 | Câmeras nomeadas (compartilhadas) | `v2/js/cena/tomadas.mjs` |
-| Cenas de estúdio dos setores (Administrativo, Financeiro, Manutenções) | `v2/js/cena/pecas.mjs`, `v2/js/cena/pecas/` |
+| Cena de estúdio do Financeiro (e as peças reaproveitadas nas salas) | `v2/js/cena/pecas.mjs`, `v2/js/cena/pecas/` |
+| Salas com interior: Administração (Apoios) e antiga TELECOM, base da zeladora; retalho da viga na bancada | `v2/js/cena/modelo/salas.mjs`, `v2/js/cena/modelo/bancada.mjs` (dados em `condominio.json` → `salas`) |
+| Chegadas às salas a partir de qualquer pose (arco, aproximação pela porta, pouso) | `v2/js/cena/chegadas.mjs` (puro JS: o mesmo cálculo no pré-render e no 3D em alta) |
 | Cadastro das unidades → regiões de toque, busca | `v2/js/cena/unidades.mjs`, projeção nas vistas prontas em `v2/js/cena/projecao.mjs` |
 | 3D em alta (visor interativo) | fonte `v2/js/cena/visor3d.js`, pacote `v2/cena/alta/` (gerado) |
 | Ativos do modo leve (órbita, vídeos, quadros finais) e manifesto | `v2/cena/leve/<tema>/<formato>/`, `v2/cena/manifesto.json` (gerados) |
@@ -49,7 +51,12 @@ node scripts/cena360/prancha.mjs --tema claro
 # 6. cena-mestre exportada (glTF binário, metros, câmeras A–E nomeadas) para abrir em Blender ou outro programa
 node scripts/cena360/exportar-glb.mjs              # saida/cena360/mestre/spazio-montero.glb
 
-# 7. colisões das câmeras ao nível dos olhos (percurso a pé e fim do Explorar)
+# 3b. só as chegadas às salas (trecho comum + 12 arcos por sala, a partir das vistas 00, 05, …, 55 da órbita), o
+#     repouso e Manutenções → Obras (fecho na bancada + viga), por tema e formato
+node scripts/cena360/renderizar.mjs repouso salas obras --tema claro --formato paisagem
+
+# 7. colisões das câmeras: ao nível dos olhos (percurso a pé, fim do Explorar) e em voo (chegadas às salas, os 24 arcos,
+#    o fecho na bancada e as chegadas do 3D em alta a partir do Explorar, da órbita, de dentro da outra sala e do Jurídico)
 node scripts/cena360/colisoes.mjs                  # saida/cena360/colisoes.json
 
 # 8. app: comparação Leve × 3D em alta na mesma câmera, medições, gravação e prévia (Supabase local + npm run dev)
@@ -57,6 +64,9 @@ node scripts/dev/comparar360.mjs                   # saida/comparacao-360/
 node scripts/dev/medir360.mjs                      # saida/medicoes-360.{json,md}
 node scripts/dev/gravar360.mjs [--computador]      # saida/gravacao/
 node scripts/dev/previa360.mjs                     # saida/previa360/ (dados fictícios gravados; nada é gravado)
+node scripts/dev/gravar-salas.mjs [--computador] [--alta]  # rodada 2: Central girada → sala → ação; B3 · 204 e face oposta
+node scripts/dev/comparar-leitura.mjs              # mesmo quadro de leitura: versão anterior (porta 8361) × atual
+node scripts/dev/conferir-emendas.mjs              # 1º/último quadro dos arcos × órbita × trecho comum × repouso
 ```
 
 Sistema de coordenadas (o mesmo da cena, das câmeras, das vistas leves e das regiões de toque): metros; origem no
@@ -70,8 +80,10 @@ Y para cima = cota − 580,00. "Para cima" da prancha aponta para o azimute 18,7
 | `orbita` t 0..1 | câmeras A e B: t = 0 é a vista aérea de orientação; giro de 360° (60 vistas no leve, 6° cada); distância e descentramento ajustados exatamente em 72 ângulos e interpolados por spline periódica (sem salto 359°→0°) |
 | `explorar` | da vista aérea desce entre os blocos (retrato: via entre os blocos 03 e 04; paisagem: entra pela Rua Almerinda) até uma câmera baixa, a 2,1–2,5 m do chão (horizonte e orientação preservados) |
 | `percurso` | câmera C, a pé (olhos a 1,43–1,60 m do piso): do portão de pedestres pela ilha da guarita, travessia da via de entrada e passeio do muro frontal até o portão da piscina; colisões testadas por `node scripts/cena360/colisoes.mjs` (folga mínima do corpo 0,49 m); vídeo de inspeção em `saida/cena360/inspecao/` (fora do app) |
-| `chegada-<setor>` | chegada direta da Central; Administrativo, Financeiro e Manutenções em estúdio (`estudio-<setor>`) |
-| `estudio-manutencoes-fecho` + `obras-revelar` | corte Manutenções → Obras: close no metal → viga da cobertura (F06) → recuo até a fileira coberta |
+| `chegada-<setor>` | chegada direta da Central; Financeiro em estúdio (`estudio-financeiro`); Jurídico e Obras a partir da vista aérea do ângulo 0 (o leve gira até lá antes de tocar) |
+| `chegada-administrativo`, `chegada-manutencoes` | trecho comum até as salas: da revelação (no alto, por fora) pelo corredor/faixa de acesso até a frente da porta, alinhando ao vão; a porta abre na aproximação, a exposição sobe do exterior ao interior, desacelera no vão e pousa dentro (chegadas.mjs) |
+| `chegada-<setor>-de-NN` | arco da vista NN da órbita (00, 05, …, 55) até a revelação da sala; no leve emenda sem salto no trecho comum. No 3D em alta o arco parte da pose atual, qualquer que seja (sobe acima dos telhados se estiver baixa; sai pela porta se estiver na outra sala) |
+| `fecho-bancada` + `obras-revelar` | corte Manutenções → Obras: da base da zeladora ao close na ponta do retalho do perfil I sobre a bancada (mesmo enquadramento relativo do close da viga) e, em corte seco, a viga da cobertura (F06) recuando até a fileira coberta |
 | `chegada-juridico`, `juridico-B<n>-<face>`, `juridico-ir-B<n>-<face>` | câmera E: volumetria dos 4 blocos; cada bloco e face (os outros blocos saem de cena) |
 | câmera D (zonas) | garagem (`chegada-obras`), lazer e área técnica: poses fixas na prancha de conferência e no GLB (`cam-D-…`) |
 
@@ -82,9 +94,12 @@ baixo), `paisagem` (16:9), `mestre` (4K) e `vertical` (9:16).
 
 - **Leve** (padrão): quadros WebP da órbita carregados por proximidade do ângulo atual (zona), vídeos H.264 (MP4,
   `faststart`) para as tomadas, quadro final nítido por baixo. O app consulta `v2/cena/manifesto.json` e só pede o que
-  existe. Movimento reduzido: quadros finais, sem vídeo.
+  existe. Nas salas, gira até o início de arco mais próximo (≤ 12°) e toca arco + trecho comum com dois vídeos
+  (o seguinte já carregado e parado no 1º quadro, troca sem dissolver). Movimento reduzido: quadros finais, sem vídeo.
 - **3D em alta**: carregado só quando pedido, com o tamanho mostrado antes. Mesma cena, câmeras e unidades. Se falhar,
-  oferece continuar no leve ou ir direto ao setor, mantendo o lugar.
+  oferece continuar no leve ou ir direto ao setor, mantendo o lugar. As chegadas às salas partem da pose atual; um
+  novo pedido no meio do caminho retoma da pose visível (toque duplo continua; outro destino sai antes pela porta). As
+  luzes das salas viram luzes locais no shader do interior (sem sombras próprias), para não pesar no resto da cena.
 
 ## Jurídico
 

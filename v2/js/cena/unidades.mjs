@@ -71,7 +71,9 @@ export function regioesLocais(tipo, u) {
  * dos recuos reais (arestas transversais — os degraus da fachada e as paredes do recuo central), as empenas das pontas
  * e as paredes do recuo das pontas; as do núcleo (recuo central, saliência da escada) não são de unidade nenhuma.
  * Cada trecho de parede pertence a uma só unidade por pavimento (as vizinhas não se sobrepõem). Recuadas 15 cm dos
- * pisos, como as regiões de seleção. `tipo`: 'fachada' (aresta longa) ou 'retorno' (transversal).
+ * pisos, como as regiões de seleção. `tipo`: 'fachada' (aresta longa voltada para o lado da unidade) ou 'retorno'
+ * (transversal, ou aresta longa voltada para o OUTRO lado: as paredes laterais do recuo das pontas, em x = ±2,515, são
+ * da unidade do lado do sólido, mas olham para a fachada oposta — escondidas pelo próprio bloco, nunca fachada).
  */
 export function facesLocais(tipo, u) {
   const lado = u.face === 'frente' ? 1 : -1, [za, zb] = u.z_local;
@@ -80,9 +82,10 @@ export function facesLocais(tipo, u) {
   const out = [];
   for (const e of arestas(tipo.contorno)) {
     const longa = Math.abs(e.n[0]) > 0.7, transversal = Math.abs(e.n[1]) > 0.7;
-    let p0, p1;
+    let p0, p1, retorno = transversal;
     if (longa) {
       if (Math.sign(e.a[0] - e.n[0] * SOLIDO) !== lado) continue; // a parede é do outro lado do bloco
+      retorno = Math.sign(e.n[0]) !== lado; // voltada para a fachada oposta (parede do recuo da ponta)
       const [z0, z1] = sobrepor(e.a[1], e.b[1], za, zb);
       if (z1 - z0 < 0.3) continue;
       p0 = [e.a[0], z0]; p1 = [e.a[0], z1];
@@ -95,7 +98,7 @@ export function facesLocais(tipo, u) {
     } else continue;
     const proj = (p) => (p[0] - e.a[0]) * e.d[0] + (p[1] - e.a[1]) * e.d[1];
     if (proj(p0) > proj(p1)) [p0, p1] = [p1, p0];
-    out.push({ aresta: e.i, normal: [e.n[0], 0, e.n[1]], tipo: longa ? 'fachada' : 'retorno',
+    out.push({ aresta: e.i, normal: [e.n[0], 0, e.n[1]], tipo: retorno ? 'retorno' : 'fachada',
       quad: [[p0[0], y0, p0[1]], [p1[0], y0, p1[1]], [p1[0], y1, p1[1]], [p0[0], y1, p0[1]]] });
   }
   return out;
@@ -127,11 +130,238 @@ export function voltadaPara(face, cam) {
 }
 /**
  * Faces da unidade à vista de `cam`: as voltadas para a câmera, desde que a fachada da unidade esteja à vista (vista
- * do outro lado do bloco, um retorno pode estar "de frente" para a câmera e escondido pelo próprio bloco).
+ * do outro lado do bloco, um retorno pode estar "de frente" para a câmera e escondido pelo próprio bloco). Faces com a
+ * normal oposta à da unidade (paredes do recuo das pontas que olham para a outra fachada) ficam de fora, como no 3D.
+ * Só a orientação: o que fica na frente (o próprio bloco, outros blocos, as coberturas das vagas) é recortado por
+ * recortarFaces.
  */
 export function facesVisiveis(u, cam) {
-  const faces = (u.faces ?? []).filter((f) => voltadaPara(f, cam));
+  const n = u.normal;
+  const faces = (u.faces ?? []).filter((f) => voltadaPara(f, cam) && (!n || f.normal[0] * n[0] + f.normal[2] * n[2] > -0.5));
   return faces.some((f) => f.tipo === 'fachada') ? faces : [];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// OCLUSÃO: o que fica entre a câmera e a unidade. Prismas verticais (planta + faixa de altura, no mundo): o volume de
+// cada bloco (contorno da torre, do térreo à platibanda) e as coberturas das vagas (o mesmo plano de
+// modelo/garagens.mjs, em trechos curtos). Igual no modo leve (pose do quadro) e no 3D em alta (câmera atual).
+
+/** Relevo do terreno: a mesma interpolação de modelo/geo.mjs (criarRelevo), sem three.js. */
+export function relevoDe(niveis, referencia = COTA_REF) {
+  const pts = (niveis ?? []).map((n) => [n.x, n.z, n.cota - referencia]);
+  return (x, z) => {
+    let s = 0, w = 0;
+    for (const [px, pz, h] of pts) { const d2 = (x - px) ** 2 + (z - pz) ** 2 + 36, p = 1 / (d2 * d2); s += p * h; w += p; }
+    return w ? s / w : 0;
+  };
+}
+const dentroPol = ([x, z], pol) => {
+  let d = false;
+  for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) {
+    const [xi, zi] = pol[i], [xj, zj] = pol[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) d = !d;
+  }
+  return d;
+};
+const retangulo = (x, z, lx, lz) => [[x - lx / 2, z - lz / 2], [x + lx / 2, z - lz / 2], [x + lx / 2, z + lz / 2], [x - lx / 2, z + lz / 2]];
+const caixaPlanta = (pol) => {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of pol) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  return { x0, x1, z0, z1 };
+};
+/** Lado de fundo da fileira (onde ficam os pilares): a mesma regra de modelo/garagens.mjs (ladoDoFundo). */
+function fundoDaFileira(f, obstaculos, lote) {
+  const ao = f.orient === 'x';
+  const amostras = (lado) => {
+    let n = 0;
+    for (let i = 0; i <= 6; i++) {
+      const s = i / 6;
+      const p = ao ? [lado < 0 ? f.x0 - 0.9 : f.x1 + 0.9, f.z0 + (f.z1 - f.z0) * s] : [f.x0 + (f.x1 - f.x0) * s, lado < 0 ? f.z0 - 0.9 : f.z1 + 0.9];
+      if (!dentroPol(p, lote) || obstaculos.some((o) => dentroPol(p, o))) n++;
+    }
+    return n;
+  };
+  const a = amostras(-1), b = amostras(1);
+  if (a !== b) return a > b ? -1 : 1;
+  const meio = ao ? (f.x0 + f.x1) / 2 : (f.z0 + f.z1) / 2;
+  return ao ? (meio < 44 ? -1 : 1) : (meio < -60 ? -1 : 1);
+}
+
+/**
+ * Oclusores da cena: [{ tipo: 'torre' | 'cobertura', bloco?, id?, pol: [[x, z], …] (mundo), y0, y1, caixa }].
+ * Torre: o contorno da torre (o mesmo das faces das unidades) do térreo até a platibanda. Cobertura das vagas: o plano
+ * de cada fileira (altura livre nos pilares, caimento de 5 % para a pista, beiral) em trechos de até 2,5 m × meia
+ * profundidade, da face de baixo das terças ao topo da telha.
+ */
+export function oclusoresDaCena(dados) {
+  const lista = [];
+  for (const t of dados.torres ?? []) {
+    const tipo = dados.torre_tipos?.[t.tipo];
+    if (!tipo) continue;
+    const pol = tipo.contorno.map(([x, z]) => { const p = paraMundo(t, [x, 0, z]); return [p[0], p[2]]; });
+    const y0 = baseDaTorre(t), y1 = y0 + (tipo.niveis?.topo_platibanda ?? 22.9);
+    lista.push({ tipo: 'torre', bloco: t.bloco, id: t.id, pol, y0, y1, caixa: caixaPlanta(pol) });
+  }
+  const par = dados.cobertura_vagas?.existe ? dados.cobertura_vagas.parametros : null;
+  if (par && dados.fileiras?.length) {
+    const relevo = relevoDe(dados.niveis, dados.sistema?.cota_referencia ?? COTA_REF);
+    const lote = dados.lote?.poligono ?? [];
+    const obst = [...(dados.torres ?? []).map((t) => retangulo(t.x, t.z, t.lx, t.lz)), ...(dados.areas ?? []).filter((a) => a.tipo !== 'lazer').map((a) => retangulo(a.x, a.z, a.lx, a.lz)),
+      ...dados.fileiras.map((f) => [[f.x0, f.z0], [f.x1, f.z0], [f.x1, f.z1], [f.x0, f.z1]])];
+    const H = par.altura_livre, beiral = par.beiral;
+    for (const f of dados.fileiras) {
+      const ao = f.orient === 'x';
+      const fundo = fundoDaFileira(f, obst.filter((o) => !(o[0][0] === f.x0 && o[0][1] === f.z0)), lote);
+      const s0 = ao ? f.z0 : f.x0, s1 = ao ? f.z1 : f.x1, comp = s1 - s0;
+      const linhaFundo = ao ? (fundo < 0 ? f.x0 : f.x1) : (fundo < 0 ? f.z0 : f.z1);
+      const prof = ao ? f.x1 - f.x0 : f.z1 - f.z0, sentido = -fundo;
+      const P = (s, d) => (ao ? [linhaFundo + sentido * d, s] : [s, linhaFundo + sentido * d]);
+      const altFundo = H + 0.25, altFrente = H + 0.25 - (prof + beiral) * 0.05;
+      const hA = relevo(...P(s0, 0.15)), hB = relevo(...P(s1, 0.15));
+      const plano = (s, d) => hA + (hB - hA) * ((s - s0) / comp) + altFundo - (altFundo - altFrente) * (d / prof);
+      const sa = s0 - 0.2, sb = s1 + 0.2, n = Math.max(1, Math.ceil((sb - sa) / 2.5));
+      const da = -0.05, db = prof + beiral, dm = (da + db) / 2;
+      for (let i = 0; i < n; i++) {
+        const u0 = sa + ((sb - sa) * i) / n, u1 = sa + ((sb - sa) * (i + 1)) / n;
+        for (const [d0, d1] of [[da, dm], [dm, db]]) {
+          const pol = [P(u0, d0), P(u1, d0), P(u1, d1), P(u0, d1)];
+          const ys = [plano(u0, d0), plano(u1, d0), plano(u1, d1), plano(u0, d1)];
+          lista.push({ tipo: 'cobertura', id: f.id, pol, y0: Math.min(...ys) - 0.02, y1: Math.max(...ys) + 0.1, caixa: caixaPlanta(pol) });
+        }
+      }
+    }
+  }
+  return lista;
+}
+
+/** Trechos [τa, τb] (0..1) do segmento a → b dentro do polígono (planta). */
+function trechosDentro(a, b, pol) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], ts = [0, 1];
+  for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) {
+    const p = pol[j], q = pol[i], ex = q[0] - p[0], ez = q[1] - p[1];
+    const den = dx * ez - dz * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const t = ((p[0] - a[0]) * ez - (p[1] - a[1]) * ex) / den, s = ((p[0] - a[0]) * dz - (p[1] - a[1]) * dx) / den;
+    if (t > 0 && t < 1 && s >= 0 && s <= 1) ts.push(t);
+  }
+  ts.sort((m, n) => m - n);
+  const out = [];
+  for (let k = 0; k + 1 < ts.length; k++) {
+    const t0 = ts[k], t1 = ts[k + 1];
+    if (t1 - t0 < 1e-9) continue;
+    const tm = (t0 + t1) / 2;
+    if (!dentroPol([a[0] + dx * tm, a[1] + dz * tm], pol)) continue;
+    if (out.length && Math.abs(out[out.length - 1][1] - t0) < 1e-9) out[out.length - 1][1] = t1; else out.push([t0, t1]);
+  }
+  return out;
+}
+/**
+ * Faixas de altura escondidas no prumo Q (planta) vistas da câmera (C em planta, altura hc), por prisma: o raio
+ * câmera → (Q, v) atravessa o prisma para v em [vmin, vmax]. Para cada trecho [ta, tb] (distância em planta) do
+ * segmento C → Q dentro do prisma: v = hc + (y − hc)·D/t, monótono em t, então os extremos saem das pontas do trecho.
+ */
+function escondidoNoPrumo(C, hc, Q, oclusores) {
+  const D = Math.hypot(Q[0] - C[0], Q[1] - C[1]), out = [];
+  if (D < 1e-6) return out;
+  for (const o of oclusores) {
+    for (const [τa, τb] of trechosDentro(C, Q, o.pol)) {
+      if (τa <= 1e-9) continue; // a câmera dentro do prisma: ignora
+      const ta = τa * D, tb = Math.min(τb * D, D - 0.01);
+      if (tb <= ta) continue;
+      const g = (t, y) => hc + ((y - hc) * D) / t;
+      out.push({ v0: Math.min(g(ta, o.y0), g(tb, o.y0)), v1: Math.max(g(ta, o.y1), g(tb, o.y1)), tipo: o.tipo });
+    }
+  }
+  return out;
+}
+/** [y0, y1] menos a união das faixas escondidas (lista de [a, b] em ordem). */
+function faixasVisiveis(y0, y1, escondidas) {
+  const fx = escondidas.map((e) => [Math.max(y0, e.v0), Math.min(y1, e.v1)]).filter(([a, b]) => b - a > 1e-6).sort((m, n) => m[0] - n[0]);
+  const out = [];
+  let y = y0;
+  for (const [a, b] of fx) { if (a > y + 1e-6) out.push([y, a]); y = Math.max(y, b); }
+  if (y1 > y + 1e-6) out.push([y, y1]);
+  return out;
+}
+const AFASTAR = 0.03; // m: o prumo sai 3 cm para fora da parede (a própria parede não esconde a si mesma)
+
+/**
+ * Recorta as faces (paredes verticais: quad [base a, base b, topo b, topo a], mundo) pelo que fica na frente delas
+ * vistas de `cam` (mundo): `oclusores` de oclusoresDaCena (os já escondidos pela tomada ficam de fora antes). Para cada
+ * prumo da face, o trecho escondido é exato; entre prumos críticos (as projeções, a partir da câmera, dos vértices dos
+ * prismas sobre a linha da face) a borda do trecho visível é reta, então os pedaços também saem exatos.
+ * Devolve { pecas: [[[x, y, z], …], …] (mundo), area: { total, visivel, escondida: { torre, cobertura } } } (m²).
+ */
+export function recortarFaces(faces, cam, oclusores) {
+  const C = [cam[0], cam[2]], hc = cam[1];
+  const pecas = [], area = { total: 0, visivel: 0, escondida: { torre: 0, cobertura: 0 } };
+  for (const f of faces ?? []) {
+    const q = f.quad, A = [q[0][0], q[0][2]], B = [q[1][0], q[1][2]], y0 = q[0][1], y1 = q[3][1];
+    const L = Math.hypot(B[0] - A[0], B[1] - A[1]), alt = y1 - y0;
+    if (L < 1e-6 || alt <= 0) continue;
+    area.total += L * alt;
+    const nx = f.normal[0], nz = f.normal[2];
+    const Ao = [A[0] + nx * AFASTAR, A[1] + nz * AFASTAR], Bo = [B[0] + nx * AFASTAR, B[1] + nz * AFASTAR];
+    // só os prismas que podem cruzar o triângulo câmera–face (em planta)
+    const cx0 = Math.min(C[0], Ao[0], Bo[0]), cx1 = Math.max(C[0], Ao[0], Bo[0]), cz0 = Math.min(C[1], Ao[1], Bo[1]), cz1 = Math.max(C[1], Ao[1], Bo[1]);
+    const perto = (oclusores ?? []).filter((o) => o.caixa.x1 >= cx0 && o.caixa.x0 <= cx1 && o.caixa.z1 >= cz0 && o.caixa.z0 <= cz1);
+    const ponto = (s, y) => [A[0] + (B[0] - A[0]) * s, y, A[1] + (B[1] - A[1]) * s];
+    if (!perto.length) { pecas.push([ponto(0, y0), ponto(1, y0), ponto(1, y1), ponto(0, y1)]); area.visivel += L * alt; continue; }
+    // prumos: uma grade leve + as projeções dos vértices dos prismas (e um vizinho de cada lado: bordas verticais)
+    const ss = new Set();
+    for (let i = 0; i <= 8; i++) ss.add(i / 8);
+    const ux = Bo[0] - Ao[0], uz = Bo[1] - Ao[1];
+    for (const o of perto) for (const V of o.pol) {
+      const vx = V[0] - C[0], vz = V[1] - C[1], den = vx * uz - vz * ux;
+      if (Math.abs(den) < 1e-12) continue;
+      const s = ((Ao[0] - C[0]) * vz - (Ao[1] - C[1]) * vx) / den, lam = ((Ao[0] - C[0]) * uz - (Ao[1] - C[1]) * ux) / den;
+      if (lam <= 0 || s <= 0 || s >= 1) continue;
+      for (const d of [-1e-4, 0, 1e-4]) if (s + d > 0 && s + d < 1) ss.add(s + d);
+    }
+    const prumos = [...ss].sort((a, b) => a - b);
+    const noPrumo = (s) => {
+      const Q = [Ao[0] + ux * s, Ao[1] + uz * s];
+      const esc = escondidoNoPrumo(C, hc, Q, perto);
+      const vis = faixasVisiveis(y0, y1, esc);
+      const porTipo = { torre: 0, cobertura: 0 };
+      for (const e of esc) porTipo[e.tipo] = (porTipo[e.tipo] ?? 0) + Math.max(0, Math.min(y1, e.v1) - Math.max(y0, e.v0));
+      return { s, vis, porTipo };
+    };
+    const cols = prumos.map(noPrumo);
+    const comp = (v) => v.reduce((m, [a, b]) => m + b - a, 0);
+    let corrida = null; // pedaços de uma faixa só em prumos seguidos: um polígono (borda de baixo → borda de cima)
+    const fecharCorrida = () => {
+      if (corrida && corrida.length >= 2) pecas.push([...corrida.map((c) => ponto(c.s, c.a)), ...[...corrida].reverse().map((c) => ponto(c.s, c.b))]);
+      corrida = null;
+    };
+    for (let k = 0; k + 1 < cols.length; k++) {
+      const a = cols[k], b = cols[k + 1], ds = (b.s - a.s) * L;
+      area.visivel += ((comp(a.vis) + comp(b.vis)) / 2) * ds;
+      for (const t of ['torre', 'cobertura']) area.escondida[t] += ((a.porTipo[t] + b.porTipo[t]) / 2) * ds;
+      if (a.vis.length === 1 && b.vis.length === 1) {
+        if (!corrida) corrida = [{ s: a.s, a: a.vis[0][0], b: a.vis[0][1] }];
+        corrida.push({ s: b.s, a: b.vis[0][0], b: b.vis[0][1] });
+        continue;
+      }
+      fecharCorrida();
+      if (a.vis.length === b.vis.length) {
+        for (let i = 0; i < a.vis.length; i++) pecas.push([ponto(a.s, a.vis[i][0]), ponto(b.s, b.vis[i][0]), ponto(b.s, b.vis[i][1]), ponto(a.s, a.vis[i][1])]);
+      } else {
+        // a topologia muda entre os prumos (borda vertical de um oclusor): retângulos pelo prumo do meio
+        const m = noPrumo((a.s + b.s) / 2);
+        for (const [va, vb] of m.vis) pecas.push([ponto(a.s, va), ponto(b.s, va), ponto(b.s, vb), ponto(a.s, vb)]);
+      }
+    }
+    fecharCorrida();
+  }
+  return { pecas, area };
+}
+
+/** O ponto `p` (mundo), na parede de normal `normal`, está à vista de `cam`? (mesmo teste de recortarFaces) */
+export function pontoVisivel(p, normal, cam, oclusores) {
+  const Q = [p[0] + normal[0] * AFASTAR, p[2] + normal[2] * AFASTAR];
+  const esc = escondidoNoPrumo([cam[0], cam[2]], cam[1], Q, oclusores ?? []);
+  return !esc.some((e) => p[1] >= e.v0 && p[1] <= e.v1);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

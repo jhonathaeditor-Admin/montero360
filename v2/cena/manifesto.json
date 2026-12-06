@@ -29,7 +29,7 @@
   }
  },
  "leve": {
-  "gerado_em": "2026-12-06T19:11:37.826Z",
+  "gerado_em": "2026-12-06T19:20:42.092Z",
   "claro": {
    "retrato": {
     "orbita": [
@@ -387,7 +387,7 @@
     "tomadas": {
      "chegada-administrativo": {
       "final": 35820,
-      "video": 465900
+      "video": 1623131
      },
      "chegada-financeiro": {
       "final": 35384,
@@ -398,7 +398,7 @@
       "video": 815603
      },
      "chegada-manutencoes": {
-      "final": 52608,
+      "final": 53134,
       "video": 289924
      },
      "chegada-obras": {
