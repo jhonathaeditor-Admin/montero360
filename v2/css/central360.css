@@ -4,12 +4,14 @@
    cima). Computador: faixa larga com os cartões dos setores sobrepostos à base da cena. */
 .oculto-visual { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-:root { --atalhos-h: var(--altura-atalhos, calc(72px + env(safe-area-inset-bottom))); }
+:root { --topo-h: calc(57px + env(safe-area-inset-top)); }
+/* no body, onde o app grava a altura medida da barra de atalhos (texto ampliado aumenta a barra) */
+body { --atalhos-h: var(--altura-atalhos, calc(72px + env(safe-area-inset-bottom))); }
 body:not(.com-atalhos) { --atalhos-h: 0px; }
 .central360, .tela-setor.com-palco {
-  --topo-h: calc(57px + env(safe-area-inset-top));
-  --palco-h: max(420px, calc(100svh - var(--topo-h) - var(--atalhos-h)));
+  --palco-h: max(420px, calc(100vh - var(--topo-h) - var(--atalhos-h))); /* Safari < 15.4: sem svh */
 }
+@supports (height: 1svh) { .central360, .tela-setor.com-palco { --palco-h: max(420px, calc(100svh - var(--topo-h) - var(--atalhos-h))); } }
 
 .palco-lugar { position: sticky; top: var(--topo-h); z-index: 0; margin: -16px -16px 0; height: var(--palco-h); overflow: hidden; background: var(--fundo); isolation: isolate; }
 .palco { position: absolute; inset: 0; }
@@ -36,7 +38,7 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .palco-ui { position: absolute; left: 12px; right: 12px; bottom: calc(53% + 8px); z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
 .palco-ui > * { pointer-events: auto; }
 .giro { display: flex; gap: 6px; }
-.giro-btn { width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--borda2); background: color-mix(in srgb, var(--sup) 84%, transparent);
+.giro-btn { width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--borda2); background: var(--sup); background: color-mix(in srgb, var(--sup) 84%, transparent);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: var(--texto); display: grid; place-items: center; cursor: pointer; flex: none; }
 .giro-btn:hover { background: var(--sup); }
 .palco-acoes { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
@@ -46,7 +48,7 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .palco.operacoes .btn-aerea { display: inline-flex; }
 .palco.operacoes .btn-explorar, .palco.explorando .btn-explorar { display: none; }
 .palco.explorando .giro, .palco.explorando .qualidade { opacity: 0; pointer-events: none; }
-.qualidade { display: inline-flex; border-radius: 999px; border: 1px solid var(--borda2); background: color-mix(in srgb, var(--sup) 84%, transparent);
+.qualidade { display: inline-flex; border-radius: 999px; border: 1px solid var(--borda2); background: var(--sup); background: color-mix(in srgb, var(--sup) 84%, transparent);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding: 3px; }
 .q-opcao { min-height: 44px; padding: 0 12px; border-radius: 999px; border: 0; background: transparent; color: var(--texto2); font: inherit; font-size: .8125rem; cursor: pointer; white-space: nowrap; }
 .q-opcao[aria-pressed="true"] { background: var(--acao); color: var(--sobre-acao); font-weight: 600; }
@@ -66,7 +68,7 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .setores-360 { position: relative; z-index: 4; margin: calc(-0.53 * var(--palco-h)) -6px 0; transition: transform .45s cubic-bezier(.2, .7, .2, 1), opacity .3s ease; }
 .central360:has(.palco.explorando) .setores-360 { transform: translateY(calc(0.5 * var(--palco-h))); opacity: 0; pointer-events: none; }
 .setores-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.setor-linha { background: color-mix(in srgb, var(--sup) 90%, transparent); border: 1px solid var(--borda); border-radius: 14px; padding: 5px 8px 5px 6px; min-width: 0;
+.setor-linha { background: var(--sup); background: color-mix(in srgb, var(--sup) 90%, transparent); border: 1px solid var(--borda); border-radius: 14px; padding: 5px 8px 5px 6px; min-width: 0;
   backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); box-shadow: var(--sombra-cartao); position: relative; border-left: 4px solid var(--cor-setor); }
 .setor-link { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 52%) auto; align-items: center; gap: 0 8px; color: inherit; text-decoration: none; min-height: 40px; }
 .setor-linha.com-pendencia .setor-link { min-height: 44px; align-items: start; }
@@ -135,7 +137,7 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .palco-toque.exploracao { touch-action: pan-y; cursor: ew-resize; }
 
 /* Jurídico: o título sobe para dar lugar à busca; some enquanto uma unidade está selecionada */
-.palco.com-unidade ~ .chegada, .palco-lugar:has(.palco.com-unidade) .chegada { opacity: 0; transition: opacity .25s ease; }
+.palco.com-unidade ~ .chegada { opacity: 0; transition: opacity .25s ease; }
 .heroi-setor[data-setor="juridico"] .chegada { bottom: calc(36% + 78px); }
 @media (min-width: 760px) { .heroi-setor[data-setor="juridico"] .chegada { bottom: 96px; } }
 
@@ -145,7 +147,7 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   box-shadow: 0 -10px 24px -18px rgba(0, 0, 0, .45); }
 .tela-setor.com-palco .corpo-setor { background: var(--fundo); margin: 0 -16px; padding: 0 16px 8px; min-height: 40svh; }
 .corpo-setor { transition: opacity .35s ease, transform .35s ease; }
-.corpo-setor.aguardando { opacity: 0; transform: translateY(18px); }
+.corpo-setor.aguardando { opacity: 0; transform: translateY(18px); visibility: hidden; }
 .setor-sub { color: var(--texto2); margin: 4px 0 0; font-size: .9375rem; }
 .setores-nav { display: flex; align-items: center; gap: 8px; }
 .setores-nav ol { list-style: none; display: flex; flex: 1; gap: 4px; margin: 0; padding: 0; overflow-x: auto; scrollbar-width: none; justify-content: center; }
@@ -167,15 +169,16 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .juridico-camada .alvo:hover, .juridico-camada .alvo:focus-visible { fill: color-mix(in srgb, var(--s-juridico) 22%, transparent); stroke: var(--s-juridico); outline: none; }
 .juridico-camada .alvo.bloco { fill: color-mix(in srgb, var(--s-juridico) 8%, transparent); stroke: color-mix(in srgb, var(--s-juridico) 55%, transparent); stroke-dasharray: 4 4; }
 .juridico-camada .alvo.selecionada { fill: color-mix(in srgb, var(--s-juridico) 42%, transparent); stroke: #fff; stroke-width: 2.5; }
-.juridico-camada .rotulo-bloco { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; min-height: 36px; padding: 0 12px; border-radius: 999px;
-  border: 1px solid var(--borda2); background: color-mix(in srgb, var(--sup) 88%, transparent); color: var(--texto); font: inherit; font-weight: 650; font-size: .875rem; cursor: pointer;
+.juridico-camada .rotulo-bloco { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; min-height: 44px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--borda2); background: var(--sup); background: color-mix(in srgb, var(--sup) 88%, transparent); color: var(--texto); font: inherit; font-weight: 650; font-size: .875rem; cursor: pointer;
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .juridico-barra { position: absolute; left: 12px; right: 12px; bottom: calc(36% + 12px); z-index: 5; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.juridico-busca { display: flex; gap: 6px; align-items: center; background: color-mix(in srgb, var(--sup) 92%, transparent); border: 1px solid var(--borda); border-radius: 14px; padding: 6px;
+.juridico-busca { display: flex; gap: 6px; align-items: center; background: var(--sup); background: color-mix(in srgb, var(--sup) 92%, transparent); border: 1px solid var(--borda); border-radius: 14px; padding: 6px;
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: var(--sombra-cartao); }
-.juridico-busca select, .juridico-busca input { min-height: 40px; border-radius: 10px; border: 1px solid var(--borda2); background: var(--sup); padding: 0 8px; }
+.juridico-busca select, .juridico-busca input { min-height: 44px; border-radius: 10px; border: 1px solid var(--borda2); background: var(--sup); padding: 0 8px; }
 .juridico-busca input { width: 6.5em; }
 .juridico-barra .giro-btn, .juridico-barra .btn { min-height: 44px; }
+.palco.com-unidade .juridico-barra { bottom: auto; top: 64px; }
 .juridico-aviso { flex-basis: 100%; margin: 0; padding: 6px 10px; border-radius: 10px; background: var(--sup); border: 1px solid var(--borda); font-size: .875rem; }
 .ficha-unidade { position: fixed; left: 0; right: 0; bottom: var(--atalhos-h, 0px); z-index: 44; background: var(--sup); border-radius: 20px 20px 0 0; border: 1px solid var(--borda);
   box-shadow: 0 -12px 32px -12px rgba(0, 0, 0, .4); height: min(78svh, calc(var(--palco-h, 70svh) * .92)); display: flex; flex-direction: column;
@@ -219,7 +222,8 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   .setores-nav ol { justify-content: flex-start; }
   .setores-nav a:not([aria-current]) .nome { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
   .juridico-barra { left: 28px; right: auto; bottom: 20px; }
-  .ficha-unidade { left: auto; right: 16px; top: calc(var(--topo-h) + 16px); bottom: 16px; height: auto; width: min(420px, 40vw); border-radius: 20px; transform: translateX(calc(100% + 24px)); }
+  .ficha-unidade { left: auto; right: 16px; top: calc(var(--topo-h, 57px) + 16px); bottom: calc(var(--atalhos-h, 0px) + 16px); height: auto; max-height: none; width: min(420px, 40vw); border-radius: 20px; transform: translateX(calc(100% + 24px)); }
+  .palco.com-unidade .juridico-barra { top: auto; bottom: 20px; }
   .ficha-unidade.visivel, .ficha-unidade.visivel.aberta { transform: none; }
   .ficha-unidade .alca { display: none; }
 }

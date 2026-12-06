@@ -72,50 +72,57 @@ export function montarJuridico(palco, ctx) {
   }
 
   // --- desenho das regiões (modo leve) ---
+  let geracao = 0;
   async function desenhar() {
-    svg.replaceChildren(); camada.querySelectorAll('.rotulo-bloco').forEach((n) => n.remove());
-    if (!leve() || fim) return;
+    const minha = ++geracao;
+    const limpar = () => { svg.replaceChildren(); camada.querySelectorAll('.rotulo-bloco').forEach((n) => n.remove()); };
+    if (!leve() || fim) { limpar(); return; }
     const pose = await poseDe(est.vista); const img = imagem();
-    if (!pose || !img) return; // sem a vista pronta: a busca textual continua valendo
-    const c = await carregarCadastro();
-    if (!c || fim) return;
+    const c = pose && img ? await carregarCadastro() : null;
+    if (minha !== geracao || fim) return; // outro desenho mais novo já está em curso
+    const focado = document.activeElement?.dataset?.unidade ?? document.activeElement?.dataset?.teste;
+    limpar();
+    if (!pose || !img || !c) return; // sem a vista pronta: a busca textual continua valendo
     const { unidades, dados } = c;
-    const proj = projetor(pose, pose.aspecto), aco = acomodacao(palco.cena, pose.aspecto);
+    // a acomodação é a da IMAGEM visível (object-position dela), não a do contêiner
+    const proj = projetor(pose, pose.aspecto), aco = acomodacao(img, pose.aspecto);
     const tela = (p) => aco.paraTela(proj(p));
     if (est.vista === 'chegada-juridico') {
       for (const t of dados.torres) {
         const base = t.piso_terreo - 580.1, cantos = [];
         for (const [sx, sz] of [[-6.1, -20.4], [6.1, -20.4], [6.1, 20.4], [-6.1, 20.4]]) for (const y of [base, base + 22.9]) cantos.push(tela([t.x + sx, y, t.z + sz]));
-        const casca = envoltoria(cantos);
-        const pol = poligono(casca, `alvo bloco`, `Bloco ${t.bloco}: ver as unidades`, () => irParaBloco(t.bloco, 'frente'));
+        const pol = poligono(envoltoria(cantos), 'alvo bloco', `Bloco ${t.bloco}: ver as unidades`, () => irParaBloco(t.bloco, 'frente'), { focavel: false });
         pol.dataset.teste = `bloco-${t.bloco}`; svg.append(pol);
         const topo = tela([t.x, base + 22.9, t.z]); // centro do telhado: o rótulo fica sobre o próprio bloco
-        const b = h('button', { class: 'rotulo-bloco', type: 'button', style: { left: `${topo[0]}px`, top: `${topo[1]}px` }, 'data-teste': `rotulo-bloco-${t.bloco}`,
-          onclick: () => irParaBloco(t.bloco, 'frente') }, `Bloco ${t.bloco}`);
-        camada.append(b);
+        camada.append(h('button', { class: 'rotulo-bloco', type: 'button', style: { left: `${topo[0]}px`, top: `${topo[1]}px` }, 'data-teste': `rotulo-bloco-${t.bloco}`,
+          onclick: () => irParaBloco(t.bloco, 'frente') }, `Bloco ${t.bloco}`));
       }
-      return;
-    }
-    const cam = pose.pos;
-    for (const u of unidades) {
-      if (u.bloco !== est.bloco) continue;
-      const voltada = (u.centro[0] - cam[0]) * u.normal[0] + (u.centro[2] - cam[2]) * u.normal[2] < 0;
-      if (!voltada) continue;
-      for (const q of u.quads) {
-        const pts = q.map(tela);
-        // só as regiões voltadas para a câmera (a outra face fica para a outra vista)
-        const n = (pts[1][0] - pts[0][0]) * (pts[2][1] - pts[0][1]) - (pts[1][1] - pts[0][1]) * (pts[2][0] - pts[0][0]);
-        if (n >= 0) continue;
-        const pol = poligono(pts, `alvo unidade${est.sel?.id === u.id ? ' selecionada' : ''}`, `${rotulo(u)}, ${u.pavimento}º pavimento, ${FACE[u.face]}`, () => selecionar(u, { origem: 'toque' }));
-        pol.dataset.unidade = u.id; pol.dataset.teste = `unidade-${u.id}`;
-        svg.append(pol);
+    } else {
+      const cam = pose.pos;
+      for (const u of unidades) {
+        if (u.bloco !== est.bloco) continue;
+        const voltada = (u.centro[0] - cam[0]) * u.normal[0] + (u.centro[2] - cam[2]) * u.normal[2] < 0;
+        if (!voltada) continue;
+        let primeiro = true;
+        for (const q of u.quads) {
+          const pts = q.map(tela);
+          // só as regiões voltadas para a câmera (a outra face fica para a outra vista)
+          const n = (pts[1][0] - pts[0][0]) * (pts[2][1] - pts[0][1]) - (pts[1][1] - pts[0][1]) * (pts[2][0] - pts[0][0]);
+          if (n >= 0) continue;
+          // um alvo focável por unidade; as outras regiões dela só respondem ao toque
+          const pol = poligono(pts, `alvo unidade${est.sel?.id === u.id ? ' selecionada' : ''}`, `${rotulo(u)}, ${u.pavimento}º pavimento, ${FACE[u.face]}`, () => selecionar(u, { origem: 'toque' }), { focavel: primeiro });
+          pol.dataset.unidade = u.id; pol.dataset.teste = `unidade-${u.id}`;
+          svg.append(pol); primeiro = false;
+        }
       }
     }
+    if (focado) (svg.querySelector(`[data-unidade="${focado}"][tabindex]`) ?? camada.querySelector(`[data-teste="${focado}"]`))?.focus();
   }
-  function poligono(pts, classe, nome, acao) {
+  function poligono(pts, classe, nome, acao, { focavel = true } = {}) {
     const p = document.createElementNS(NS, 'polygon');
     p.setAttribute('points', pts.map((q) => q.map((v) => v.toFixed(1)).join(',')).join(' '));
-    p.setAttribute('class', classe); p.setAttribute('role', 'button'); p.setAttribute('tabindex', '0'); p.setAttribute('aria-label', nome);
+    p.setAttribute('class', classe);
+    if (focavel) { p.setAttribute('role', 'button'); p.setAttribute('tabindex', '0'); p.setAttribute('aria-label', nome); } else p.setAttribute('aria-hidden', 'true');
     p.addEventListener('click', (e) => { e.stopPropagation(); acao(); });
     p.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); acao(); } });
     return p;
@@ -143,15 +150,14 @@ export function montarJuridico(palco, ctx) {
     if (palco.vista.tocarTomada) palco.vista.tocarTomada('chegada-juridico', { setor: 'juridico', direto: true });
     else palco.vista.mostrarFinal?.('chegada-juridico');
     fechar();
-    desenhar();
   }
   function virarFace() { if (est.bloco) irParaBloco(est.bloco, est.face === 'frente' ? 'fundos' : 'frente'); }
 
   async function enquadrarUnidade(u) {
     if (!leve()) return;
-    const pose = await poseDe(nomeVista(u));
-    if (!pose) return;
-    const proj = projetor(pose, pose.aspecto), aco = acomodacao(palco.cena, pose.aspecto);
+    const pose = await poseDe(nomeVista(u)), img = imagem();
+    if (!pose || !img || fim) return;
+    const proj = projetor(pose, pose.aspecto), aco = acomodacao(img, pose.aspecto);
     const pts = u.quads.flat().map((p) => aco.paraTela(proj(p)));
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
@@ -171,13 +177,14 @@ export function montarJuridico(palco, ctx) {
       est.bloco = u.bloco; est.face = u.face; todos.hidden = false; virar.hidden = false;
       virar.textContent = u.face === 'frente' ? 'Ver os fundos' : 'Ver a entrada';
       const r = await palco.vista.irParaUnidade(u.id, { cancelar: ctx.novaTrajetoria() });
-      if (r === 'cancelado' || est.sel !== u) return;
+      if (fim || r === 'cancelado' || est.sel !== u) return;
     } else if (est.bloco !== u.bloco || est.face !== u.face) {
       const ok = await irParaBloco(u.bloco, u.face, { unidade: u });
-      if (!ok || est.sel !== u) return;
+      if (fim || !ok || est.sel !== u) return;
     }
     if (palco.vista.destacarUnidade) palco.vista.destacarUnidade(u.id);
     else { await enquadrarUnidade(u); await desenhar(); }
+    if (fim || est.sel !== u) return;
     ctx.anunciar(`${rotulo(u)} selecionado.`);
     palco.el.classList.add('com-unidade');
     ficha.abrir(u, { parcial: true });
@@ -204,9 +211,17 @@ export function montarJuridico(palco, ctx) {
   // eventos do 3D em alta (seleção pela geometria)
   const aoUnidade = async (e) => { const c = await carregarCadastro(); const u = c?.unidades.find((x) => x.id === e.detail.id); if (u) selecionar(u, { origem: 'toque' }); };
   palco.cena.addEventListener('unidade', aoUnidade);
-  const aoTrocar = () => { zoom(1); palco.vista.selecaoUnidades?.(true); desenhar(); };
+  const aoTrocar = () => {
+    zoom(1); palco.vista.selecaoUnidades?.(true);
+    if (palco.vista.tocarTomada) palco.vista.tocarTomada(est.vista, { setor: 'juridico', direto: true }); else palco.vista.mostrarFinal?.(est.vista);
+    if (est.sel) palco.vista.destacarUnidade?.(est.sel.id);
+    desenhar();
+    if (est.sel && leve()) enquadrarUnidade(est.sel);
+  };
   palco.el.addEventListener('vista-trocada', aoTrocar);
-  const aoRedim = () => { clearTimeout(est.tRedim); est.tRedim = setTimeout(() => { if (est.sel) enquadrarUnidade(est.sel); desenhar(); }, 150); };
+  const aoBase = () => { if (est.sel) enquadrarUnidade(est.sel); desenhar(); };
+  palco.cena.addEventListener('base-trocada', aoBase);
+  const aoRedim = () => { clearTimeout(est.tRedim); est.tRedim = setTimeout(() => { if (fim) return; if (est.sel) enquadrarUnidade(est.sel); desenhar(); }, 150); };
   addEventListener('resize', aoRedim);
 
   palco.vista.selecaoUnidades?.(true);
@@ -216,7 +231,8 @@ export function montarJuridico(palco, ctx) {
     localizar: async (b, a) => { bloco.value = String(b); apto.value = String(a); await buscar(); },
     destruir() {
       fim = true; zoom(1); palco.el.classList.remove('com-unidade');
-      palco.cena.removeEventListener('unidade', aoUnidade); palco.el.removeEventListener('vista-trocada', aoTrocar); removeEventListener('resize', aoRedim);
+      clearTimeout(est.tRedim);
+      palco.cena.removeEventListener('unidade', aoUnidade); palco.el.removeEventListener('vista-trocada', aoTrocar); palco.cena.removeEventListener('base-trocada', aoBase); removeEventListener('resize', aoRedim);
       palco.vista.selecaoUnidades?.(false); palco.vista.destacarUnidade?.(null);
       camada.remove(); barra.remove(); ficha.el.remove();
     },
@@ -228,8 +244,8 @@ function envoltoria(pts) {
   const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   const lo = [], hi = [];
-  for (const q of p) { while (lo.length >= 2 && cr(lo.at(-2), lo.at(-1), q) <= 0) lo.pop(); lo.push(q); }
-  for (const q of p.reverse()) { while (hi.length >= 2 && cr(hi.at(-2), hi.at(-1), q) <= 0) hi.pop(); hi.push(q); }
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.reverse()) { while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
   return [...lo.slice(0, -1), ...hi.slice(0, -1)];
 }
 
@@ -258,8 +274,11 @@ function criarFicha() {
     else if (dy > 30) { if (el.classList.contains('aberta')) setAberta(false); else { api.fechar(); api.aoFechar?.(); } }
   });
 
+  let pedido = 0, voltarFoco = null;
   api.abrir = async (u, { parcial = true } = {}) => {
+    const meu = ++pedido;
     api.unidade = u;
+    voltarFoco = document.activeElement instanceof HTMLElement && !el.contains(document.activeElement) ? document.activeElement : voltarFoco;
     titulo.textContent = rotulo(u);
     el.hidden = false; void el.offsetWidth; el.classList.add('visivel'); setAberta(!parcial || innerWidth >= 760);
     corpo.replaceChildren(h('p', { class: 'ficha-resumo' }, `${u.pavimento}º pavimento · final ${u.final} · ${FACE[u.face]}`), h('p', { class: 'texto2' }, 'Carregando o histórico…'));
@@ -272,7 +291,7 @@ function criarFicha() {
           .eq('unidade', unidade).order('data_fato', { ascending: false, nullsFirst: false }).limit(100)),
         lerDados(await sb.from('m360_v_unidades_ocorrencias').select('fatos, duplicatas, ultimo_fato').eq('unidade', unidade).maybeSingle()),
       ]);
-      if (api.unidade !== u) return; // outra unidade foi escolhida enquanto carregava
+      if (meu !== pedido) return; // outra escolha (ou a mesma de novo) chegou enquanto carregava
       corpo.lastChild.remove();
       if (!lista.length) {
         corpo.append(h('p', { 'data-teste': 'historico-vazio' }, 'Nenhuma ocorrência registrada para esta unidade.'),
@@ -292,11 +311,13 @@ function criarFicha() {
         }))),
         h('a', { class: 'btn', href: `#/ocorrencia/nova?bloco=${u.bloco}&apto=${encodeURIComponent(u.apto)}` }, icone('mais', { tamanho: 18 }), 'Registrar ocorrência'));
     } catch (e) {
-      if (api.unidade !== u) return;
+      if (meu !== pedido) return;
       corpo.lastChild.textContent = 'Não foi possível carregar o histórico.';
       toastErro(e);
     }
   };
-  api.fechar = () => { api.unidade = null; el.classList.remove('visivel', 'aberta'); setTimeout(() => { if (!api.unidade) el.hidden = true; }, movimentoReduzido() ? 0 : 360); };
+  api.fechar = () => {
+    pedido++; api.unidade = null; el.classList.remove('visivel', 'aberta');
+    if (el.contains(document.activeElement) && voltarFoco?.isConnected) voltarFoco.focus(); setTimeout(() => { if (!api.unidade) el.hidden = true; }, movimentoReduzido() ? 0 : 360); };
   return api;
 }

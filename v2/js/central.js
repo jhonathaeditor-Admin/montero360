@@ -22,10 +22,11 @@ export async function telaCentral() {
       itens.length > mostrar.length ? h('span', { class: 'texto2' }, `+${itens.length - mostrar.length}`) : null]
       : h('span', { class: 'nada' }, 'Nada pendente agora.'));
   const lista = h('ol', { class: 'setores-lista' }, ORDEM.map((s, i) => linhaSetor(setores[s], i)));
+  const lugar = palcoCentral({ aoFimExplorar: () => raiz.classList.add('operacoes') });
+  lugar.append(h('div', { class: 'central-titulo' }, h('h1', {}, 'Central 360°'), h('p', { class: 'sobre' }, 'Spazio Montero', h('span', { class: 'so-largo' }, ' · 4 blocos · 256 unidades')),
+    h('p', { class: 'operacoes-rotulo' }, 'Central de operações · entre os blocos 3 e 4')));
   const raiz = h('section', { class: 'central central360' },
-    h('div', { class: 'palco-lugar' }, palcoCentral({ aoFimExplorar: () => raiz.classList.add('operacoes') }),
-      h('div', { class: 'central-titulo' }, h('h1', {}, 'Central 360°'), h('p', { class: 'sobre' }, 'Spazio Montero', h('span', { class: 'so-largo' }, ' · 4 blocos · 256 unidades')),
-        h('p', { class: 'operacoes-rotulo' }, 'Central de operações · entre os blocos 3 e 4'))),
+    lugar,
     h('nav', { class: 'setores-360', 'aria-label': 'Setores' }, lista),
     atencao);
   return raiz;

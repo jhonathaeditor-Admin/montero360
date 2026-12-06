@@ -16,7 +16,7 @@ const TIPOS = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 // Nunca servir o que não é do app.
-const PROIBIDO = /(^|\/)(\.|node_modules\/|supabase\/|scripts\/|tests\/|package(-lock)?\.json$)/;
+const PROIBIDO = /(^|\/)(\.|node_modules\/|supabase\/|scripts\/|tests\/|saida\/|docs\/|package(-lock)?\.json$)/; // saida/ guarda as fontes privadas
 
 let configJs = null;
 function gerarConfig() {

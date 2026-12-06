@@ -254,6 +254,7 @@ async function mostrarRota() {
     caminhoAnterior = caminho;
   } catch (e) {
     if (minha !== geracao) return;
+    encaixarPalco(null); // tela de erro: sem cena, sem ficha por cima
     fim();
     console.error(e);
     limpar(telaEl, aviso('Não foi possível abrir esta tela', mensagemErro(e), 'verm'),

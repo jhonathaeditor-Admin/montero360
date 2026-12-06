@@ -11,58 +11,58 @@
  "norte": -18.667,
  "fontes": {
   "F01": {
-   "arquivo": "Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F01.pdf",
+   "documento": "Projeto arquitetônico, prancha F01 (revisão assinada de 23/11/2018)",
    "prancha": "01/08",
    "conteudo": "Implantação 1:200, quadro de áreas, notas de muros e passeios",
    "data": "2018-11-23"
   },
   "F02": {
-   "arquivo": "Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F02.pdf",
+   "documento": "Projeto arquitetônico, prancha F02 (revisão assinada de 23/11/2018)",
    "prancha": "02/08",
    "conteudo": "Bonecos de áreas, perfis do terreno (cortes AA′ e BB′ 1:200, níveis do térreo), mapa chave com os finais, elevação frontal"
   },
   "F03": {
-   "arquivo": "Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F03.pdf",
+   "documento": "Projeto arquitetônico, prancha F03 (revisão assinada de 23/11/2018)",
    "prancha": "03/08",
    "conteudo": "Torres 03 e 04: térreo, tipo, cobertura, barrilete, caixa d’água (1:75), quadro de esquadrias"
   },
   "F04": {
-   "arquivo": "Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F04.pdf",
+   "documento": "Projeto arquitetônico, prancha F04 (revisão assinada de 23/11/2018)",
    "prancha": "04/08",
    "conteudo": "Torres 03 e 04: cortes AA e BB, elevações 01 e 02 (rótulo 1/75; medido 1:100)"
   },
   "F05": {
-   "arquivo": "Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F05.pdf",
+   "documento": "Projeto arquitetônico, prancha F05 (revisão assinada de 23/11/2018)",
    "prancha": "05/08",
    "conteudo": "Torres 01 e 02: térreo, tipo, cobertura, barrilete (1:75); apartamentos adaptáveis"
   },
   "F06": {
-   "arquivo": "Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F06.pdf",
+   "documento": "Projeto arquitetônico, prancha F06 (revisão assinada de 23/11/2018)",
    "prancha": "06/08",
    "conteudo": "Torres 01 e 02: cortes AA e BB, elevações 01 e 02 (1:100)"
   },
   "F07": {
-   "arquivo": "Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F07.pdf",
+   "documento": "Projeto arquitetônico, prancha F07 (revisão assinada de 23/11/2018)",
    "prancha": "07/08",
    "conteudo": "Salão de festas, guarita (modelo 2A PNE), central telecom"
   },
   "F08": {
-   "arquivo": "Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F08.pdf",
+   "documento": "Projeto arquitetônico, prancha F08 (revisão assinada de 23/11/2018)",
    "prancha": "08/08",
    "conteudo": "Lixo e apoios, central de GLP e reúso, multiplay e piscinas, caixa d’água aflorada, casa de máquinas, gerador"
   },
   "VAG": {
-   "arquivo": "vagas-montero.html (app de vagas do condomínio)",
+   "documento": "App de vagas do condomínio",
    "prancha": "-",
    "conteudo": "Geometria das 256 vagas, motos, visitantes e áreas; conferida sobre a F01 por semelhança (resíduo 2,4 cm)"
   },
   "FOT": {
-   "arquivo": "Imagens/* (fotos do condomínio, 2023)",
+   "documento": "Fotos do condomínio (2023)",
    "prancha": "-",
    "conteudo": "Materiais e cores observados; anteriores à cobertura das vagas"
   },
   "SIN": {
-   "arquivo": "informação do síndico",
+   "documento": "Informação do síndico",
    "prancha": "-",
    "conteudo": "Cobertura atual de todas as vagas (existência confirmada)"
   }
@@ -13435,7 +13435,7 @@
  },
  "implantacao": {
   "sistema": "Metros. Origem no vértice D do lote (canto fundos-esquerda, encontro da divisa esquerda com a divisa de fundos). X cresce para a direita (ao longo da divisa de fundos, rumo à R. Almerinda S. Coelho); Z cresce para baixo na folha F01 (Z negativo em direção à Av. das Indústrias). Conversão da folha: X=(x_pt−206,8)·K, Z=(y_pt−1921,1)·K, K=0,2·25,4/72=0,0705556 m/pt (escala 1:200, y_pt medido do topo da página). Vértices do lote: A(0;−119,89) B(88,60;−99,17) C(88,60;0) D(0;0). Mesmo sistema de achados/implantacao (vagas-app.json via transf-vagas-f01.json; niveis-f01.json). 'altura' em metros acima do piso; 'cota' = cota de nível (m) do F01 associada.",
-  "fonte_principal": "ASSINADO_Spazio_Montero_2018.11.23-F01.pdf (IMPLANTAÇÃO ESC 1:200), vetores extraídos com pdfplumber",
+  "fonte_principal": "F01 (implantação 1:200), vetores extraídos da prancha",
   "lote": {
    "poligono": [
     [

@@ -68,9 +68,9 @@ async function dados() {
   deslocar(c5.id, '2 days 1 hour');
 
   ok(await s.from('m360_ocorrencias').insert({ bloco: 3, apto: '204', categoria: 'barulho', acao: 'aviso_whatsapp',
-    data_fato: '2026-11-28T23:40:00-03:00', descricao: 'Som alto depois das 22h, relatado pela portaria.' }), 'o1');
+    data_fato: '2026-11-28T23:40:00-03:00', descricao: 'Som alto depois das 22h, relatado pela portaria (ocorrência fictícia).' }), 'o1');
   const o2 = ok(await s.from('m360_ocorrencias').insert({ bloco: 1, apto: '102', categoria: 'estacionamento', acao: 'notificacao',
-    status: 'notificada', data_fato: '2026-12-01T19:15:00-03:00', descricao: 'Carro parado na vaga de visitantes por três dias.' })
+    status: 'notificada', data_fato: '2026-12-01T19:15:00-03:00', descricao: 'Carro parado na vaga de visitantes por três dias (ocorrência fictícia).' })
     .select().single(), 'o2');
   ok(await s.from('m360_notificacoes').insert({ ocorrencia_id: o2.id, tipo: 'notificacao', data: '2026-12-02', prazo: '2026-12-09',
     descricao: 'Notificação entregue pela portaria; prazo de 7 dias para responder.', acompanhar: true }), 'notificação');

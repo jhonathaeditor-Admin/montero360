@@ -32,12 +32,15 @@ export const qualidade = {
 export const exploracao = {
   ler: () => { try { return JSON.parse(sessionStorage.getItem(CHAVE_VOLTA)) ?? null; } catch { return null; } },
   gravar: (v) => sessionStorage.setItem(CHAVE_VOLTA, JSON.stringify(v)),
+  limpar: () => sessionStorage.removeItem(CHAVE_VOLTA),
 };
 
 // Manifesto dos ativos realmente gerados (renderizar.mjs e alta.mjs): o modo leve só pede ao servidor o que existe.
 let manifesto = null, manifestoPronto = null;
 export async function lerManifesto() {
-  manifesto ??= fetch(`${RAIZ}manifesto.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((m) => (manifestoPronto = m));
+  manifesto ??= fetch(`${RAIZ}manifesto.json`, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+    .then((m) => (manifestoPronto = m))
+    .catch(() => { manifesto = null; return {}; }); // falha de rede: tenta de novo na próxima vez (sem marcar tudo como inexistente)
   return manifesto;
 }
 /** Pré-carga por intenção (toque, foco ou mouse sobre o setor): só os quadros de início e fim daquela chegada. */
@@ -62,7 +65,7 @@ class VistaLeve {
     this.video = h('video', { class: 'vista-video', muted: true, playsInline: true, preload: 'auto', 'aria-hidden': 'true', tabindex: '-1', disablepictureinpicture: '' });
     this.video.setAttribute('muted', ''); this.video.setAttribute('playsinline', '');
     caixa.append(this.img, this.sobre, this.video);
-    this.cache = new Map(); this.i = 0; this.base = '';
+    this.cache = new Map(); this.i = 0; this.base = ''; this.atual = null; this.encerrar = null;
     this.atualizarBase();
   }
   atualizarBase() {
@@ -71,6 +74,8 @@ class VistaLeve {
     this.base = b; this.cache.clear();
     this.mostrar(this.i, true);
     this.carregarZona();
+    if (this.atual) this.mostrarFinal(this.atual); // o quadro final acompanha o tema e a orientação
+    this.caixa.dispatchEvent(new CustomEvent('base-trocada'));
   }
   url(i) { return `${this.base}orbita-${String(((i % PASSOS) + PASSOS) % PASSOS).padStart(2, '0')}.webp`; }
   /** Índice disponível mais próximo (o manifesto diz quais vistas da órbita existem). */
@@ -122,6 +127,7 @@ class VistaLeve {
   mostrarFinal(nome) {
     const a = ativosAtuais();
     if (a && !a.tomadas?.[nome]) return false;
+    this.atual = nome;
     this.sobre.src = `${this.base}${nome}-final.webp`; this.sobre.classList.add('pronto');
     return true;
   }
@@ -130,12 +136,16 @@ class VistaLeve {
       const a = ativosAtuais();
       if (a && !a.tomadas?.[nome]) { ok('sem-video'); return; } // ainda não renderizada: fica onde está
       const fim = `${this.base}${nome}-final.webp`;
+      this.atual = nome;
       this.sobre.src = fim; this.sobre.classList.add('pronto');
       if (direto) { ok('direto'); return; }
       if (a && !a.tomadas[nome].video) { ok('sem-video'); return; } // só o quadro final existe (ainda sem vídeo)
       if (movimentoReduzido()) { this.caixa.classList.add('em-repouso'); ok('reduzido'); return; }
       const v = this.video;
-      const encerrar = (motivo) => { v.pause(); v.classList.remove('tocando'); v.removeAttribute('src'); v.load(); ok(motivo); };
+      let feito = false;
+      const encerrar = (motivo) => { if (feito) return; feito = true; this.encerrar = null; clearTimeout(teto); v.pause(); v.classList.remove('tocando'); v.removeAttribute('src'); v.load(); ok(motivo); };
+      this.encerrar?.('substituido'); this.encerrar = encerrar;
+      const teto = setTimeout(() => encerrar('tempo'), 20000); // vídeo que trava sem erro: o quadro final já está por baixo
       cancelar?.addEventListener('abort', () => encerrar('cancelado'), { once: true });
       v.onended = () => encerrar('fim'); v.onerror = () => encerrar('sem-video');
       v.poster = `${this.base}${nome}-inicio.webp`;
@@ -144,8 +154,8 @@ class VistaLeve {
       v.play().catch(() => encerrar('sem-video'));
     });
   }
-  repouso() { this.sobre.classList.remove('pronto'); this.sobre.removeAttribute('src'); this.caixa.style.translate = ''; this.caixa.style.scale = ''; }
-  destruir() { this.video.pause(); this.caixa.replaceChildren(); }
+  repouso() { this.atual = null; this.sobre.classList.remove('pronto'); this.sobre.removeAttribute('src'); this.caixa.style.translate = ''; this.caixa.style.scale = ''; }
+  destruir() { this.encerrar?.('destruida'); this.video.pause(); this.caixa.replaceChildren(); }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -160,6 +170,8 @@ export function obterPalco() {
   palco = { el, cena, vivo, vista: null, estado: 'central', setor: null, controle: null, extra: null };
   lerManifesto();
   palco.vista = new VistaLeve(cena);
+  // uma escuta só (o palco é único): marca a qualidade escolhida em todos os seletores que estiverem nele
+  el.addEventListener('qualidade', () => el.querySelectorAll('.q-opcao').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.q === qualidade.ler()))));
   if (qualidade.ler() === 'alta') ativarAlta({ silencioso: true });
   // Troca de tema ou de orientação: outras vistas (mesmo ângulo).
   new MutationObserver(() => palco.vista.atualizarBase?.()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] });
@@ -172,6 +184,7 @@ export function anunciar(texto) { if (palco) palco.vivo.textContent = texto; }
 /** Remove o que a tela anterior pôs sobre o palco (controles, camada do Jurídico, ficha). */
 function limparPalco(p) {
   p.el.querySelectorAll('.palco-ui, .palco-toque, .q-confirmar').forEach((n) => n.remove());
+  if (!ativacao) p.el.querySelectorAll('.q-carregando').forEach((n) => n.remove());
   p.extra?.destruir?.(); p.extra = null;
 }
 
@@ -238,9 +251,7 @@ function seletorQualidade() {
   const p = obterPalco();
   const botao = (q, texto) => h('button', { type: 'button', class: 'q-opcao', 'aria-pressed': String(qualidade.ler() === q), 'data-q': q, 'data-teste': `qualidade-${q}`,
     onclick: () => (q === 'alta' ? confirmarAlta() : ativarLeve()) }, texto);
-  const grupo = h('div', { class: 'qualidade', role: 'group', 'aria-label': 'Qualidade da cena' }, botao('leve', 'Leve'), botao('alta', '3D em alta'));
-  p.el.addEventListener('qualidade', () => grupo.querySelectorAll('.q-opcao').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.q === qualidade.ler()))));
-  return grupo;
+  return h('div', { class: 'qualidade', role: 'group', 'aria-label': 'Qualidade da cena' }, botao('leve', 'Leve'), botao('alta', '3D em alta'));
 }
 
 async function confirmarAlta() {
@@ -260,18 +271,28 @@ async function confirmarAlta() {
   caixa.querySelector('.btn.primario').focus();
 }
 
+/** Quadro de repouso que corresponde ao lugar atual (setor, operações) — para a troca de qualidade não mudar de lugar. */
+function tomadaDoLugar(p) {
+  if (p.estado === 'setor' && p.setor) return `chegada-${p.setor}`;
+  if (p.estado === 'operacoes') return 'explorar';
+  return null;
+}
 function ativarLeve() {
   qualidade.gravar('leve');
+  ativacao = null;
   if (palco.vista.modo === 'alta') {
     const t = palco.vista.angulo; palco.vista.destruir();
     palco.vista = new VistaLeve(palco.cena); palco.vista.mostrar(Math.round(t * PASSOS), true);
+    const lugar = tomadaDoLugar(palco); if (lugar) palco.vista.mostrarFinal(lugar);
   }
   palco.el.dataset.qualidade = 'leve';
   palco.el.dispatchEvent(new Event('qualidade'));
   palco.el.dispatchEvent(new CustomEvent('vista-trocada'));
 }
 
-async function ativarAlta({ silencioso = false } = {}) {
+let ativacao = null; // uma ativação de cada vez
+function ativarAlta(opcoes) { ativacao ??= ativarAltaUmaVez(opcoes).finally(() => { ativacao = null; }); return ativacao; }
+async function ativarAltaUmaVez({ silencioso = false } = {}) {
   const p = obterPalco();
   qualidade.gravar('alta');
   p.el.dataset.qualidade = 'alta';
@@ -283,9 +304,10 @@ async function ativarAlta({ silencioso = false } = {}) {
     const anterior = p.vista;
     const visor = await criarVisor(p.cena, { tema: tema(), formato: formatoTela(), angulo: anterior.angulo, setor: p.setor, estado: p.estado,
       progresso: (f) => { aviso.lastChild.textContent = `Carregando o 3D em alta… ${Math.round(f * 100)}%`; } });
-    if (qualidade.ler() !== 'alta') { visor.destruir(); return; } // trocou de ideia durante o download
+    if (qualidade.ler() !== 'alta') { visor.destruir(); aviso.remove(); return; } // trocou de ideia durante o download
     anterior.destruir?.();
     p.vista = visor;
+    const lugar = tomadaDoLugar(p); if (lugar) visor.tocarTomada?.(lugar, { setor: p.setor, direto: true });
     p.el.dispatchEvent(new CustomEvent('vista-trocada'));
     aviso.remove();
   } catch (erro) {
@@ -328,14 +350,15 @@ export function palcoCentral({ aoFimExplorar } = {}) {
   const sair = h('button', { class: 'btn-aerea', type: 'button', 'data-teste': 'voltar-aerea', onclick: () => irCentral() }, 'Vista aérea');
   const ui = h('div', { class: 'palco-ui' }, controlesGiro(area), h('div', { class: 'palco-acoes' }, explorar, sair, seletorQualidade()));
   p.aoMontar = () => {
-    const vinhaDeSetor = p.estado === 'setor';
+    const foraDaAerea = p.estado !== 'central';
     novaTrajetoria();
     limparPalco(p);
+    exploracao.limpar();
     p.el.append(area, ui);
     p.el.classList.remove('operacoes', 'explorando'); delete p.el.dataset.setor;
     p.estado = 'central'; p.setor = null; p.anterior = null;
     p.vista.repouso?.();
-    if (vinhaDeSetor) p.vista.irParaInicio ? p.vista.irParaInicio() : p.vista.girarPara(0, { duracao: 0 });
+    if (foraDaAerea) p.vista.irParaInicio ? p.vista.irParaInicio() : p.vista.girarPara(0, { duracao: 0 });
   };
   return h('div', { class: 'palco-lugar', 'data-palco': '' });
 }
@@ -363,7 +386,7 @@ export function palcoEquipe() {
 export function encaixarPalco(raiz) {
   const lugar = raiz?.querySelector?.('[data-palco]');
   // tela sem palco (ex.: um registro): a ficha do Jurídico e afins saem junto com a cena
-  if (!lugar) { if (palco?.extra) { palco.extra.destruir?.(); palco.extra = null; } return; }
+  if (!lugar) { palco?.controle?.abort(); if (palco?.extra) { palco.extra.destruir?.(); palco.extra = null; } return; }
   if (!palco) return;
   lugar.prepend(palco.el);
   const f = palco.aoMontar; palco.aoMontar = null;
@@ -390,12 +413,16 @@ export async function chegarAoSetor(setor, { titulo }) {
   p.setor = setor; p.estado = 'setor';
   p.el.dataset.setor = setor;
   titulo?.classList.remove('entrou'); void titulo?.offsetWidth; titulo?.classList.add('entrando');
-  const nome = p.anterior === 'manutencoes' && setor === 'obras' ? 'manutencoes-obras' : `chegada-${setor}`;
+  let nome = p.anterior === 'manutencoes' && setor === 'obras' ? 'manutencoes-obras' : `chegada-${setor}`;
+  const a = ativosAtuais();
+  if (!p.vista.tocarTomada && a && !a.tomadas?.[nome]?.video && nome === 'manutencoes-obras') nome = 'chegada-obras'; // sem o vídeo da passagem
   p.anterior = setor;
-  const r = p.vista.tocarTomada ? await p.vista.tocarTomada(nome, { cancelar: sinal, setor }) : await p.vista.tocar(nome, { cancelar: sinal });
+  const tomada = p.vista.tocarTomada ? p.vista.tocarTomada(nome, { cancelar: sinal, setor }) : p.vista.tocar(nome, { cancelar: sinal });
+  // teto: mesmo se a tomada não terminar (troca de qualidade, vídeo travado), título e lista aparecem
+  const r = await Promise.race([tomada, new Promise((ok) => setTimeout(() => ok('tempo'), 15000))]);
   if (sinal.aborted) return 'cancelado';
   titulo?.classList.add('entrou');
-  return r;
+  return r === 'cancelado' ? 'interrompido' : r;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -406,7 +433,11 @@ export function heroiSetor(setor, { conteudo, dado } = {}) {
   const p = obterPalco();
   const i = ORDEM.indexOf(setor);
   const vizinho = (d) => ORDEM[(i + d + ORDEM.length) % ORDEM.length];
-  const ir = (d) => { location.hash = `#/s/${vizinho(d)}`; };
+  // Passo a partir do destino mais recente (não do setor desta tela): toques seguidos antes da troca somam.
+  const ir = (d) => {
+    const k = ORDEM.indexOf(/^#\/s\/([a-z]+)/.exec(location.hash)?.[1]);
+    location.hash = `#/s/${ORDEM[((k >= 0 ? k : i) + d + ORDEM.length) % ORDEM.length]}`;
+  };
   const titulo = h('div', { class: 'chegada', 'data-teste': 'chegada-setor' },
     h('span', { class: 'chegada-ordem' }, `${i + 1} de 5`),
     h('h1', { class: 'chegada-nome' }, NOMES[setor]),
@@ -418,7 +449,10 @@ export function heroiSetor(setor, { conteudo, dado } = {}) {
   });
   // Gesto lateral (dedo ou mouse) restrito à área de exploração.
   let ini = null;
-  area.addEventListener('pointerdown', (e) => { ini = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+  let toques = 0;
+  area.addEventListener('pointerdown', (e) => { toques++; if (!e.isPrimary || toques > 1) { ini = null; p.cena.style.removeProperty('--arrasto'); return; } ini = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+  const menos = () => { toques = Math.max(0, toques - 1); };
+  area.addEventListener('pointerup', menos); area.addEventListener('pointercancel', menos);
   area.addEventListener('pointermove', (e) => {
     if (!ini || e.pointerId !== ini.id) return;
     const dx = e.clientX - ini.x;

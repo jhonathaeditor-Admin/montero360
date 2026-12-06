@@ -36,27 +36,43 @@ def carregar(caminho):
         return json.load(f)
 
 
+def registro_privado():
+    """Arquivo, caminho no Drive e data de cada prancha: só em saida/fontes-privadas/ (fora do Git)."""
+    inv = PRIV / 'drive/inventario.json'
+    if not inv.exists():
+        return
+    itens = carregar(inv)
+    reg = {}
+    for cod in FONTES:
+        if not cod.startswith('F0'):
+            continue
+        achados = [i for i in itens if (i.get('title') or '').endswith(f'-{cod}.pdf')]
+        reg[cod] = [{'arquivo': i['title'], 'caminho': i.get('path'), 'modificado': i.get('modifiedTime')} for i in achados]
+    with open(PRIV / 'registro-fontes.json', 'w', encoding='utf-8') as fp:
+        json.dump(reg, fp, ensure_ascii=False, indent=1)
+
+
 # --- fontes -------------------------------------------------------------------------------------------------------
 FONTES = {
-    'F01': {'arquivo': 'Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F01.pdf', 'prancha': '01/08',
+    'F01': {'documento': 'Projeto arquitetônico, prancha F01 (revisão assinada de 23/11/2018)', 'prancha': '01/08',
             'conteudo': 'Implantação 1:200, quadro de áreas, notas de muros e passeios', 'data': '2018-11-23'},
-    'F02': {'arquivo': 'Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F02.pdf', 'prancha': '02/08',
+    'F02': {'documento': 'Projeto arquitetônico, prancha F02 (revisão assinada de 23/11/2018)', 'prancha': '02/08',
             'conteudo': 'Bonecos de áreas, perfis do terreno (cortes AA′ e BB′ 1:200, níveis do térreo), mapa chave com os finais, elevação frontal'},
-    'F03': {'arquivo': 'Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F03.pdf', 'prancha': '03/08',
+    'F03': {'documento': 'Projeto arquitetônico, prancha F03 (revisão assinada de 23/11/2018)', 'prancha': '03/08',
             'conteudo': 'Torres 03 e 04: térreo, tipo, cobertura, barrilete, caixa d’água (1:75), quadro de esquadrias'},
-    'F04': {'arquivo': 'Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F04.pdf', 'prancha': '04/08',
+    'F04': {'documento': 'Projeto arquitetônico, prancha F04 (revisão assinada de 23/11/2018)', 'prancha': '04/08',
             'conteudo': 'Torres 03 e 04: cortes AA e BB, elevações 01 e 02 (rótulo 1/75; medido 1:100)'},
-    'F05': {'arquivo': 'Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F05.pdf', 'prancha': '05/08',
+    'F05': {'documento': 'Projeto arquitetônico, prancha F05 (revisão assinada de 23/11/2018)', 'prancha': '05/08',
             'conteudo': 'Torres 01 e 02: térreo, tipo, cobertura, barrilete (1:75); apartamentos adaptáveis'},
-    'F06': {'arquivo': 'Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F06.pdf', 'prancha': '06/08',
+    'F06': {'documento': 'Projeto arquitetônico, prancha F06 (revisão assinada de 23/11/2018)', 'prancha': '06/08',
             'conteudo': 'Torres 01 e 02: cortes AA e BB, elevações 01 e 02 (1:100)'},
-    'F07': {'arquivo': 'Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F07.pdf', 'prancha': '07/08', 'conteudo': 'Salão de festas, guarita (modelo 2A PNE), central telecom'},
-    'F08': {'arquivo': 'Projetos/Arquitetônico/ASSINADO_Spazio_Montero_2018.11.23-F08.pdf', 'prancha': '08/08',
+    'F07': {'documento': 'Projeto arquitetônico, prancha F07 (revisão assinada de 23/11/2018)', 'prancha': '07/08', 'conteudo': 'Salão de festas, guarita (modelo 2A PNE), central telecom'},
+    'F08': {'documento': 'Projeto arquitetônico, prancha F08 (revisão assinada de 23/11/2018)', 'prancha': '08/08',
             'conteudo': 'Lixo e apoios, central de GLP e reúso, multiplay e piscinas, caixa d’água aflorada, casa de máquinas, gerador'},
-    'VAG': {'arquivo': 'vagas-montero.html (app de vagas do condomínio)', 'prancha': '-',
+    'VAG': {'documento': 'App de vagas do condomínio', 'prancha': '-',
             'conteudo': 'Geometria das 256 vagas, motos, visitantes e áreas; conferida sobre a F01 por semelhança (resíduo 2,4 cm)'},
-    'FOT': {'arquivo': 'Imagens/* (fotos do condomínio, 2023)', 'prancha': '-', 'conteudo': 'Materiais e cores observados; anteriores à cobertura das vagas'},
-    'SIN': {'arquivo': 'informação do síndico', 'prancha': '-', 'conteudo': 'Cobertura atual de todas as vagas (existência confirmada)'},
+    'FOT': {'documento': 'Fotos do condomínio (2023)', 'prancha': '-', 'conteudo': 'Materiais e cores observados; anteriores à cobertura das vagas'},
+    'SIN': {'documento': 'Informação do síndico', 'prancha': '-', 'conteudo': 'Cobertura atual de todas as vagas (existência confirmada)'},
 }
 
 
@@ -185,9 +201,13 @@ def principal():
     det = ACH / 'implantacao-detalhada.json'
     if det.exists():
         dados['implantacao'] = carregar(det)
+        # no dado versionado, a fonte pelo código (o nome do arquivo fica no registro privado)
+        if 'fonte_principal' in dados['implantacao']:
+            dados['implantacao']['fonte_principal'] = 'F01 (implantação 1:200), vetores extraídos da prancha'
     SAIDA.parent.mkdir(parents=True, exist_ok=True)
     with open(SAIDA, 'w', encoding='utf-8') as fp:
         json.dump(dados, fp, ensure_ascii=False, indent=1)
+    registro_privado()
     print(f'{SAIDA.relative_to(RAIZ)}: {len(vagas)} vagas em {len(dados["fileiras"])} fileiras, {len(motos)} motos, '
           f'{len(areas)} áreas, {len(dados["niveis"])} níveis' + (', implantação detalhada' if det.exists() else ''))
 

@@ -78,7 +78,11 @@ const grupos = {};
 for (const c of cob) (grupos[estado(c.status)] ??= []).push(c);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const tabela = (lista) => `<table><tr><th>Item</th><th>Situação</th><th>Fonte</th><th>Observação</th></tr>${lista.map((c) => `<tr><td>${esc(c.nome)}</td><td><span class="st ${estado(c.status)}">${esc(c.status)}</span></td><td>${esc(c.fonte)}</td><td>${esc(c.obs)}</td></tr>`).join('')}</table>`;
-const fontes = Object.entries(dados.fontes).map(([k, f]) => `<tr><td><b>${k}</b></td><td>${esc(f.prancha)}</td><td>${esc(f.conteudo)}</td><td>${esc(f.arquivo)}</td></tr>`).join('');
+// nome e caminho do arquivo de cada prancha: registro privado (gerado por fontes/implantacao.py, fora do Git)
+const REG = join(RAIZ, 'saida/fontes-privadas/registro-fontes.json');
+const registro = existsSync(REG) ? JSON.parse(readFileSync(REG, 'utf8')) : {};
+const arquivoDe = (k, f) => (registro[k]?.length ? registro[k].map((r) => r.caminho ?? r.arquivo).join(' · ') : f.documento ?? f.arquivo ?? '');
+const fontes = Object.entries(dados.fontes).map(([k, f]) => `<tr><td><b>${k}</b></td><td>${esc(f.prancha)}</td><td>${esc(f.conteudo)}</td><td>${esc(arquivoDe(k, f))}</td></tr>`).join('');
 const sobreposicao = ['ortografica-x-F01.png', 'ortografica-x-F01-lado-a-lado.png'].filter((f) => existsSync(join(SAIDA, f)));
 const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Prancha de conferência — Spazio Montero (PRIVADA)</title>
 <style>body{font:15px/1.45 system-ui,sans-serif;margin:24px;color:#222;max-width:1500px}h1{margin:0 0 4px}h2{margin:28px 0 8px;border-bottom:2px solid #ddd}

@@ -72,7 +72,8 @@ async function gravar() {
   await navegador.close();
   // a sessão gravada é do banco local; na prévia os tokens são substituídos (nada é validado)
   const s = JSON.parse(sessao);
-  const usuario = { ...s.user, email: 'sindico@previa.invalid', id: s.user.id };
+  // só o mínimo para o cliente reconhecer a sessão (sem identities nem user_metadata)
+  const usuario = { id: s.user.id, aud: s.user.aud, role: s.user.role, email: 'sindico@previa.invalid', app_metadata: s.user.app_metadata ?? {}, user_metadata: {} };
   const g = { gravado_em: new Date().toISOString(), rotas: [...visitados], usuario, respostas: Object.fromEntries(respostas) };
   writeFileSync(GRAVACAO, JSON.stringify(g));
   console.log(`gravação: ${respostas.size} respostas, ${visitados.size} telas`);
@@ -127,6 +128,8 @@ function montar() {
   writeFileSync(join(SAIDA, 'v2/previa-dados.json'), JSON.stringify({ respostas: g.respostas }));
   let html = readFileSync(join(RAIZ, 'v2/index.html'), 'utf8');
   html = html.replace('<link rel="stylesheet" href="css/app.css">', '<script src="previa.js"></script>\n<link rel="stylesheet" href="css/app.css">');
+  // aviso permanente: prévia com dados fictícios
+  html = html.replace('</body>', '<div style="position:fixed;left:8px;top:calc(62px + env(safe-area-inset-top));z-index:30;font:600 11px/1.3 system-ui,sans-serif;padding:3px 8px;border-radius:999px;background:#c2410c;color:#fff;pointer-events:none">Prévia · dados fictícios · nada é gravado</div>\n</body>');
   writeFileSync(join(SAIDA, 'v2/index.html'), html);
   writeFileSync(join(SAIDA, 'index.html'), `<!doctype html><meta charset="utf-8"><title>Montero360 — prévia da Central 360°</title><meta http-equiv="refresh" content="0; url=v2/index.html"><a href="v2/index.html">Abrir a prévia</a>`);
   console.log(`prévia montada em ${SAIDA} (${Object.keys(g.respostas).length} respostas gravadas)`);
