@@ -131,13 +131,14 @@ test('Central no iPhone: pede atenção e o primeiro setor na primeira tela; 3 a
 
 test('Central: consulta que falha mostra "indisponível", nunca um zero', async () => {
   const pg = await entrarNoApp('sindico', DESKTOP);
-  assert.match(await pg.textContent('[data-teste="cartao-financeiro"]'), /Conferido/);
+  // a decisão do cartão: o valor com nota pendente (ou o conferido, sem pendência)
+  assert.match(await pg.textContent('[data-teste="cartao-financeiro"]'), /Com nota pendente R\$|Conferido R\$/);
   assert.match(await pg.textContent('[data-teste="cartao-juridico"]'), /Bloco 3 · 1/);
   await pg.route(/\/rest\/v1\/(m360_v_pagamentos|m360_ocorrencias)\?/, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"indisponível (teste)"}' }));
   await ir(pg, '#/');
   const fin = await pg.textContent('[data-teste="cartao-financeiro"]');
   assert.match(fin, /indisponível agora/);
-  assert.doesNotMatch(fin, /Conferido R\$\s0,00/);
+  assert.doesNotMatch(fin, /(Conferido|nota pendente) R\$\s0,00/);
   const jur = await pg.textContent('[data-teste="cartao-juridico"]');
   assert.match(jur, /Divisão por bloco indisponível agora/);
   assert.match(jur, /1\s*ocorrência em aberto/, 'o total que veio do resumo continua certo');

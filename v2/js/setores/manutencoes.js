@@ -4,7 +4,7 @@ import { dados, rpc, sb } from '../api.js';
 import { galeria } from '../arquivos.js';
 import { assuntoChamado, localChamado, ROTULO_STATUS, TOM_STATUS } from '../chamados.js';
 import { ehSindico, estado, papel } from '../estado.js';
-import { itemLista, moldeSetor } from '../molde.js';
+import { acoesDasAbas, itemLista, moldeSetor } from '../molde.js';
 import { ir, trocarParams } from '../rotas.js';
 import { campo, comBotao, dataBR, dataHoraBR, quandoCurto, entrada, h, hojeISO, modal, selo, seletor, toast, toastErro, vazio } from '../ui.js';
 
@@ -25,7 +25,8 @@ export async function telaManutencoes({ params }) {
   if (papel() !== 'portaria') abas.push(['preventivas', 'Preventivas']);
   abas.push(['equipamentos', 'Equipamentos']);
   const aba = abas.some(([a]) => a === params.aba) ? params.aba : 'chamados';
-  const tela = moldeSetor('manutencoes', { abas, abaAtual: aba, subtitulo: 'Fila de chamados, calendário de preventivas e fichas de equipamentos' });
+  // as mesmas seções, pelo perfil, como atalhos no quadro de chegada (portaria sem Preventivas; zeladora: Meus serviços)
+  const tela = moldeSetor('manutencoes', { abas, abaAtual: aba, acoes: acoesDasAbas('manutencoes', abas), subtitulo: 'Fila de chamados, calendário de preventivas e fichas de equipamentos' });
   if (aba === 'chamados') await abaChamados(tela.area, params);
   else if (aba === 'preventivas') await abaPreventivas(tela.area);
   else await abaEquipamentos(tela.area, params);

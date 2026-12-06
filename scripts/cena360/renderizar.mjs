@@ -12,6 +12,8 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { abrirEstudio, RAIZ } from './estudio.mjs';
+import { configurarTomadas, pose as poseTomada, AREA } from '../../v2/js/cena/tomadas.mjs';
+import { duracaoArco, poseRevelacao } from '../../v2/js/cena/chegadas.mjs';
 
 const require = createRequire(import.meta.url);
 const sharp = require('sharp');
@@ -32,7 +34,21 @@ const TAM = { retrato: rapido ? [360, 480] : [720, 960], paisagem: rapido ? [800
 const VIDEO = { retrato: rapido ? [360, 480] : [540, 720], paisagem: rapido ? [640, 360] : [1280, 720] };
 const N = { orbita: rapido ? 4 : 12, video: rapido ? 3 : 8, final: rapido ? 4 : 16, mestre: 64 };
 const FPS = 24;
-const ESTUDIO = ['administrativo', 'financeiro', 'manutencoes'];
+const ESTUDIO = ['financeiro'];
+// Setores com sala de verdade no condomínio (chegadas.mjs): arco da órbita (12 inícios, a cada 30°) + trecho comum.
+const SALAS = ['administrativo', 'manutencoes'];
+const INICIOS = Array.from({ length: 12 }, (_, k) => k * 5); // índices da órbita (60 vistas): 0, 5, …, 55
+const dois = (i) => String(i).padStart(2, '0');
+const QUADROS_SALA = 36; // trecho comum: 1,5 s a 24 q/s
+const DADOS_CENA = JSON.parse(readFileSync(new URL('../../v2/cena/dados/condominio.json', import.meta.url), 'utf8'));
+configurarTomadas(DADOS_CENA);
+/** Duração (s) do arco de um início da órbita até a revelação da sala — a mesma conta do 3D em alta. */
+function duracaoArcoSala(setor, i, formato) {
+  const sala = DADOS_CENA.salas?.[setor === 'administrativo' ? 'administracao' : 'zeladoria'];
+  if (!sala) return 0.5;
+  const asp = formato === 'retrato' ? 3 / 4 : 16 / 9;
+  return duracaoArco(poseTomada('orbita', i / PASSOS_ORBITA, formato, asp), poseRevelacao(sala));
+}
 const SETORES = ['administrativo', 'financeiro', 'juridico', 'manutencoes', 'obras'];
 const BLOCOS = [1, 2, 3, 4], FACES = ['frente', 'fundos'];
 
@@ -51,9 +67,19 @@ function lotesDe(tema, formato) {
   // 2. órbita completa
   L.push({ nome: 'orbita', saida: 'orbita', quadros: Array.from({ length: PASSOS_ORBITA }, (_, i) => ({ tomada: 'orbita', t: i / PASSOS_ORBITA })), l, a, n: N.orbita, tipo: 'orbita' });
   // 3. chegadas aos setores (estúdio para administrativo/financeiro/manutenções; condomínio para jurídico/obras)
-  for (const s of SETORES) video('setores', `chegada-${s}`, seg(tomadaChegada(s), rapido ? 13 : 29), { pose: s === 'juridico' });
-  // 4. Manutenções → Obras: close no metal (estúdio) e, em corte seco, a viga da cobertura recuando até a fileira
-  video('obras', 'manutencoes-obras', [...seg('estudio-manutencoes-fecho', rapido ? 10 : 26), ...seg('obras-revelar', rapido ? 18 : 50)]);
+  for (const s of SETORES) if (!SALAS.includes(s)) video('setores', `chegada-${s}`, seg(tomadaChegada(s), rapido ? 13 : 29), { pose: s === 'juridico' });
+  // 3b. salas (Administrativo, Manutenções): trecho comum (revelação → porta → pouso) e um arco por início da órbita.
+  // O arco não tem quadro final próprio (o último quadro é o primeiro do trecho comum).
+  for (const s of SALAS) {
+    video('salas', `chegada-${s}`, seg(`chegada-${s}`, rapido ? 16 : QUADROS_SALA));
+    for (const i of INICIOS) {
+      const nome = `chegada-${s}-de-${dois(i)}`, n = Math.max(rapido ? 5 : 9, Math.round((rapido ? 12 : 24) * duracaoArcoSala(s, i, formato)));
+      video('salas', nome, seg(nome, n), { semFinal: true });
+    }
+  }
+  // 4. Manutenções → Obras: da bancada da sala da zeladora (fecho no retalho do perfil I com a chave) e, em corte seco,
+  // a viga da cobertura recuando até a fileira
+  video('obras', 'manutencoes-obras', [...seg('fecho-bancada', rapido ? 10 : 26), ...seg('obras-revelar', rapido ? 18 : 50)]);
   // 5. Explorar
   video('explorar', 'explorar', seg('explorar', rapido ? 49 : 121));
   // 6. Câmera C (inspeção, fora do app): percurso a pé do portão de pedestres ao portão da piscina, 16 s
@@ -98,6 +124,8 @@ function escreverManifesto(poses) {
       const nome = f.replace(/-final\.webp$/, '');
       tomadas[nome] = { final: tam(f), video: arqs.includes(`${nome}.mp4`) ? tam(`${nome}.mp4`) : 0 };
     }
+    // arcos das salas: só vídeo (o repouso é o do trecho comum)
+    for (const f of arqs.filter((x) => /-de-\d\d\.mp4$/.test(x))) tomadas[f.replace(/\.mp4$/, '')] ??= { final: 0, video: tam(f) };
     const p = { ...(anterior[tema]?.[formato]?.poses ?? {}), ...(poses?.[tema]?.[formato] ?? {}) };
     (leve[tema] ??= {})[formato] = { orbita, tomadas, poses: p };
   }
@@ -113,7 +141,7 @@ async function principal() {
   if (soManifesto) { escreverManifesto(); console.log('manifesto reescrito'); return; }
   const todos = [];
   for (const tema of TEMAS) for (const formato of FORMATOS) for (const lote of lotesDe(tema, formato)) if (!lotes.length || lotes.includes(lote.nome)) todos.push({ ...lote, tema, formato });
-  const ORDEM = ['repouso', 'orbita', 'setores', 'obras', 'explorar', 'juridico', 'percurso'];
+  const ORDEM = ['repouso', 'salas', 'orbita', 'setores', 'obras', 'explorar', 'juridico', 'percurso'];
   todos.sort((x, y) => ORDEM.indexOf(x.nome) - ORDEM.indexOf(y.nome));
   const mestres = (!lotes.length || lotes.includes('mestres')) ? TEMAS.flatMap((t) => lotesMestres(t).map((m) => ({ ...m, tema: t }))) : [];
   if (!todos.length && !mestres.length) { console.log('nada a renderizar'); return; }
@@ -121,7 +149,8 @@ async function principal() {
   const disponiveis = await e.chamar('tomadas');
   const relatorio = [];
   const poses = {};
-  const existe = (t) => disponiveis.includes(t) || /^juridico(-ir)?-B\d-(frente|fundos)$/.test(t) || (t.startsWith('estudio-') && disponiveis.includes(t.split('-').slice(0, 2).join('-')));
+  const existe = (t) => disponiveis.includes(t) || /^juridico(-ir)?-B\d-(frente|fundos)$/.test(t) || (t.startsWith('estudio-') && disponiveis.includes(t.split('-').slice(0, 2).join('-')))
+    || (/^chegada-(administrativo|manutencoes)(-de-\d\d)?$|^fecho-bancada$/.test(t) && disponiveis.includes('salas'));
   for (const job of todos) {
     const faltam = [...new Set([...job.quadros.map((q) => q.tomada), job.final?.tomada].filter(Boolean))].filter((t) => !existe(t));
     if (faltam.length) { console.log(`(pulado ${job.saida}: tomada ${faltam.join(', ')} ainda não existe)`); continue; }
@@ -153,6 +182,7 @@ async function principal() {
         await sharp(join(dir, 'q0000.png')).webp({ quality: 76 }).toFile(join(web, `${job.saida}-inicio.webp`));
       }
       // quadro final (repouso) em resolução cheia: a última pose da tomada (ou a tomada de repouso indicada)
+      if (job.semFinal) { /* arco das salas: emenda no trecho comum, sem repouso próprio */ } else {
       const arqF = join(dir, 'final.png');
       const ultima = job.final.tomada ? { tomada: job.final.tomada, t: 1 } : job.quadros.at(-1);
       if (!existsSync(arqF)) writeFileSync(arqF, await e.png({ tema: job.tema, tomada: ultima.tomada, t: ultima.t, formato: job.formato, l: job.final.l, a: job.final.a, n: job.final.n }));
@@ -161,6 +191,7 @@ async function principal() {
         // pose da câmera no repouso: o app projeta nela as regiões de toque das unidades (Jurídico)
         const p = await e.pagina.evaluate(async ([tomada, formato, l, a]) => { const m = await import('/app/js/cena/tomadas.mjs'); return m.pose(tomada, 1, formato, l / a); }, [ultima.tomada, job.formato, job.final.l, job.final.a]);
         ((poses[job.tema] ??= {})[job.formato] ??= {})[job.saida] = { pos: p.pos, alvo: p.alvo, fov: p.fov, desvio: p.desvio ?? [0, 0], aspecto: job.final.l / job.final.a };
+      }
       }
     }
     const s = (Date.now() - t0) / 1000;

@@ -76,8 +76,8 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .setor-link:focus-visible { outline: 3px solid var(--foco); outline-offset: 3px; border-radius: 10px; }
 .setor-ordem { font: 600 .75rem/1 var(--fonte-mono, ui-monospace, monospace); color: var(--texto3); width: 1.1em; align-self: center; }
 .setor-nome { font-weight: 650; font-size: .9375rem; line-height: 1.15; }
-.setor-dado { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "num extra" "rot rot"; justify-items: end; align-items: baseline; text-align: right; min-width: 0; gap: 1px 6px; }
-.setor-dado .setor-numero { grid-area: num; } .setor-dado .setor-rotulo { grid-area: rot; } .setor-dado .setor-extra { grid-area: extra; }
+.setor-dado { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "num extra" "rot rot" "dec dec"; justify-items: end; align-items: baseline; text-align: right; min-width: 0; gap: 1px 6px; }
+.setor-dado .setor-numero { grid-area: num; } .setor-dado .setor-rotulo { grid-area: rot; } .setor-dado .setor-extra { grid-area: extra; } .setor-dado .setor-decisao { grid-area: dec; }
 .setor-extra .blocos-juridico { display: flex; gap: 4px; font-size: .6875rem; }
 .setor-extra .blocos-juridico span { padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--texto) 7%, transparent); }
 .setor-extra .indisponivel, .setor-extra > span { font-size: .6875rem; color: var(--texto2); }
@@ -90,6 +90,12 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .setor-numero .barra-obra { display: none; }
 .setor-rotulo { display: block; max-width: 100%; font-size: .6875rem; color: var(--texto2); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .setor-rotulo b { font-weight: 600; color: var(--texto); }
+/* a informação de decisão do cartão: o valor inteiro, nunca quebrado nem cortado (o texto em volta pode quebrar) */
+.setor-decisao { display: block; max-width: 100%; font-size: .6875rem; color: var(--texto2); line-height: 1.3; }
+.setor-decisao b { font-weight: 650; color: var(--texto); }
+.setor-dado .valor { white-space: nowrap; }
+/* Financeiro e Obras: o rótulo inteiro, sem reticências (quebra em mais linhas se precisar) */
+.setor-rotulo.inteiro { white-space: normal; overflow: visible; text-overflow: clip; }
 .setor-linha .seta { color: var(--texto3); align-self: center; }
 /* pendências sob o nome: desenho pequeno, área tocável de 44 px (o ::after estende o alvo) */
 .setor-pendencias { position: absolute; left: calc(1.1em + 20px); bottom: 5px; z-index: 1; display: flex; gap: 4px; max-width: 44%; overflow: hidden; }
@@ -99,6 +105,12 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .setor-linha .pendencia.verm { background: color-mix(in srgb, var(--verm) 14%, transparent); color: var(--verm); }
 .setor-linha .pendencia.ambar, .setor-linha .pendencia.ouro { background: color-mix(in srgb, #c98a12 18%, transparent); color: var(--ouro-texto, #8a5a00); }
 .central360 .atencao { position: relative; z-index: 4; margin-top: 12px; }
+/* celular: uma pendência por cartão (a primeira, a mais importante), sem cobrir o nome; as demais comuns vão à faixa */
+@media (max-width: 759px) {
+  .setor-pendencias > :nth-child(n + 2) { display: none; }
+  .setor-linha.com-pendencia .setor-nome { padding-bottom: 22px; }
+}
+@media (min-width: 760px) { .central360 .so-estreito { display: none !important; } }
 
 /* ---------- portaria e zeladoria: a mesma cena, compacta, acima das ações do perfil ---------- */
 .equipe360 { --palco-h: min(30svh, 250px); }
@@ -114,18 +126,45 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 /* o palco do setor fica preso atrás de TODO o conteúdo do setor, não só do cabeçalho */
 .tela-setor.com-palco .heroi-setor { display: contents; }
 .chegada { position: absolute; left: 16px; right: 16px; bottom: calc(36% + 14px); z-index: 3; pointer-events: none; }
-.chegada::before { content: ''; position: absolute; inset: -24px -16px -18px; z-index: -1; pointer-events: none;
-  background: radial-gradient(90% 85% at 20% 60%, color-mix(in srgb, var(--fundo) 78%, transparent) 0, transparent 72%); }
-.chegada-ordem { font: 600 .75rem/1 var(--fonte-mono, ui-monospace, monospace); letter-spacing: .06em; color: var(--texto2); text-transform: uppercase; }
+/* Foco de leitura no pouso (central360.js: focarLeitura). Camada do palco acima do render e abaixo de toda a interface:
+   desfoca só o que está atrás do texto da chegada e soma um véu da cor de fundo (o JS calibra --leitura-veu pelo quadro
+   final). A máscara elíptica chega a transparente antes das bordas da caixa: nenhum recorte retangular. O desfoque é
+   medido no tamanho final da tela: menor no celular, maior no computador largo. Acima da cor de ambientação do setor
+   (::after, z 1) e abaixo da área de toque (z 2, depois no documento), da interface e da camada do Jurídico (z 3). */
+.palco { --leitura-desfoque: 3px; }
+.palco-leitura { position: absolute; z-index: 2; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0; visibility: hidden;
+  --leitura-cor: color-mix(in srgb, var(--fundo) var(--leitura-veu, 24%), transparent);
+  /* o véu fica sob o texto e se dissolve antes do desfoque, que se estende mais e some devagar */
+  background: radial-gradient(closest-side, var(--leitura-cor) 0, var(--leitura-cor) 70%, transparent 96%);
+  -webkit-backdrop-filter: blur(var(--leitura-desfoque)); backdrop-filter: blur(var(--leitura-desfoque));
+  -webkit-mask-image: radial-gradient(closest-side, #000 0, #000 68%, rgba(0, 0, 0, .8) 78%, rgba(0, 0, 0, .38) 89%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 0, #000 68%, rgba(0, 0, 0, .8) 78%, rgba(0, 0, 0, .38) 89%, transparent 100%);
+  transition: opacity .25s ease, visibility 0s linear .25s; }
+.palco-leitura[data-ativa="true"] { opacity: 1; visibility: visible; transition: opacity .25s ease; }
+/* atalhos do setor no quadro de chegada: nítidos, com alvo de 44 px e escuta própria (a .chegada não recebe toques) */
+.chegada-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; pointer-events: auto; }
+.chegada-acao { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--borda2); background: var(--sup); background: color-mix(in srgb, var(--sup) 92%, transparent); color: var(--texto);
+  font-weight: 600; font-size: .875rem; text-decoration: none; white-space: nowrap; box-shadow: var(--sombra-cartao); }
+@media (hover: hover) { .chegada-acao:hover { background: var(--sup); border-color: var(--texto3); } }
+.chegada-acao:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; border-radius: 999px; }
+.chegada.entrando .chegada-acoes { animation: chegar-dado .7s cubic-bezier(.2, .7, .2, 1) .55s both; }
+@media (max-width: 759px) {
+  .chegada-acoes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+  .chegada-acoes:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chegada-acao { padding: 0 8px; font-size: .8125rem; }
+}
+.chegada { --chegada-texto2: color-mix(in srgb, var(--texto) 80%, var(--texto2)); }
+.chegada-ordem { font: 600 .75rem/1 var(--fonte-mono, ui-monospace, monospace); letter-spacing: .06em; color: var(--chegada-texto2); text-transform: uppercase; }
 .chegada-nome { font-size: clamp(1.75rem, 7.2vw, 3.25rem); line-height: 1.02; margin: 4px 0 6px; max-width: 15ch; }
 .chegada-dado { display: flex; flex-direction: column; gap: 2px; font-size: .9375rem; }
 .chegada-dado .dado-principal { font-size: 1.5rem; }
-.chegada-dado .dado-rotulo { color: var(--texto2); font-size: .875rem; }
+.chegada-dado .dado-rotulo { color: var(--chegada-texto2); font-size: .875rem; }
 .tres-valores { display: grid; grid-template-columns: repeat(3, auto); gap: 4px 18px; justify-content: start; margin-top: 4px; }
-.tres-valores small { display: block; font-size: .75rem; color: var(--texto2); }
+.tres-valores small { display: block; font-size: .75rem; color: var(--chegada-texto2); }
 .tres-valores b { font-size: 1.125rem; font-variant-numeric: tabular-nums; }
 .tres-valores .verm b { color: var(--verm); }
-.chegada-obra { font-size: .875rem; color: var(--texto2); }
+.chegada-obra { font-size: .875rem; color: var(--chegada-texto2); }
 .chegada.entrando .chegada-nome { animation: chegar-nome .9s cubic-bezier(.2, .7, .2, 1) both; }
 .chegada.entrando .chegada-ordem { animation: chegar-nome .7s cubic-bezier(.2, .7, .2, 1) both; }
 .chegada.entrando .chegada-dado { animation: chegar-dado .8s cubic-bezier(.2, .7, .2, 1) .45s both; }
@@ -146,11 +185,14 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .tela-setor.com-palco .setores-nav { margin: calc(-0.36 * var(--palco-h)) -16px 0; padding: 10px 12px 4px; background: var(--fundo); border-radius: 20px 20px 0 0;
   box-shadow: 0 -10px 24px -18px rgba(0, 0, 0, .45); }
 .tela-setor.com-palco .corpo-setor { background: var(--fundo); margin: 0 -16px; padding: 0 16px 8px; min-height: 40svh; }
+/* equipe (só Manutenções): sem a faixa dos cinco setores, o próprio conteúdo sobe sobre a base da cena */
+.tela-setor.com-palco .heroi-setor.sem-navegacao + .corpo-setor { margin-top: calc(-0.36 * var(--palco-h)); padding-top: 10px; border-radius: 20px 20px 0 0;
+  box-shadow: 0 -10px 24px -18px rgba(0, 0, 0, .45); }
 .corpo-setor { transition: opacity .35s ease, transform .35s ease; }
 .corpo-setor.aguardando { opacity: 0; transform: translateY(18px); visibility: hidden; }
 .setor-sub { color: var(--texto2); margin: 4px 0 0; font-size: .9375rem; }
 .setores-nav { display: flex; align-items: center; gap: 8px; }
-.setores-nav ol { list-style: none; display: flex; flex: 1; gap: 4px; margin: 0; padding: 0; overflow-x: auto; scrollbar-width: none; justify-content: center; }
+.setores-nav ol { list-style: none; display: flex; flex: 1; gap: 4px; margin: 0; padding: 0; overflow-x: auto; scrollbar-width: none; justify-content: center; justify-content: safe center; }
 .setores-nav a { display: flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; justify-content: center; padding: 0 10px; border-radius: 999px; color: var(--texto2); text-decoration: none; font-size: .8125rem; white-space: nowrap; }
 .setores-nav a[aria-current="page"] { background: var(--sup); color: var(--texto); font-weight: 650; border: 1px solid var(--borda); }
 .setores-nav .ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--cor-setor); flex: none; }
@@ -213,12 +255,16 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   .setor-numero .dado-principal.texto { white-space: normal; font-size: .9375rem; }
   .setor-numero .barra-obra { display: block; width: 100%; }
   .setor-rotulo { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-size: .8125rem; }
+  .setor-decisao { font-size: .8125rem; margin-top: 2px; }
+  .setor-rotulo.inteiro { display: block; -webkit-line-clamp: none; }
   .setor-pendencias { position: static; max-width: none; flex-wrap: wrap; margin-top: 8px; }
   .setor-linha .pendencia { min-height: 26px; font-size: .75rem; }
   .tela-setor.com-palco { --palco-h: min(58vh, 600px); }
   .chegada { left: 28px; right: auto; width: min(46%, 560px); bottom: 36px; }
   .tela-setor.com-palco .setores-nav { margin: 8px 0 0; background: none; box-shadow: none; padding: 0; border-radius: 0; }
   .tela-setor.com-palco .corpo-setor { margin: 0; padding: 0; min-height: 0; }
+  .tela-setor.com-palco .heroi-setor.sem-navegacao + .corpo-setor { margin-top: 12px; padding-top: 0; border-radius: 0; box-shadow: none; }
+  .palco { --leitura-desfoque: 4px; }
   .setores-nav ol { justify-content: flex-start; }
   .setores-nav a:not([aria-current]) .nome { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
   .juridico-barra { left: 28px; right: auto; bottom: 20px; }
@@ -227,6 +273,7 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   .ficha-unidade.visivel, .ficha-unidade.visivel.aberta { transform: none; }
   .ficha-unidade .alca { display: none; }
 }
+@media (min-width: 1280px) { .palco { --leitura-desfoque: 5px; } }
 @media (prefers-reduced-motion: reduce) {
-  .chegada.entrando *, .corpo-setor, .palco-cena, .vista-quadro, .vista-quadro.sobre, .vista-video, .setores-360, .ficha-unidade { animation: none !important; transition: none !important; }
+  .chegada.entrando *, .corpo-setor, .palco-cena, .vista-quadro, .vista-quadro.sobre, .vista-video, .setores-360, .ficha-unidade, .palco-leitura { animation: none !important; transition: none !important; }
 }

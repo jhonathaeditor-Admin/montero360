@@ -1,4 +1,5 @@
-// Teste de colisão das câmeras ao nível dos olhos (câmera C — `percurso` — e o fim do Explorar) contra a cena-mestre:
+// Teste de colisão das câmeras contra a cena-mestre. Câmeras ao nível dos olhos (câmera C — `percurso` — e o fim do
+// Explorar) e, mais abaixo, as câmeras em voo das salas (arcos, chegadas e fecho na bancada). Ao nível dos olhos:
 // portões, beirais, pilares, vegetação, gradis e piso. Para cada quadro:
 //   • piso: olhos entre 1,35 e 1,85 m do chão no percurso a pé (no fim do Explorar, câmera baixa: 1,5 a 2,6 m);
 //   • cabeça: nada a menos de 0,50 m acima dos olhos (beirais, marquises, copas);
@@ -9,7 +10,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { abrirEstudio, RAIZ } from './estudio.mjs';
 
-const tomadas = process.argv.slice(2).length ? process.argv.slice(2) : ['percurso', 'explorar'];
+const SALAS = ['administrativo', 'manutencoes'].flatMap((s) => [`chegada-${s}`, ...Array.from({ length: 12 }, (_, k) => `chegada-${s}-de-${String(k * 5).padStart(2, '0')}`)]);
+const tomadas = process.argv.slice(2).length ? process.argv.slice(2) : ['percurso', 'explorar', ...SALAS, 'fecho-bancada'];
 const e = await abrirEstudio({ largura: 320, altura: 180 });
 await e.chamar('carregar', 'claro', 'condominio');
 const resultado = await e.pagina.evaluate(async (lista) => {
@@ -23,7 +25,30 @@ const resultado = await e.pagina.evaluate(async (lista) => {
   const nome = (o) => { for (let p = o; p; p = p.parent) if (p.name) return p.name; return '(sem nome)'; };
   const lanca = (orig, dir, longe) => { rc.set(orig, dir); rc.near = 0; rc.far = longe; const h = rc.intersectObjects(alvos, false); return h[0] ?? null; };
   const saida = {};
-  for (const tomada of lista) {
+  // Câmeras em voo até as salas (Administrativo, Manutenções), o fecho na bancada e os arcos da órbita: esfera de
+  // folga em volta da câmera (26 direções), passo entre quadros sem atravessar nada (batentes, marquises, pilares,
+  // telhados, paredes), câmera sempre acima do piso; as portas abrem como na tomada (p.portas → modelo.antesDoQuadro).
+  const modelo = window.cena._estado.modelo;
+  const DIRS = []; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) DIRS.push(new THREE.Vector3(x, y, z).normalize());
+  const voo = (tomada) => /^chegada-(administrativo|manutencoes)(-de-\d\d)?$|^fecho-bancada$/.test(tomada);
+  for (const tomada of lista.filter(voo)) {
+    const N = 300, problemas = [], R = tomada === 'fecho-bancada' ? 0.06 : 0.2;
+    let ant = null, minFolga = Infinity, minPiso = Infinity, comp = 0;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, p = pose(tomada, t, 'paisagem', 16 / 9);
+      modelo.antesDoQuadro?.({ tomada, t }, p); cena.updateMatrixWorld(true);
+      const c = new THREE.Vector3(...p.pos);
+      for (const d of DIRS) { const h = lanca(c, d, 2); if (h) { minFolga = Math.min(minFolga, h.distance); if (h.distance < R) problemas.push({ t: +t.toFixed(3), tipo: 'folga', distancia: +h.distance.toFixed(3), objeto: nome(h.object), ponto: h.point.toArray().map((v) => +v.toFixed(2)) }); } }
+      const baixo = lanca(c, new THREE.Vector3(0, -1, 0), 50);
+      if (baixo) minPiso = Math.min(minPiso, baixo.distance);
+      if (!baixo && c.y < 30) problemas.push({ t: +t.toFixed(3), tipo: 'sem-piso' });
+      if (ant) { const v = c.clone().sub(ant), L = v.length(); comp += L; if (L > 1e-4) { const h = lanca(ant, v.normalize(), L); if (h) problemas.push({ t: +t.toFixed(3), tipo: 'atravessa', objeto: nome(h.object), ponto: h.point.toArray().map((x) => +x.toFixed(2)) }); } }
+      ant = c;
+    }
+    modelo.antesDoQuadro?.({}, {}); // portas fechadas de novo
+    saida[tomada] = { tipo: 'voo', amostras: N + 1, comprimento_m: +comp.toFixed(1), folga_minima_m: Number.isFinite(minFolga) ? +minFolga.toFixed(3) : '> 2', menor_altura_sobre_piso_m: +minPiso.toFixed(2), raio_exigido_m: R, problemas };
+  }
+  for (const tomada of lista.filter((x) => !voo(x))) {
     const N = 240, quadros = [], problemas = [];
     let anterior = null, minCorpo = Infinity, minCabeca = Infinity, pisoMin = Infinity, pisoMax = -Infinity;
     // Explorar: só a parte final, ao nível dos olhos (antes disso a câmera está no ar)
@@ -73,6 +98,7 @@ await e.fechar();
 mkdirSync(join(RAIZ, 'saida/cena360'), { recursive: true });
 writeFileSync(join(RAIZ, 'saida/cena360/colisoes.json'), JSON.stringify(resultado, null, 1));
 for (const [t, r] of Object.entries(resultado)) {
-  console.log(`${t}: ${r.comprimento_m} m, olhos a ${r.olhos_ao_piso_m.join('–')} m do piso, folga do corpo ${r.folga_minima_corpo_m} m, cabeça ${r.folga_minima_cabeca_m} → ${r.problemas.length} problema(s)`);
+  if (r.tipo === 'voo') console.log(`${t}: ${r.comprimento_m} m em voo, folga mínima ${r.folga_minima_m} m (exigido ${r.raio_exigido_m}), menor altura sobre o piso ${r.menor_altura_sobre_piso_m} m → ${r.problemas.length} problema(s)`);
+  else console.log(`${t}: ${r.comprimento_m} m, olhos a ${r.olhos_ao_piso_m.join('–')} m do piso, folga do corpo ${r.folga_minima_corpo_m} m, cabeça ${r.folga_minima_cabeca_m} → ${r.problemas.length} problema(s)`);
   for (const p of r.problemas.slice(0, 12)) console.log('   ', JSON.stringify(p));
 }

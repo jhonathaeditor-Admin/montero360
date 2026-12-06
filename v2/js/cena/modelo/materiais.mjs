@@ -8,7 +8,7 @@
 // na escala real (milímetros a centímetros); a variação de grande escala (manchas, remendos, partes secas) vem de uma
 // segunda textura amostrada em outra escala no próprio shader (`variacao`), para a repetição não aparecer de longe.
 import * as THREE from 'three';
-import { conjunto, fbm, misturar, worley, hash2, texturaEscalar, texFronde, texRamo, texLeque } from './texturas.mjs';
+import { conjunto, fbm, misturar, worley, hash2, texturaEscalar, texFronde, texRamo, texLeque, campoPorcelanato } from './texturas.mjs';
 
 const C = (h) => new THREE.Color(h);
 const L = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }; // sRGB → linear
@@ -363,6 +363,10 @@ export function biblioteca(cores, ambiente) {
     leque: std({ map: texLeque(7), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.7, vertexColors: true }),
     ramo: std({ map: texRamo(9), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true }),
     ramoFino: std({ map: texRamo(13, { folhas: 420, comp: [14, 22], larg: [5, 7], cores: [[46, 74, 34], [58, 88, 40], [38, 62, 30]] }), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true }),
+    // porcelanato 60 × 60 das salas (FOT: cinza na Administração, cinza escuro na base da zeladora), acetinado; o
+    // rodapé é do mesmo piso (salas.mjs)
+    porcelanato: std({ ...repetir(campoPorcelanato('#a19f9a', 91, { rug: 0.4 }), 1.2), roughness: 1, envMapIntensity: 0.35 }),
+    porcelanatoEscuro: std({ ...repetir(campoPorcelanato('#5c5b58', 92, { rug: 0.46, rejunte: '#45443f' }), 1.2), roughness: 1, envMapIntensity: 0.35 }),
     // sombra de contato (oclusão fina junto a meios-fios, muros e paredes, abaixo da resolução do mapa de sombra)
     sombraContato: new THREE.MeshBasicMaterial({ color: C('#000000'), transparent: true, vertexColors: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }),
   };

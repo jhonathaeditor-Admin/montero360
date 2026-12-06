@@ -87,6 +87,7 @@ async function quadro(o) {
     ceu: { luz: estado.luz.ceu, radiancia: estado.luz.radiancia },
     sombra: p.sombra ?? estado.modelo.sombraPadrao,
     dof: p.dof, desvio: p.desvio, exposicao: estado.luz.exposicao * (p.exposicao ?? 1), vinheta: p.vinheta,
+    antesDaPassada: estado.modelo.antesDaPassada,
   });
   for (const ob of ocultos) ob.visible = true;
   return renderer.domElement.toDataURL('image/png');

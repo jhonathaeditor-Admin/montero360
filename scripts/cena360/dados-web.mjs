@@ -1,5 +1,5 @@
 // Copia para o app (v2/cena/dados/condominio.json) só o que o navegador precisa para o 3D interativo e para as regiões
-// de toque do Jurídico: geometria EXTERNA derivada, em metros, com o código da fonte de cada item. Ficam de fora os
+// de toque do Jurídico: geometria derivada (externa e das duas salas de destino), em metros, com o código da fonte de cada item. Ficam de fora os
 // caminhos de arquivo das fontes, observações longas e qualquer referência às pastas privadas.
 //   node scripts/cena360/dados-web.mjs
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -14,6 +14,8 @@ const web = {
   vagas: d.vagas, fileiras: d.fileiras, motos: d.motos, visitantes: d.visitantes, areas: d.areas, niveis: d.niveis, muros: d.muros,
   cobertura_vagas: { existe: d.cobertura_vagas.existe, fonte: d.cobertura_vagas.fonte, parametros: d.cobertura_vagas.parametros, parametros_status: d.cobertura_vagas.parametros_status },
   implantacao: d.implantacao ? { sistema: d.implantacao.sistema, lote: d.implantacao.lote, elementos: d.implantacao.elementos } : undefined,
+  // salas com interior (Administração; antiga TELECOM = base da zeladora): geometria e código da fonte, sem arquivos
+  salas: d.salas,
 };
 const saida = limpar(web);
 const texto = JSON.stringify(saida);

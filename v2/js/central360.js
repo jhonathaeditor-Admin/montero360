@@ -165,17 +165,20 @@ let palco = null;
 export function obterPalco() {
   if (palco) return palco;
   const cena = h('div', { class: 'palco-cena' });
+  // camada do foco de leitura: acima do render, abaixo de toda a interface (ver focarLeitura)
+  const leitura = h('div', { class: 'palco-leitura', 'data-teste': 'leitura', 'data-ativa': 'false', 'aria-hidden': 'true' });
   const vivo = h('p', { class: 'oculto-visual', 'aria-live': 'polite' });
-  const el = h('div', { class: 'palco', 'data-teste': 'palco-360', 'data-qualidade': qualidade.ler() }, cena, vivo);
-  palco = { el, cena, vivo, vista: null, estado: 'central', setor: null, controle: null, extra: null };
+  const el = h('div', { class: 'palco', 'data-teste': 'palco-360', 'data-qualidade': qualidade.ler() }, cena, leitura, vivo);
+  palco = { el, cena, leitura, vivo, vista: null, estado: 'central', setor: null, controle: null, extra: null, geracao: 0, foco: null };
   lerManifesto();
   palco.vista = new VistaLeve(cena);
   // uma escuta só (o palco é único): marca a qualidade escolhida em todos os seletores que estiverem nele
   el.addEventListener('qualidade', () => el.querySelectorAll('.q-opcao').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.q === qualidade.ler()))));
   if (qualidade.ler() === 'alta') ativarAlta({ silencioso: true });
-  // Troca de tema ou de orientação: outras vistas (mesmo ângulo).
-  new MutationObserver(() => palco.vista.atualizarBase?.()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] });
-  addEventListener('resize', () => { clearTimeout(palco.tRes); palco.tRes = setTimeout(() => palco.vista.atualizarBase?.(), 200); });
+  // Troca de tema ou de orientação: outras vistas (mesmo ângulo); o foco de leitura recalcula a máscara e o véu.
+  new MutationObserver(() => { palco.vista.atualizarBase?.(); calibrarLeitura(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] });
+  addEventListener('resize', () => { clearTimeout(palco.tRes); palco.tRes = setTimeout(() => { palco.vista.atualizarBase?.(); posicionarLeitura(); calibrarLeitura(); }, 200); });
+  escutarLeitura(el);
   return palco;
 }
 
@@ -189,11 +192,175 @@ function limparPalco(p) {
 }
 
 
-/** Cancela a trajetória em curso (um gesto seguido de outro vai para a última escolha, sem empilhar). */
+/**
+ * Cancela a trajetória em curso (um gesto seguido de outro vai para a última escolha, sem empilhar). A câmera vai se
+ * mover: o foco de leitura sai, e a conclusão de uma trajetória anterior nunca o acende de novo (geração + sinal).
+ */
 export function novaTrajetoria() {
   palco.controle?.abort();
   palco.controle = new AbortController();
+  palco.geracao++;
+  retirarLeitura();
   return palco.controle.signal;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// FOCO DE LEITURA NO POUSO. Durante a trajetória o render fica nítido; quando a câmera POUSA (fim real da tomada ou do
+// clipe, sinal não abortado) e há texto sobre a cena, uma camada persistente do palco desfoca só o render ATRÁS do
+// texto da chegada: máscara elíptica de bordas graduais (sem recorte retangular) e um véu da cor de fundo do tema,
+// calibrado pelo quadro final daquele pouso (clareia atrás de texto escuro no claro; escurece atrás de texto claro no
+// escuro). É composição depois do render (backdrop-filter): vale igual para o quadro/vídeo do Leve e o canvas do 3D em
+// alta, e o texto, os botões e os marcadores ficam por cima, nítidos. Parado, nada é redesenhado a cada quadro.
+// Girar, arrastar, trocar de setor, Explorar ou voltar à Central retiram o efeito suavemente (≈250 ms).
+const POUSO = new Set(['fim', 'direto', 'reduzido', 'sem-video']);
+const VEU = { claro: [0.08, 0.64], escuro: [0.12, 0.6] }; // fração mínima e máxima do véu da cor de fundo, por tema
+
+/** Acende o foco de leitura sobre o texto `titulo` (a .chegada), se `sinal` ainda é a trajetória em curso. */
+function focarLeitura(titulo, { sinal, setor, tomada }) {
+  const p = palco;
+  if (!p || !titulo || !sinal || sinal.aborted || sinal !== p.controle?.signal || !document.contains(titulo)) return;
+  if (p.el.classList.contains('com-unidade')) return; // Jurídico com unidade escolhida: o título some, sem foco
+  // a pessoa já pediu outro setor (a tela nova ainda carrega): a conclusão desta chegada é descartada
+  if (/^#\/s\/([a-z]+)/.exec(location.hash)?.[1] !== setor) return;
+  soltarFoco(p);
+  const foco = { titulo, setor, tomada, geracao: p.geracao, texto: null, reposicionar: () => posicionarLeitura() };
+  p.foco = foco;
+  foco.obs = new ResizeObserver(foco.reposicionar); foco.obs.observe(titulo); // o dado chega depois (consulta)
+  titulo.addEventListener('animationend', foco.reposicionar);
+  sinal.addEventListener('abort', () => { if (p.foco === foco) retirarLeitura(); }, { once: true });
+  posicionarLeitura();
+  calibrarLeitura();
+  p.leitura.dataset.setor = setor;
+  p.leitura.dataset.ativa = 'true';
+}
+function soltarFoco(p) {
+  const f = p.foco; if (!f) return;
+  f.obs?.disconnect(); f.titulo.removeEventListener('animationend', f.reposicionar);
+  p.foco = null;
+}
+/** Retira o foco de leitura (a transição de saída fica no CSS). */
+export function retirarLeitura() {
+  if (!palco) return;
+  soltarFoco(palco);
+  palco.leitura.dataset.ativa = 'false';
+}
+// O arrasto lateral do Leve desloca a cena sob a camada: o foco sai durante o gesto e volta se o setor não mudou.
+const suspenderLeitura = () => { if (palco?.foco) palco.leitura.dataset.ativa = 'false'; };
+function retomarLeitura() {
+  const f = palco?.foco;
+  if (f && f.geracao === palco.geracao && document.contains(f.titulo)) palco.leitura.dataset.ativa = 'true';
+}
+
+/**
+ * Caixa do véu: a união das linhas de texto da chegada (sem a translação da animação de entrada, que pode não ter
+ * terminado no pouso), ampliada para que a elipse da máscara cubra o texto inteiro e chegue a transparente antes das
+ * bordas da caixa. Relativa ao palco (a .chegada e o palco ocupam o mesmo lugar).
+ */
+function posicionarLeitura() {
+  const p = palco, f = p?.foco;
+  if (!f || !document.contains(f.titulo)) return;
+  const base = p.el.getBoundingClientRect(), r = document.createRange();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const w = document.createTreeWalker(f.titulo, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) {
+    if (!n.textContent.trim() || n.parentElement.closest('.chegada-acoes')) continue;
+    let dx = 0, dy = 0;
+    for (let e = n.parentElement; e && e !== f.titulo; e = e.parentElement) {
+      const t = getComputedStyle(e).transform;
+      if (t && t !== 'none') { const m = new DOMMatrixReadOnly(t); dx += m.e; dy += m.f; }
+    }
+    r.selectNodeContents(n);
+    for (const q of r.getClientRects()) {
+      x0 = Math.min(x0, q.left - dx); x1 = Math.max(x1, q.right - dx); y0 = Math.min(y0, q.top - dy); y1 = Math.max(y1, q.bottom - dy);
+    }
+  }
+  if (x0 === Infinity) return;
+  f.texto = { x: x0 - base.left, y: y0 - base.top, w: x1 - x0, h: y1 - y0 };
+  // cantos do texto a ~0,7 do raio da elipse (ainda opacos na máscara e sob o véu) + folga fixa
+  const rx = (x1 - x0) / 2 / 0.5 + 20, ry = (y1 - y0) / 2 / 0.5 + 20;
+  const cx = f.texto.x + f.texto.w / 2, cy = f.texto.y + f.texto.h / 2;
+  Object.assign(p.leitura.style, { left: `${Math.round(cx - rx)}px`, top: `${Math.round(cy - ry)}px`, width: `${Math.round(2 * rx)}px`, height: `${Math.round(2 * ry)}px` });
+}
+
+const linear = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const luminancia = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+const contraste = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+function corRGB(s) {
+  const m = /rgba?\(([^)]+)\)/.exec(s); if (m) return m[1].split(/[\s,/]+/).filter(Boolean).slice(0, 3).map(Number);
+  const c = /color\(srgb ([^)]+)\)/.exec(s); if (c) return c[1].trim().split(/\s+/).slice(0, 3).map((x) => Number(x) * 255);
+  return null;
+}
+
+/**
+ * Véu de luminância calibrado pelo fundo: o menor (entre o mínimo e o máximo do tema) que dá ao texto da chegada o
+ * contraste WCAG (3:1 nos títulos grandes, 4,5:1 no resto, com margem) sobre o quadro final deste pouso. A média por
+ * célula da área do texto faz as vezes do fundo já desfocado. O 3D em alta tem o mesmo enquadramento do quadro leve.
+ */
+async function calibrarLeitura() {
+  const p = palco, f = p?.foco;
+  if (!f?.texto) return;
+  const tm = tema(), [vmin, vmax] = VEU[tm];
+  const aplicar = (v) => { p.leitura.style.setProperty('--leitura-veu', `${Math.round(v * 100)}%`); p.leitura.dataset.veu = v.toFixed(2); };
+  const a = ativosAtuais();
+  if (a && !a.tomadas?.[f.tomada]) { aplicar((vmin + vmax) / 2); return; } // sem o quadro para medir: um véu médio
+  const img = new Image(); img.decoding = 'async'; img.src = `${RAIZ}leve/${tm}/${formatoTela()}/${f.tomada}-final.webp`;
+  try { await img.decode(); } catch { if (p.foco === f) aplicar((vmin + vmax) / 2); return; }
+  if (p.foco !== f || tema() !== tm) return;
+  const cores = [...f.titulo.querySelectorAll('.chegada-ordem, .chegada-nome, .dado-principal, .dado-rotulo, .chegada-obra, .tres-valores small, .tres-valores b')]
+    .filter((e) => e.textContent.trim() && !e.closest('.chegada-acoes')).map((e) => {
+      const cs = getComputedStyle(e), px = parseFloat(cs.fontSize), rgb = corRGB(cs.color);
+      return rgb && { L: luminancia(rgb), alvo: px >= 24 || (px >= 18.66 && Number(cs.fontWeight) >= 700) ? 3.3 : 4.8 };
+    }).filter(Boolean);
+  const fundo = corRGB(getComputedStyle(document.body).backgroundColor);
+  if (!cores.length || !fundo) return;
+  // palco → imagem (object-fit: cover; a posição é a do quadro leve, também no 3D em alta)
+  const W = p.el.clientWidth, H = p.el.clientHeight, iw = img.naturalWidth, ih = img.naturalHeight;
+  const quadro = p.cena.querySelector('img');
+  const [px, py] = (quadro ? getComputedStyle(quadro).objectPosition : innerWidth >= 760 ? '50% 40%' : '50% 0%').split(' ').map((v) => parseFloat(v) / 100);
+  const s = Math.max(W / iw, H / ih), ox = (W - iw * s) * px, oy = (H - ih * s) * py, t = f.texto;
+  const cols = 24, rows = Math.max(3, Math.min(16, Math.round((cols * t.h) / Math.max(1, t.w))));
+  const cv = h('canvas', { width: cols, height: rows }), cx = cv.getContext('2d', { willReadFrequently: true });
+  cx.imageSmoothingQuality = 'high';
+  cx.drawImage(img, (t.x - ox) / s, (t.y - oy) / s, t.w / s, t.h / s, 0, 0, cols, rows);
+  const d = cx.getImageData(0, 0, cols, rows).data, n = cols * rows;
+  let veu = vmax;
+  for (let v = vmin; v <= vmax + 1e-6; v += 0.02) {
+    let falhas = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const Lb = luminancia([0, 1, 2].map((k) => v * fundo[k] + (1 - v) * d[i + k]));
+      if (cores.some((c) => contraste(c.L, Lb) < c.alvo)) falhas++;
+    }
+    if (falhas <= 0.04 * n) { veu = v; break; }
+  }
+  aplicar(veu);
+}
+
+/** Escutas do palco que retiram o foco: gestos sobre a cena, troca de endereço, unidade escolhida no Jurídico. */
+function escutarLeitura(el) {
+  let g = null;
+  el.addEventListener('pointerdown', (e) => { g = palco.foco && e.target.closest?.('.palco-toque') ? { x: e.clientX, y: e.clientY, id: e.pointerId, ativo: false } : null; });
+  el.addEventListener('pointermove', (e) => {
+    if (!g || g.ativo || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    // no 3D em alta qualquer arrasto move a câmera; no Leve só o gesto lateral desloca a cena
+    if (palco.vista.modo === 'alta' ? Math.hypot(dx, dy) > 6 : Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
+      g.ativo = true;
+      if (palco.vista.modo === 'alta') retirarLeitura(); else suspenderLeitura();
+    }
+  });
+  const fim = (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    const { ativo } = g; g = null;
+    // o gesto pode ter trocado de setor (o endereço muda antes desta escuta): aí o foco sai de vez
+    if (ativo && palco.foco) { if (/^#\/s\/([a-z]+)/.exec(location.hash)?.[1] === palco.foco.setor) retomarLeitura(); else retirarLeitura(); }
+  };
+  el.addEventListener('pointerup', fim); el.addEventListener('pointercancel', fim);
+  el.addEventListener('wheel', (e) => {
+    const rola = (document.scrollingElement?.scrollHeight ?? 0) > innerHeight + 4;
+    if (palco.foco && palco.vista.modo === 'alta' && e.target.closest?.('.palco-toque') && (!rola || e.ctrlKey || e.metaKey)) retirarLeitura();
+  }, { passive: true });
+  addEventListener('hashchange', () => { if (palco.foco && /^#\/s\/([a-z]+)/.exec(location.hash)?.[1] !== palco.foco.setor) retirarLeitura(); });
+  new MutationObserver(() => { if (palco.foco && el.classList.contains('com-unidade')) retirarLeitura(); }).observe(el, { attributes: true, attributeFilter: ['class'] });
 }
 
 const nomeVista = (t) => {
@@ -418,6 +585,9 @@ export async function chegarAoSetor(setor, { titulo }) {
   if (!p.vista.tocarTomada && a && !a.tomadas?.[nome]?.video && nome === 'manutencoes-obras') nome = 'chegada-obras'; // sem o vídeo da passagem
   p.anterior = setor;
   const tomada = p.vista.tocarTomada ? p.vista.tocarTomada(nome, { cancelar: sinal, setor }) : p.vista.tocar(nome, { cancelar: sinal });
+  // O foco de leitura vem só do pouso real — mesmo que chegue depois do teto abaixo — e nunca de uma conclusão
+  // interrompida (sinal abortado: outro setor, Explorar, Central) nem de um vídeo substituído ou que não terminou.
+  tomada.then((r) => { if (POUSO.has(r) && !sinal.aborted) { titulo?.classList.add('entrou'); focarLeitura(titulo, { sinal, setor, tomada: nome }); } }, () => {});
   // teto: mesmo se a tomada não terminar (troca de qualidade, vídeo travado), título e lista aparecem
   const r = await Promise.race([tomada, new Promise((ok) => setTimeout(() => ok('tempo'), 15000))]);
   if (sinal.aborted) return 'cancelado';
@@ -427,30 +597,39 @@ export async function chegarAoSetor(setor, { titulo }) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // CHEGADA A UM SETOR: o palco sobe ao cabeçalho do setor. Título e dado principal entram com o movimento; a lista
-// operacional entra quando a câmera estabiliza. Na área de exploração (só nela) o gesto lateral, as setas e os
-// botões ‹ › trazem o setor vizinho; a ordem dos cinco fica à vista.
-export function heroiSetor(setor, { conteudo, dado } = {}) {
+// operacional entra quando a câmera estabiliza (ou em 2,5 s, se um ativo visual atrasar: os controles não esperam a
+// cena). Na área de exploração (só nela) o gesto lateral, as setas e os botões ‹ › trazem o setor vizinho; a ordem dos
+// cinco fica à vista. `acoes` (atalhos para as seções do setor) ficam junto do título, na zona limpa do quadro, nítidas
+// e tocáveis. `navegacao: false` (equipe, que só tem Manutenções): sem a ordem dos cinco, sem troca de setor e sem a
+// escolha de qualidade.
+const CONTROLES_SEM_CENA = 2500;
+export function heroiSetor(setor, { conteudo, dado, acoes, navegacao = true } = {}) {
   const p = obterPalco();
   const i = ORDEM.indexOf(setor);
   const vizinho = (d) => ORDEM[(i + d + ORDEM.length) % ORDEM.length];
   // Passo a partir do destino mais recente (não do setor desta tela): toques seguidos antes da troca somam.
   const ir = (d) => {
+    if (!navegacao) return;
     const k = ORDEM.indexOf(/^#\/s\/([a-z]+)/.exec(location.hash)?.[1]);
     location.hash = `#/s/${ORDEM[((k >= 0 ? k : i) + d + ORDEM.length) % ORDEM.length]}`;
   };
   const titulo = h('div', { class: 'chegada', 'data-teste': 'chegada-setor' },
-    h('span', { class: 'chegada-ordem' }, `${i + 1} de 5`),
+    navegacao ? h('span', { class: 'chegada-ordem' }, `${i + 1} de 5`) : null,
     h('h1', { class: 'chegada-nome' }, NOMES[setor]),
-    h('div', { class: 'chegada-dado', 'data-teste': 'dado-setor' }, dado ?? ''));
-  const area = h('div', { class: 'palco-toque exploracao', 'data-teste': 'area-exploracao', tabindex: '0', role: 'group',
-    'aria-roledescription': 'área de exploração', 'aria-label': `${NOMES[setor]}, setor ${i + 1} de 5. Setas esquerda e direita trocam de setor.` });
+    h('div', { class: 'chegada-dado', 'data-teste': 'dado-setor' }, dado ?? ''),
+    acoes?.length ? h('nav', { class: 'chegada-acoes', 'aria-label': `Atalhos de ${CURTOS[setor]}`, 'data-teste': 'acoes-chegada' },
+      acoes.map((a) => h('a', { class: 'chegada-acao', href: a.href, 'data-teste': a.teste }, a.rotulo))) : null);
+  const area = h('div', navegacao
+    ? { class: 'palco-toque exploracao', 'data-teste': 'area-exploracao', tabindex: '0', role: 'group',
+        'aria-roledescription': 'área de exploração', 'aria-label': `${NOMES[setor]}, setor ${i + 1} de 5. Setas esquerda e direita trocam de setor.` }
+    : { class: 'palco-toque exploracao', 'data-teste': 'area-exploracao', role: 'img', 'aria-label': NOMES[setor] });
   area.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') { ir(-1); e.preventDefault(); } else if (e.key === 'ArrowRight') { ir(1); e.preventDefault(); }
   });
   // Gesto lateral (dedo ou mouse) restrito à área de exploração.
   let ini = null;
   let toques = 0;
-  area.addEventListener('pointerdown', (e) => { toques++; if (!e.isPrimary || toques > 1) { ini = null; p.cena.style.removeProperty('--arrasto'); return; } ini = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+  area.addEventListener('pointerdown', (e) => { toques++; if (!navegacao || !e.isPrimary || toques > 1) { ini = null; p.cena.style.removeProperty('--arrasto'); return; } ini = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
   const menos = () => { toques = Math.max(0, toques - 1); };
   area.addEventListener('pointerup', menos); area.addEventListener('pointercancel', menos);
   area.addEventListener('pointermove', (e) => {
@@ -464,25 +643,41 @@ export function heroiSetor(setor, { conteudo, dado } = {}) {
     if (Math.abs(dx) > Math.min(90, area.clientWidth * 0.18)) ir(dx < 0 ? 1 : -1);
   };
   area.addEventListener('pointerup', soltar); area.addEventListener('pointercancel', () => { ini = null; p.cena.style.removeProperty('--arrasto'); });
-  const nav = h('nav', { class: 'setores-nav', 'aria-label': 'Setores, em ordem' },
+  const nav = navegacao ? h('nav', { class: 'setores-nav', 'aria-label': 'Setores, em ordem' },
     h('button', { class: 'giro-btn', type: 'button', 'aria-label': `Setor anterior: ${NOMES[vizinho(-1)]}`, 'data-teste': 'setor-anterior', onclick: () => ir(-1) }, icone('seta-esquerda', { tamanho: 20 })),
     h('ol', {}, ORDEM.map((s, k) => h('li', {}, h('a', { href: `#/s/${s}`, 'aria-current': s === setor ? 'page' : null, 'data-setor': s, 'data-teste': `nav-${s}` },
       h('span', { class: 'ponto', 'aria-hidden': 'true' }), h('span', { class: 'nome' }, `${k + 1}. ${CURTOS[s]}`))))),
-    h('button', { class: 'giro-btn', type: 'button', 'aria-label': `Próximo setor: ${NOMES[vizinho(1)]}`, 'data-teste': 'setor-proximo', onclick: () => ir(1) }, icone('avancar', { tamanho: 20 })));
-  const ui = h('div', { class: 'palco-ui' }, h('div', { class: 'palco-acoes' }, seletorQualidade()));
-  const heroi = h('div', { class: 'heroi-setor', 'data-setor': setor }, h('div', { class: 'palco-lugar', 'data-palco': '' }, titulo), nav);
-  // Já estava neste setor (volta de um registro): sem nova chegada, mesmo enquadramento.
+    h('button', { class: 'giro-btn', type: 'button', 'aria-label': `Próximo setor: ${NOMES[vizinho(1)]}`, 'data-teste': 'setor-proximo', onclick: () => ir(1) }, icone('avancar', { tamanho: 20 }))) : null;
+  const ui = navegacao ? h('div', { class: 'palco-ui' }, h('div', { class: 'palco-acoes' }, seletorQualidade())) : null;
+  const heroi = h('div', { class: `heroi-setor${navegacao ? '' : ' sem-navegacao'}`, 'data-setor': setor }, h('div', { class: 'palco-lugar', 'data-palco': '' }, titulo), nav);
+  // Já estava neste setor (volta de um registro, outra seção): sem nova chegada, mesmo enquadramento.
   const mesmo = p.setor === setor && p.estado === 'setor';
   if (conteudo) conteudo.classList.add(mesmo ? 'pronto' : 'aguardando');
   exploracao.gravar({ setor, qualidade: qualidade.ler() });
   p.aoMontar = async () => {
     limparPalco(p);
-    p.el.append(area, ui);
+    p.el.append(area);
+    if (ui) p.el.append(ui);
+    // faixa dos setores estreita (celular): o setor atual à vista, no meio da faixa
+    const ol = nav?.querySelector('ol'), atual = ol?.querySelector('[aria-current]');
+    if (atual && ol.scrollWidth > ol.clientWidth) {
+      const a = atual.getBoundingClientRect(), o = ol.getBoundingClientRect();
+      ol.scrollLeft += a.left + a.width / 2 - (o.left + o.width / 2);
+    }
     p.el.classList.remove('operacoes', 'explorando');
     p.el.dataset.setor = setor;
-    if (mesmo) { titulo.classList.add('entrou'); p.vista.mostrarFinal?.(`chegada-${setor}`); }
-    else {
-      const r = await chegarAoSetor(setor, { titulo });
+    if (mesmo) {
+      // a câmera já está pousada aqui: o estado legível vem junto com o quadro de repouso
+      const sinal = novaTrajetoria();
+      titulo.classList.add('entrou'); p.vista.mostrarFinal?.(`chegada-${setor}`);
+      focarLeitura(titulo, { sinal, setor, tomada: `chegada-${setor}` });
+    } else {
+      const chegada = chegarAoSetor(setor, { titulo });
+      const sinal = p.controle.signal;
+      // ativo visual atrasado (vídeo, cena 3D): a lista e as ações não esperam o teto da tomada
+      const cedo = setTimeout(() => { if (!sinal.aborted) conteudo?.classList.replace('aguardando', 'pronto'); }, CONTROLES_SEM_CENA);
+      const r = await chegada;
+      clearTimeout(cedo);
       if (r === 'cancelado') return;
     }
     conteudo?.classList.replace('aguardando', 'pronto');

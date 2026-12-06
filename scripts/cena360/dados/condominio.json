@@ -24054,5 +24054,229 @@
     "obs": "Classificado por área remanescente; \"passeio de pedestres em nível com as vias\" (nota do F01)."
    }
   ]
+ },
+ "salas": {
+  "administracao": {
+   "setor": "administrativo",
+   "predio": "edif_apoios",
+   "nome_planta": "ADMINISTRAÇÃO",
+   "fonte": "F08 + F01 + E06 + FOT",
+   "piso_y": -0.5,
+   "teto_y": 2.1,
+   "espessura_parede": 0.15,
+   "comodo": [
+    [
+     58.63,
+     -93.9
+    ],
+    [
+     62.33,
+     -93.9
+    ],
+    [
+     62.33,
+     -89.75
+    ],
+    [
+     58.63,
+     -89.75
+    ]
+   ],
+   "porta": {
+    "id": "porta-administracao",
+    "codigo": "P09",
+    "face": "-Z",
+    "a": [
+     61.43,
+     -94.05
+    ],
+    "b": [
+     62.23,
+     -94.05
+    ],
+    "largura": 0.8,
+    "altura": 2.1,
+    "dobradica": "b",
+    "abre": "dentro",
+    "tipo": "veneziana de alumínio branco, maçaneta preta",
+    "status": "confirmado (posição e giro: F08, F01 e E06; aspecto: FOT); altura provisória (2,10 padrão)"
+   },
+   "janelas": [
+    {
+     "codigo": "JA02",
+     "face": "-Z",
+     "a": [
+      59.64,
+      -94.05
+     ],
+     "b": [
+      60.63,
+      -94.05
+     ],
+     "peitoril": 1.07,
+     "altura": 1.17,
+     "tipo": "correr, 2 folhas, caixilho branco",
+     "status": "provisório pela foto (adm.jpg) e tabela F08 JA02 0,99 × 1,17; divergente da largura desenhada (1,50 em F08, F01 e E06)"
+    }
+   ],
+   "luzes": [
+    [
+     60.48,
+     -92.86
+    ],
+    [
+     60.48,
+     -90.78
+    ]
+   ],
+   "quadro": {
+    "parede": "+X",
+    "x": [
+     62.24,
+     62.33
+    ],
+    "z": [
+     -93.75,
+     -93.35
+    ],
+    "y": [
+     1.2,
+     1.75
+    ],
+    "status": "confirmado (E06: QDCP-3; foto adm.jpg: na divisória +X junto à porta, ~1,5 m)"
+   },
+   "acabamentos": {
+    "piso": "porcelanato cinza cimentício ~60×60, rejunte claro, rodapé da mesma peça",
+    "paredes": "pintura branca (sem azulejo)",
+    "forro": "forro liso com tabica junto às paredes, luminária quadrada de embutir",
+    "status": "confirmado (foto adm.jpg); forro provisório (foto × executivo 2021)"
+   },
+   "interruptores": {
+    "parede": "-Z",
+    "x": [
+     61.1,
+     60.95
+    ],
+    "altura": 1.05,
+    "status": "provisório pela foto (2 placas à esquerda da porta, vista de dentro)"
+   },
+   "degrau_porta": {
+    "altura": 0.1,
+    "status": "divergente: F08 (corte B, elevação 01) indica piso interno 0,10 acima do passeio; F01 marca 579,50 dentro e fora; usado 0,10 com soleira de granito (provisório)"
+   }
+  },
+  "zeladoria": {
+   "setor": "manutencoes",
+   "predio": "edif_telecom",
+   "nome_planta": "TELECOM",
+   "uso_atual": "base da manutenção (zeladora): ferramentas e materiais",
+   "fonte": "F07 + F01 + E06 + FOT + SIN",
+   "piso_y": -0.5,
+   "teto_y": 2.0,
+   "espessura_parede": 0.15,
+   "comodo": [
+    [
+     60.63,
+     -98.49
+    ],
+    [
+     64.13,
+     -98.49
+    ],
+    [
+     64.13,
+     -96.39
+    ],
+    [
+     60.63,
+     -96.39
+    ]
+   ],
+   "porta": {
+    "id": "porta-zeladoria",
+    "codigo": "P07",
+    "face": "+X",
+    "a": [
+     64.28,
+     -97.39
+    ],
+    "b": [
+     64.28,
+     -96.59
+    ],
+    "largura": 0.8,
+    "altura": 2.1,
+    "dobradica": "b",
+    "abre": "dentro",
+    "tipo": "alumínio branco, placa Telecom",
+    "status": "confirmado pela foto (como construída: dobradiça no lado +Z, abre para dentro); divergente do desenho F07, que abre para fora"
+   },
+   "janelas": [
+    {
+     "codigo": "JA02",
+     "face": "-X",
+     "a": [
+      60.48,
+      -97.92
+     ],
+     "b": [
+      60.48,
+      -96.95
+     ],
+     "peitoril": 1.15,
+     "altura": 0.9,
+     "tipo": "maxim-ar, caixilho branco",
+     "status": "divergente na altura (tabela 0,77; corte 1,00; foto ~0,9): usado 0,90 (provisório)"
+    }
+   ],
+   "luzes": [
+    [
+     61.49,
+     -97.44
+    ],
+    [
+     63.25,
+     -97.44
+    ]
+   ],
+   "armarios_telecom": {
+    "parede": "-Z",
+    "x": [
+     60.75,
+     63.95
+    ],
+    "z": [
+     -98.49,
+     -98.24
+    ],
+    "y": [
+     -0.2,
+     1.25
+    ],
+    "quantidade": 4,
+    "status": "confirmado (FOT 07.jpg: armários cinza na parede longa)"
+   },
+   "quadro": {
+    "x": [
+     63.73,
+     64.05
+    ],
+    "z": [
+     -96.39,
+     -96.27
+    ],
+    "y": [
+     0.5,
+     1.0
+    ],
+    "status": "confirmado (E06: QDCP-2)"
+   },
+   "acabamentos": {
+    "piso": "porcelanato cinza escuro ~60×60",
+    "paredes": "pintura branca",
+    "forro": "laje branca, painel de LED embutido",
+    "status": "confirmado (FOT 07.jpg)"
+   }
+  }
  }
 }

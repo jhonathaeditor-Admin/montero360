@@ -3,7 +3,7 @@ import { icone } from '../icones.js';
 import { dados, sb } from '../api.js';
 import { salvarArquivo, escolherArquivo } from '../arquivos.js';
 import { ROTULO_TIPO } from '../enviar.js';
-import { itemLista, moldeSetor } from '../molde.js';
+import { acoesDasAbas, itemLista, moldeSetor } from '../molde.js';
 import { ir } from '../rotas.js';
 import {
   aviso, brl, campo, centavosParaCampo, comBotao, dataBR, docFiscal, entrada, h, lerCentavos, modal, ROTULOS_SETOR, selo, seletor, toast, vazio,
@@ -17,7 +17,7 @@ const limparBusca = (t) => String(t ?? '').replace(/[,()%*\\]/g, ' ').trim();
 
 export async function telaAdministrativo({ params }) {
   const aba = ABAS.some(([a]) => a === params.aba) ? params.aba : 'documentos';
-  const tela = moldeSetor('administrativo', { abas: ABAS, abaAtual: aba, subtitulo: 'Arquivo de documentos, contratos e fornecedores' });
+  const tela = moldeSetor('administrativo', { abas: ABAS, abaAtual: aba, acoes: acoesDasAbas('administrativo', ABAS), subtitulo: 'Arquivo de documentos, contratos e fornecedores' });
   const contratosAlerta = dados(await sb.from('m360_v_contratos').select('id, objeto, fornecedor_nome, vencimento, alerta, dias_para_vencer').in('alerta', ['vencendo', 'vencido']).order('vencimento'));
   if (contratosAlerta.length && aba !== 'contratos') {
     tela.area.append(aviso('Lembrete de contratos', contratosAlerta.map((c) => `${c.fornecedor_nome} (${c.objeto}): ${c.alerta === 'vencido' ? `venceu em ${dataBR(c.vencimento)}` : `vence em ${dataBR(c.vencimento)}`}`).join(' · '), contratosAlerta.some((c) => c.alerta === 'vencido') ? 'verm' : 'ambar'));

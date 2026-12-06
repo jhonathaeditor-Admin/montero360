@@ -2,7 +2,7 @@
 // abrir chamado com foto e os próprios chamados à vista).
 import { dados, rpc, sb } from './api.js';
 import { assuntoChamado, localChamado, reservarFoto, ROTULO_STATUS } from './chamados.js';
-import { anteciparSetor, NOMES, ORDEM, palcoCentral, palcoEquipe } from './central360.js';
+import { anteciparSetor, CURTOS, NOMES, ORDEM, palcoCentral, palcoEquipe } from './central360.js';
 import { esquecerResumos, resumosRecentes } from './resumos.js';
 import { estado } from './estado.js';
 import { icone } from './icones.js';
@@ -15,12 +15,15 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 // ---------------------------------------------------------------------------------------
 export async function telaCentral() {
   esquecerResumos(); // a Central sempre consulta de novo (o cache serve às chegadas dos setores)
-  const { setores, atencao: itens } = await resumosRecentes();
+  const { setores, atencao: itens, atencaoNosCartoes } = await resumosRecentes();
+  // A faixa dá precedência ao urgente ou atrasado; o comum que já tem atalho no cartão do setor não se repete aqui.
   const mostrar = itens.slice(0, 4);
+  const nada = h('span', { class: 'nada' }, atencaoNosCartoes ? 'Nada urgente agora. As outras pendências estão nos cartões.' : 'Nada pendente agora.');
   const atencao = h('div', { class: 'atencao', 'data-teste': 'atencao', role: 'region', 'aria-label': 'Pede atenção' },
-    itens.length ? [h('span', {}, 'Pede atenção'), mostrar.map((x) => h('a', { class: x.tom ?? '', href: x.href }, x.texto)),
-      itens.length > mostrar.length ? h('span', { class: 'texto2' }, `+${itens.length - mostrar.length}`) : null]
-      : h('span', { class: 'nada' }, 'Nada pendente agora.'));
+    itens.length ? [h('span', {}, 'Pede atenção'), mostrar.map((x) => h('a', { class: `${x.tom ?? ''} ${x.soEstreito ? 'so-estreito' : ''}`, href: x.href }, x.texto)),
+      itens.length > mostrar.length ? h('span', { class: 'texto2' }, `+${itens.length - mostrar.length}`) : null,
+      itens.every((x) => x.soEstreito) ? h('span', { class: 'nada so-largo' }, nada.textContent) : null]
+      : nada);
   const lista = h('ol', { class: 'setores-lista' }, ORDEM.map((s, i) => linhaSetor(setores[s], i)));
   const lugar = palcoCentral({ aoFimExplorar: () => raiz.classList.add('operacoes') });
   lugar.append(h('div', { class: 'central-titulo' }, h('h1', {}, 'Central 360°'), h('p', { class: 'sobre' }, 'Spazio Montero', h('span', { class: 'so-largo' }, ' · 4 blocos · 256 unidades')),
@@ -32,20 +35,23 @@ export async function telaCentral() {
   return raiz;
 }
 
-// Uma linha por setor: nome, número decisivo e resumo de apoio legíveis desde o primeiro quadro; um toque abre o setor.
-// O que pede atenção fica sob o nome (cada pendência leva direto ao registro).
+// Uma linha por setor: nome, número decisivo, o que ele significa e UMA informação de decisão (valor inteiro, nunca
+// cortado) legíveis desde o primeiro quadro; um toque abre o setor. O que pede atenção fica sob o nome (cada pendência
+// leva direto ao registro).
 function linhaSetor(c, i) {
   const principal = c.principal instanceof Node ? c.principal : h('strong', { class: `dado-principal ${c.texto ? 'texto' : ''} ${c.tom ?? ''}` }, c.principal);
   const pend = (c.pendencias ?? []).filter(Boolean);
-  const apoio = [c.rotulo, ...(c.linhas ?? [])].filter(Boolean);
   return h('li', { class: `setor-linha ${pend.length ? 'com-pendencia' : ''}`, 'data-setor': c.setor, 'data-teste': `cartao-${c.setor}` },
     h('a', { class: 'setor-link', href: `#/s/${c.setor}`, 'data-teste': `entrar-${c.setor}`, 'aria-describedby': `r-${c.setor}`,
       onpointerenter: () => anteciparSetor(c.setor), onpointerdown: () => anteciparSetor(c.setor), onfocus: () => anteciparSetor(c.setor) },
       h('span', { class: 'setor-ordem', 'aria-hidden': 'true' }, String(i + 1)),
-      h('span', { class: 'setor-nome' }, NOMES[c.setor]),
+      // no celular, o nome curto (o nome inteiro tomava três linhas e empurrava o último setor para baixo da barra)
+      h('span', { class: 'setor-nome' }, NOMES[c.setor] === CURTOS[c.setor] ? NOMES[c.setor]
+        : [h('span', { class: 'so-largo' }, NOMES[c.setor]), h('span', { class: 'so-estreito' }, CURTOS[c.setor])]),
       // ordem de leitura: número, o que ele significa, detalhe (a grade da linha desenha o detalhe ao lado do número)
       h('span', { class: 'setor-dado' }, h('span', { class: 'setor-numero' }, principal),
-        h('span', { class: 'setor-rotulo', id: `r-${c.setor}` }, apoio.flatMap((x, k) => (k ? [' · ', x] : [x]))),
+        c.rotulo ? h('span', { class: `setor-rotulo ${c.rotuloInteiro ? 'inteiro' : ''}`, id: `r-${c.setor}` }, c.rotulo) : null,
+        c.decisao ? h('span', { class: 'setor-decisao', 'data-teste': `decisao-${c.setor}` }, c.decisao) : null,
         c.extra ? h('span', { class: 'setor-extra' }, c.extra) : null),
       icone('avancar', { tamanho: 18, classe: 'seta' })),
     pend.length ? h('div', { class: 'setor-pendencias' }, pend.map((p) => h('a', { class: `pendencia ${p.tom ?? ''}`, href: p.href, 'data-teste': p.teste }, p.texto))) : null);

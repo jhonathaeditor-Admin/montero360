@@ -1,0 +1,92 @@
+/* Jurídico na Central 360° — seleção arquitetônica da unidade (silhueta, véu, etiqueta), regiões de toque, barra da
+   busca e ficha da unidade. Carregado DEPOIS de central360.css: as regras daqui prevalecem sobre as antigas de lá
+   (mesmo seletor ou mais específico). O desenho é o mesmo no modo leve e no 3D em alta (js/juridico360.js). */
+
+/* Violeta próprio da seleção: identifica a unidade escolhida. Não é cor de alerta (vermelho/âmbar indicam multa ou
+   gravidade em outras telas) nem a cor de ambientação do setor. */
+:root, [data-tema="claro"] {
+  --sel-unidade: #6A3DE8;
+  --sel-unidade-brilho: #9A78FF;
+  --sel-unidade-brilho-forca: .8;
+  --sel-unidade-preench: rgba(120, 78, 255, .16);
+  --sel-unidade-veu: rgba(22, 16, 38, .22);
+  --sel-unidade-etiqueta: #6A3DE8;
+  --sel-unidade-etiqueta-texto: #fff;
+}
+[data-tema="escuro"] {
+  --sel-unidade: #C6ADFF;
+  --sel-unidade-brilho: #9F7DFF;
+  --sel-unidade-brilho-forca: .6;
+  --sel-unidade-preench: rgba(180, 152, 255, .17);
+  --sel-unidade-veu: rgba(0, 0, 0, .34);
+  --sel-unidade-etiqueta: #C6ADFF;
+  --sel-unidade-etiqueta-texto: #1A1230;
+}
+
+/* camada acima do render, da camada de leitura e do véu do palco (z 1); os controles do palco continuam por cima */
+.juridico-camada { z-index: 4; }
+.palco:has(> .juridico-camada) > .palco-ui { z-index: 5; }
+.juridico-camada .juridico-selecao { pointer-events: none; }
+
+/* regiões tocáveis das unidades: um caminho por unidade, sem contorno (nenhuma linha interna entre os trechos) */
+.juridico-camada .alvo.unidade, .juridico-camada .alvo.unidade:hover { fill: transparent; stroke: none; }
+@media (hover: hover) { .juridico-camada .alvo.unidade:not([aria-current]):hover { fill: color-mix(in srgb, var(--sel-unidade) 14%, transparent); } }
+.juridico-camada .alvo.unidade:focus-visible { fill: color-mix(in srgb, var(--sel-unidade) 26%, transparent); stroke: none; outline: none; }
+.juridico-camada .alvo.unidade[aria-current]:focus-visible { fill: transparent; }
+
+/* silhueta: véu do entorno (furo na forma da unidade), preenchimento translúcido, brilho externo estreito e filete */
+.juridico-selecao .sel-veu { fill: var(--sel-unidade-veu); opacity: 0; transition: opacity .4s ease; }
+.juridico-selecao .sel-preench { fill: var(--sel-unidade-preench); opacity: 0; transition: opacity .3s ease; }
+.juridico-selecao .sel-brilho { fill: none; stroke: var(--sel-unidade-brilho); stroke-width: 7; stroke-linejoin: round; opacity: 0; transition: opacity .3s ease; }
+.juridico-selecao .sel-filete { fill: none; stroke: var(--sel-unidade); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.juridico-selecao .sel-guia { stroke: var(--sel-unidade); stroke-width: 1.5; stroke-linecap: round; opacity: 0; transition: opacity .25s ease; }
+.juridico-selecao.visivel .sel-veu, .juridico-selecao.visivel .sel-preench, .juridico-selecao.visivel .sel-guia { opacity: 1; }
+.juridico-selecao.visivel .sel-brilho { opacity: var(--sel-unidade-brilho-forca, .6); }
+/* aquisição: o filete percorre a silhueta uma vez (≈600 ms) e estabiliza; brilho, guia e etiqueta chegam no fim */
+.juridico-selecao.adquirindo .sel-filete { stroke-dasharray: 1 1; animation: sel-percorrer .6s cubic-bezier(.45, 0, .2, 1) both; }
+.juridico-selecao.adquirindo .sel-brilho, .juridico-selecao.adquirindo .sel-guia { transition-delay: .45s; }
+.juridico-selecao.adquirindo ~ .etiqueta-unidade { animation: etiqueta-entrar .28s cubic-bezier(.2, .7, .2, 1) .42s both; }
+@keyframes sel-percorrer { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes etiqueta-entrar { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+
+/* etiqueta curta ancorada à silhueta (HTML: fica fora de qualquer filtro e nítida) */
+.etiqueta-unidade { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; display: inline-flex; align-items: center; height: 28px; padding: 0 11px;
+  border-radius: 999px; background: var(--sel-unidade-etiqueta); color: var(--sel-unidade-etiqueta-texto); font-weight: 700; font-size: .8125rem; line-height: 1;
+  letter-spacing: .01em; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .14); }
+.etiqueta-unidade[hidden] { display: none; }
+
+/* barra: rótulos longos; no celular, com uma unidade escolhida, "Blocos" e "Fundos/Entrada" sobem para a linha do
+   seletor de qualidade e a busca fica numa linha só (sobra espaço para a unidade entre a busca e a ficha) */
+.juridico-navegar { display: contents; }
+.juridico-navegar .curto { display: none; }
+@media (max-width: 759px) {
+  .palco.com-unidade .juridico-navegar { position: absolute; left: 0; top: -54px; display: flex; gap: 6px; }
+  .palco.com-unidade .juridico-navegar .longo { display: none; }
+  .palco.com-unidade .juridico-navegar .curto { display: inline; }
+  .palco.com-unidade .juridico-navegar .btn { padding: 0 14px; background: var(--sup); background: color-mix(in srgb, var(--sup) 88%, transparent);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  /* ficha expandida: a busca sai da frente (volta quando a ficha recolhe); a unidade fica na faixa de cima */
+  .juridico-busca, .juridico-aviso { transition: opacity .2s ease, visibility 0s linear 0s; }
+  .palco.ficha-expandida .juridico-busca, .palco.ficha-expandida .juridico-aviso { opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s linear .2s; }
+
+  /* ficha: parte visível recolhida (medida pela sonda) e altura expandida que ainda deixa a unidade à vista */
+  .ficha-unidade { --ficha-parcial: min(34svh, 260px);
+    height: max(calc(var(--ficha-parcial) + 60px), calc(100svh - var(--topo-h, 57px) - var(--atalhos-h, 0px) - 200px)); }
+  .ficha-unidade.visivel { transform: translateY(calc(100% - var(--ficha-parcial))); }
+  .ficha-unidade.visivel.aberta { transform: none; }
+}
+.ficha-sonda { position: absolute; left: 0; top: 0; width: 0; height: var(--ficha-parcial, 0px); visibility: hidden; pointer-events: none; }
+
+/* computador: a ficha lateral acompanha a altura do conteúdo (sem painel alto e vazio); históricos longos rolam
+   dentro dela — recolhida até 360 px, expandida até a altura útil da janela */
+@media (min-width: 760px) {
+  /* começa abaixo do seletor de qualidade do palco (no canto de cima à direita), que continua ao alcance */
+  .ficha-unidade { top: calc(var(--topo-h, 57px) + 84px); bottom: auto; height: auto; max-height: calc(100vh - var(--topo-h, 57px) - var(--atalhos-h, 0px) - 100px); }
+  .ficha-unidade:not(.aberta) { max-height: min(360px, calc(100vh - var(--topo-h, 57px) - var(--atalhos-h, 0px) - 100px)); }
+  .ficha-unidade .ficha-cab { padding-top: 14px; }
+  .ficha-unidade .ficha-corpo { flex: 0 1 auto; min-height: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .juridico-selecao *, .juridico-selecao.adquirindo ~ .etiqueta-unidade, .juridico-busca, .juridico-aviso { animation: none !important; transition: none !important; }
+}

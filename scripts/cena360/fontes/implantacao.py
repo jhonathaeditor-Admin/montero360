@@ -204,6 +204,11 @@ def principal():
         # no dado versionado, a fonte pelo código (o nome do arquivo fica no registro privado)
         if 'fonte_principal' in dados['implantacao']:
             dados['implantacao']['fonte_principal'] = 'F01 (implantação 1:200), vetores extraídos da prancha'
+    # salas com interior (Administração no bloco de Apoios; antiga TELECOM, hoje base da zeladora): síntese privada
+    # das pesquisas (achados/salas.json) → só números derivados e o código das fontes
+    sal = ACH / 'salas.json'
+    if sal.exists():
+        dados['salas'] = {k: v for k, v in carregar(sal).items() if not k.startswith('_')}
     SAIDA.parent.mkdir(parents=True, exist_ok=True)
     with open(SAIDA, 'w', encoding='utf-8') as fp:
         json.dump(dados, fp, ensure_ascii=False, indent=1)

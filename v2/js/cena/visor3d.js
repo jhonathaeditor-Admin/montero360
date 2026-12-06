@@ -31,7 +31,10 @@
 //   visor.modo = 'alta'; visor.angulo (0..1); mostrar(i); girarPara(t, { duracao }); carregarZona(); atualizarBase();
 //   irParaInicio({ duracao }); repouso(); destruir(); mostrarFinal(nome);
 //   tocarTomada(nome, { cancelar, setor, direto }) → 'fim' | 'cancelado' | 'reduzido' | 'direto' | 'sem-estudio' | 'sem-tomada'
-//   selecaoUnidades(bool); destacarUnidade(id | null); irParaUnidade(id, { cancelar }) → 'fim' | 'cancelado' | 'reduzido' | 'sem-unidade'
+//   selecaoUnidades(bool); irParaUnidade(id, { cancelar, livre }) → 'fim' | 'cancelado' | 'reduzido' | 'sem-unidade'
+//   projetarFaces(id) → faces da unidade voltadas para a câmera, na tela (a silhueta do Jurídico é desenhada pelo app,
+//   em SVG, igual no modo leve); ajustarLivre(livre) → reenquadra a unidade na área livre (ficha aberta/expandida);
+//   destacarUnidade(id | null) → destaque antigo por malhas, só como reserva (o app usa a silhueta)
 //   evento 'unidade' no container: detail { id, bloco, apto, face, pavimento }
 //   extras: unidadeEm(x, y), projetarUnidade(id), escolherEm(x, y), aproximar(f), estado(), aoQuadro(fn), canvas
 import * as THREE from 'three';
@@ -40,7 +43,7 @@ import { montarLuz } from './modelo/luz.mjs';
 import { montarCondominio, CORES } from './modelo/condominio.mjs';
 import { biblioteca } from './modelo/materiais.mjs';
 import { pose as poseDaTomada, configurarTomadas, definirAncoras } from './tomadas.mjs';
-import { regioesDasUnidades } from './unidades.mjs';
+import { regioesDasUnidades, facesVisiveis } from './unidades.mjs';
 
 /* global __ALTA_ID__ */
 // Identidade do pacote (alta.mjs a injeta): as texturas pré-assadas só valem para o código que as gerou.
@@ -664,7 +667,8 @@ export async function criarVisor(container, o = {}) {
     const lista = regioesDasUnidades(dados), porId = new Map(lista.map((u) => [u.id, u]));
     const pos = [], dono = [];
     lista.forEach((u, k) => {
-      for (const q of u.quads) { pos.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]); dono.push(k, k); }
+      // as faces da silhueta (regiões de seleção + retornos dos recuos): tocar um retorno também escolhe a unidade
+      for (const { quad: q } of u.faces) { pos.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]); dono.push(k, k); }
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.computeBoundingSphere(); g.computeBoundingBox();
@@ -697,6 +701,52 @@ export async function criarVisor(container, o = {}) {
     return u ? { id: u.id, bloco: u.bloco, apto: u.apto } : null;
   }
 
+  /**
+   * Silhueta da unidade com a câmera ATUAL: as faces dela voltadas para a câmera, projetadas em px do palco, e as
+   * âncoras da etiqueta (acima, direita, esquerda, abaixo) com `oculta` quando o raio da câmera até a âncora bate
+   * antes em outro bloco visível. O app une as faces e desenha o contorno (SVG), como no modo leve.
+   */
+  function projetarFaces(id) {
+    const U = garantirUnidades(), u = U.porId.get(id);
+    if (!u || s.destruido) return null;
+    const vazio = { poligonos: [], ancoras: {}, largura: W, altura: H };
+    if (s.ativa !== 'condominio' || s.ocultos.has(caixasTorres.find((c) => c.bloco === u.bloco)?.id)) return vazio;
+    const cam = camera.position.toArray();
+    const naTela = (p) => { const v = V(p).project(camera); return v.z > 1 || v.z < -1 ? null : [((v.x + 1) / 2) * W, ((1 - v.y) / 2) * H]; };
+    const poligonos = [], visiveis = [];
+    for (const f of facesVisiveis(u, cam)) {
+      const pts = f.quad.map(naTela);
+      if (pts.some((q) => !q)) continue; // atrás da câmera (não acontece no enquadramento da unidade)
+      poligonos.push(pts); visiveis.push({ f, pts });
+    }
+    if (!visiveis.length) return vazio;
+    const areaTela = (pts) => Math.abs(pts.reduce((a, p, k) => { const q = pts[(k + 1) % pts.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+    const principal = visiveis.filter((v) => v.f.tipo === 'fachada').sort((a, b) => areaTela(b.pts) - areaTela(a.pts))[0] ?? visiveis[0];
+    const meio = (a, b) => a.map((v, k) => (v + b[k]) / 2);
+    const q = principal.f.quad;
+    const candidatos = { acima: meio(q[2], q[3]), abaixo: meio(q[0], q[1]) };
+    // laterais: o meio da aresta vertical mais à direita/esquerda NA TELA, entre todas as faces à vista
+    let dir = null, esq = null;
+    for (const { f } of visiveis) for (const [a, b] of [[f.quad[0], f.quad[3]], [f.quad[1], f.quad[2]]]) {
+      const m = meio(a, b), t = naTela(m);
+      if (!t) continue;
+      if (!dir || t[0] > dir.t[0]) dir = { m, t };
+      if (!esq || t[0] < esq.t[0]) esq = { m, t };
+    }
+    if (dir) candidatos.direita = dir.m;
+    if (esq) candidatos.esquerda = esq.m;
+    const ancoras = {}, origem = camera.position, alvoRaio = new THREE.Vector3(), ponto = new THREE.Vector3();
+    for (const [nome, m] of Object.entries(candidatos)) {
+      const t = naTela(m);
+      if (!t) continue;
+      const P = V(m), d = P.distanceTo(origem);
+      raio.ray.origin.copy(origem); raio.ray.direction.copy(alvoRaio.subVectors(P, origem).normalize());
+      const oculta = caixasTorres.some((c) => c.caixa && c.bloco !== u.bloco && !s.ocultos.has(c.id) && !!raio.ray.intersectBox(c.caixa, ponto) && ponto.distanceTo(origem) < d - 0.5);
+      ancoras[nome] = { x: t[0], y: t[1], oculta };
+    }
+    return { poligonos, ancoras, largura: W, altura: H };
+  }
+
   let grupoDestaque = null;
   function destacarUnidade(id) {
     if (grupoDestaque) { s.cena.remove(grupoDestaque); grupoDestaque.traverse((ob) => { ob.geometry?.dispose(); ob.material?.dispose(); }); grupoDestaque = null; }
@@ -727,7 +777,10 @@ export async function criarVisor(container, o = {}) {
     pedir();
   }
 
-  /** Enquadra a unidade de frente, na metade de cima da tela (no retrato a de baixo fica sob a ficha). */
+  /**
+   * Enquadra a unidade de frente, dentro da ÁREA LIVRE (s.livre, frações do palco: o que a ficha aberta não cobre;
+   * sem ela, na metade de cima no retrato e à esquerda na paisagem, como antes).
+   */
   function poseUnidade(u) {
     const ret = s.formato === 'retrato', asp = aspecto();
     const C = V(u.centro), N = new THREE.Vector3(u.normal[0], 0, u.normal[2]).normalize(), T = new THREE.Vector3(-N.z, 0, N.x);
@@ -735,14 +788,15 @@ export async function criarVisor(container, o = {}) {
     for (const q of u.quads) for (const p of q) { const d = new THREE.Vector3().fromArray(p).sub(C); const t = d.dot(T); t0 = Math.min(t0, t); t1 = Math.max(t1, t); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
     const fov = ret ? 40 : 32, tg = Math.tan(THREE.MathUtils.degToRad(fov / 2));
     const larg = Math.max(4, t1 - t0) * 2.6, alt = Math.max(2.2, y1 - y0) * 4; // a unidade com os vizinhos e os pavimentos de cima e de baixo
-    const fx = ret ? 0.9 : 0.5, fy = ret ? 0.44 : 0.5;
+    const L = s.livre;
+    const fx = L ? lim((L.x1 - L.x0) * 0.92, 0.2, 1) : ret ? 0.9 : 0.5, fy = L ? lim((L.y1 - L.y0) * 0.92, 0.12, 1) : ret ? 0.44 : 0.5;
     const D = Math.max(larg / (fx * 2 * tg * asp), alt / (fy * 2 * tg), 9);
     const relevo = s.modelo.relevo ?? (() => 0);
     const pos = C.clone().addScaledVector(N, D);
     pos.y = Math.max(C.y, relevo(pos.x, pos.z) + 2.2);
     const vista = poseDaTomada(`juridico-B${u.bloco}-${u.face}`, 1, s.formato, asp);
     // retrato: metade de cima (a ficha cobre a de baixo); paisagem: à esquerda e acima (a ficha fica à direita)
-    const cx = ret ? 0.5 : 0.36, cy = ret ? 0.27 : 0.4;
+    const cx = L ? (L.x0 + L.x1) / 2 : ret ? 0.5 : 0.36, cy = L ? (L.y0 + L.y1) / 2 : ret ? 0.27 : 0.4;
     return { fov, pos: pos.toArray(), alvo: C.toArray(), desvio: [0.5 - cx, 0.5 - cy], perto: 0.5, longe: 2500, exposicao: 1, vinheta: 0.08,
       ocultar: vista.ocultar, sombra: vista.sombra };
   }
@@ -752,9 +806,10 @@ export async function criarVisor(container, o = {}) {
     const m = b.tipo === 'tomada' && /^juridico-(?:ir-)?B(\d)-(frente|fundos)$/.exec(b.nome);
     return m && (b.nome.includes('-ir-') ? b.t >= 1 : true) ? `B${m[1]}-${m[2]}` : null;
   };
-  async function irParaUnidade(id, { cancelar } = {}) {
+  async function irParaUnidade(id, { cancelar, livre } = {}) {
     const U = garantirUnidades(), u = U.porId.get(id);
     if (!u || s.destruido) return 'sem-unidade';
+    if (livre !== undefined) s.livre = livre ? { ...livre } : null;
     const sinal = cancelar;
     const reduzido = movimentoReduzido();
     if (vistaAtual() !== `B${u.bloco}-${u.face}` || s.ativa !== 'condominio') {
@@ -764,6 +819,20 @@ export async function criarVisor(container, o = {}) {
     s.ajuste.zoom = 1; s.ajuste.pan.set(0, 0, 0);
     if (reduzido) { cancelarAnimacao(); s.base = { tipo: 'unidade', u }; atualizarCamera(); return 'reduzido'; }
     return animar({ duracao: DURACAO.unidade, sinal, de: { ...s.poseAtual }, base: () => ({ tipo: 'unidade', u }), peso: (t) => suave(t) });
+  }
+  /**
+   * Nova área livre (a ficha abriu, expandiu ou recolheu): a unidade em repouso é reenquadrada com um movimento curto
+   * (pronto, em movimento reduzido). Durante a ida até ela, a pose já é recalculada a cada quadro.
+   */
+  function ajustarLivre(livre) {
+    const novo = livre ? { x0: livre.x0, y0: livre.y0, x1: livre.x1, y1: livre.y1 } : null;
+    if (JSON.stringify(novo) === JSON.stringify(s.livre ?? null) || s.destruido) return Promise.resolve('igual');
+    s.livre = novo;
+    if (s.anim || s.base.tipo !== 'unidade') return Promise.resolve('fim');
+    const u = s.base.u, de = { ...s.poseAtual };
+    s.ajuste.zoom = 1; s.ajuste.pan.set(0, 0, 0);
+    if (movimentoReduzido()) { atualizarCamera(); return Promise.resolve('reduzido'); }
+    return animar({ duracao: 450, de, base: () => ({ tipo: 'unidade', u }), peso: (t) => suave(t) });
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -969,7 +1038,7 @@ export async function criarVisor(container, o = {}) {
   const visor = {
     modo: 'alta',
     get angulo() { return s.base.tipo === 'orbita' ? s.base.t : s.orbitaT; },
-    mostrar, girarPara, irParaInicio, tocarTomada, irParaUnidade, destacarUnidade, escolherEm,
+    mostrar, girarPara, irParaInicio, tocarTomada, irParaUnidade, destacarUnidade, escolherEm, projetarFaces, ajustarLivre,
     tocar: (nome, op) => tocarTomada(nome, op),
     /** Vai direto ao repouso de uma tomada (sem movimento), como a VistaLeve.mostrarFinal. */
     mostrarFinal: (nome) => { tocarTomada(nome, { direto: true }); return true; },

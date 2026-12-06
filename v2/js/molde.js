@@ -7,13 +7,18 @@ import { ir, trocarParams } from './rotas.js';
 import { heroiSetor } from './central360.js';
 import { resumosRecentes } from './resumos.js';
 import { estado } from './estado.js';
+import { rpc } from './api.js';
 
 export const NOME_CURTO_SETOR = { administrativo: 'Administrativo', financeiro: 'Financeiro', juridico: 'Jurídico', manutencoes: 'Manutenções', obras: 'Obras' };
 
-// Dado principal do setor no cabeçalho da exploração (o mesmo número da Central).
+/** Atalhos do quadro de chegada a partir das seções (abas) do setor, já filtradas pelo perfil. */
+export const acoesDasAbas = (setor, abas) => abas.map(([id, rotulo]) => ({ rotulo, href: `#/s/${setor}?aba=${id}`, teste: `acao-${id}` }));
+
+// Dado principal do setor no cabeçalho da exploração (o mesmo número da Central; o setor pode pedir outro para a
+// chegada — no Administrativo, o próximo vencimento).
 function dadoDoSetor(setor, caixa) {
   resumosRecentes().then(({ setores, obraAtiva }) => {
-    const c = setores[setor];
+    const c = setores[setor].heroi ?? setores[setor];
     if (setor === 'obras' && obraAtiva) {
       // Aprovado, pago e saldo entram juntos durante o recuo da câmera.
       const brl = (v) => (v / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -28,11 +33,22 @@ function dadoDoSetor(setor, caixa) {
     caixa.replaceChildren(principal, c.rotulo ? h('span', { class: 'dado-rotulo' }, c.rotulo) : '');
   }).catch(() => caixa.replaceChildren(h('span', { class: 'dado-rotulo' }, 'Resumo indisponível agora')));
 }
+// Equipe em Manutenções: o que é dela (serviços atribuídos à zeladora; chamados abertos pela portaria).
+function dadoDaEquipe(caixa) {
+  rpc('m360_resumo_operacional').then((r) => {
+    const zeladora = r.papel === 'zeladora', n = zeladora ? r.atribuidos_abertos : r.meus_abertos;
+    const prev = zeladora && r.preventivas_7_dias ? ` · ${r.preventivas_7_dias} ${r.preventivas_7_dias === 1 ? 'preventiva vence' : 'preventivas vencem'} em 7 dias` : '';
+    caixa.replaceChildren(h('strong', { class: 'dado-principal' }, String(n)),
+      h('span', { class: 'dado-rotulo' }, (zeladora ? (n === 1 ? 'serviço com você' : 'serviços com você') : (n === 1 ? 'chamado seu em aberto' : 'chamados seus em aberto')) + prev));
+  }).catch(() => caixa.replaceChildren(h('span', { class: 'dado-rotulo' }, 'Resumo indisponível agora')));
+}
 
-export function moldeSetor(setor, { titulo, subtitulo, conteudo, abas, abaAtual, aoTrocarAba }) {
+export function moldeSetor(setor, { titulo, subtitulo, conteudo, abas, abaAtual, aoTrocarAba, acoes }) {
   const area = h('div', { class: 'conteudo-setor' });
-  // Tela principal do setor, no perfil do síndico: o palco 360° vira o cabeçalho (chegada com a câmera).
-  if (!titulo && estado.perfil?.papel === 'sindico') {
+  // Tela principal do setor: o palco 360° vira o cabeçalho (chegada com a câmera). Síndico: nos cinco setores, com a
+  // navegação entre eles. Equipe (zeladoria e portaria): em Manutenções, a base da zeladora, sem navegação entre setores.
+  const sindico = estado.perfil?.papel === 'sindico';
+  if (!titulo && (sindico || setor === 'manutencoes')) {
     const dado = h('span', { class: 'dado-rotulo' }, '…');
     const caixaDado = h('span', { class: 'chegada-dado-caixa' }, dado);
     const corpo = h('div', { class: 'corpo-setor' },
@@ -41,8 +57,8 @@ export function moldeSetor(setor, { titulo, subtitulo, conteudo, abas, abaAtual,
         h('a', { class: 'aba', href: '#', 'aria-current': id === abaAtual ? 'page' : null, 'data-aba': id,
                  onclick: (e) => { e.preventDefault(); if (aoTrocarAba) aoTrocarAba(id); else { trocarParams({ aba: id }); ir(location.hash.slice(1).split('?')[0], { aba: id }); } } }, rotulo))) : null,
       area);
-    const raiz = h('section', { 'data-setor': setor, class: 'tela-setor com-palco' }, heroiSetor(setor, { conteudo: corpo, dado: caixaDado }), corpo);
-    dadoDoSetor(setor, caixaDado);
+    const raiz = h('section', { 'data-setor': setor, class: 'tela-setor com-palco' }, heroiSetor(setor, { conteudo: corpo, dado: caixaDado, acoes, navegacao: sindico }), corpo);
+    if (sindico) dadoDoSetor(setor, caixaDado); else dadoDaEquipe(caixaDado);
     if (conteudo) area.append(...[conteudo].flat());
     raiz.area = area;
     return raiz;

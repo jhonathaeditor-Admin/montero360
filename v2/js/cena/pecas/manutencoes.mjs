@@ -59,6 +59,9 @@ const REL = {
 const PONTA = [X_PONTA, PERFIL.altura / 2, 0];
 const naPeca = (r) => [PONTA[0] + r[0], PONTA[1] + r[1], PONTA[2] + r[2]];
 
+/** Números do casamento com o close real da viga, para a peça da bancada da sala da zeladora (modelo/bancada.mjs). */
+export const CASAMENTO = { PERFIL, REL, ALFA, OBRAS, X_PONTA, PARAFUSOS, Y_ABA, ARRUELA, PORCA, PSI_REPOUSO };
+
 export const ESTUDIO = {
   chave: { az: -42, el: 50, disco: 0.06 },
   recorte: { az: 98, el: 22 },     // por trás e à direita: desenha a alma e a aba do lado da câmera do repouso

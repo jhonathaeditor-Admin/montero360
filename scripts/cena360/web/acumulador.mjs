@@ -86,6 +86,7 @@ export class Acumulador {
    *   dof           { foco: m, abertura: m }  opcional
    *   desvio        [x, y] descentramento da lente em fração do quadro (como uma lente shift)
    *   exposicao, vinheta, rot (0..1, muda o padrão de amostras entre quadros de um vídeo para não "nadar")
+   *   antesDaPassada(i, n, rot)  opcional: chamado no começo de cada passada (luzes de área das salas)
    */
   render(cena, cam, o) {
     const { l, a, n = 32 } = o;
@@ -109,6 +110,8 @@ export class Acumulador {
     };
 
     for (let i = 0; i < n; i++) {
+      // Luzes de área das salas (painéis de LED): a posição percorre o painel entre as passadas (sombra suave).
+      o.antesDaPassada?.(i, n, rot);
       // Sol dentro do disco (amostragem por área, Halton 2/3).
       if (o.sol) {
         const { luz, direcao, raioDisco = 0.008 } = o.sol;

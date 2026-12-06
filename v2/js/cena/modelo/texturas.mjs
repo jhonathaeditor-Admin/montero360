@@ -204,3 +204,34 @@ export function texLeque(semente = 7) {
     ctx.fillStyle = 'rgb(120,128,80)'; ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI * 2); ctx.fill();
   });
 }
+
+// --- porcelanato das salas (Administração e base da zeladora) ------------------------------------------------------
+
+/**
+ * Porcelanato retificado de `lado` m (FOT adm.jpg / 07.jpg: cinza ~60 × 60, acabamento acetinado) com rejunte fino de
+ * `junta` m, `rep` m por repetição (múltiplo do lado). Mesma convenção dos outros campos (materiais.mjs): devolve o
+ * conjunto PBR { map, roughnessMap, normalMap }. Cada placa tem um tom e um veio "cimentício" próprios (nuvens largas
+ * e pintas finas), uma leve diferença de plano nas bordas (dente de 0,3 mm, o normal map pega a luz rasante) e um
+ * brilho que varia pouco entre as placas; o rejunte é fosco e um pouco mais escuro que a peça.
+ * @param {string} cor     cor média da peça (sRGB)
+ * @param {number} semente
+ */
+export function campoPorcelanato(cor, semente, { rep = 1.2, lado = 0.6, junta = 0.002, rejunte = null, rug = 0.42, px = 512 } = {}) {
+  const nuvem = fbm(px, { semente, f: 6, oit: 5, ganho: 0.55 }), fino = fbm(px, { semente: semente + 1, f: 96, oit: 2 });
+  const pinta = worley(px, Math.round(rep / 0.004), semente + 2);
+  const base = new THREE.Color(cor), rj = rejunte ? new THREE.Color(rejunte) : base.clone().multiplyScalar(0.62);
+  const n = rep / lado;
+  return conjunto(px, (x, y) => {
+    const i = ((y * px) | 0) * px + ((x * px) | 0);
+    const ux = (x * n) % 1, uy = (y * n) % 1, borda = Math.min(ux, 1 - ux, uy, 1 - uy) * lado; // m até a junta
+    if (borda < junta / 2) return { h: 0, cor: rj.clone().multiplyScalar(0.96 + 0.08 * fino[i]), rug: 0.92 };
+    const ci = Math.floor(x * n), cj = Math.floor(y * n), tom = hash2(ci + semente, cj), giro = hash2(cj + 3, ci + semente);
+    // veio da peça: a nuvem de grande escala lida em outro lugar para cada placa (as placas não se repetem)
+    const j = ((((y + giro * 0.37) % 1) * px) | 0) * px + ((((x + tom * 0.53) % 1) * px) | 0);
+    const v = nuvem[j];
+    let k = 0.93 + 0.08 * tom + 0.16 * (v - 0.5) + 0.03 * (fino[i] - 0.5);
+    if (pinta.id[i] > 0.93) k *= 0.82; else if (pinta.id[i] < 0.05) k *= 1.08;
+    const chanfro = Math.min(1, (borda - junta / 2) / 0.0012); // quina boleada da peça retificada
+    return { h: 0.75 + 0.25 * chanfro + 0.02 * v, cor: base.clone().multiplyScalar(k), rug: rug + 0.06 * (tom - 0.5) + 0.05 * (v - 0.5) };
+  }, { normal: 1.4 });
+}

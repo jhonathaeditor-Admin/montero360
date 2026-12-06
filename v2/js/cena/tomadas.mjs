@@ -6,6 +6,12 @@
 //   chegada-obras     t ∈ [0, 1] → da vista aérea à fileira de vagas cobertas F18 (via entre os blocos 03 e 04)
 //   obras-revelar     t ∈ [0, 1] → do close na aresta chanfrada de uma viga da F18 ao recuo que revela a fileira
 //   chegada-juridico  t ∈ [0, 1] → da vista aérea à volumetria dos 4 blocos (repouso do Jurídico)
+//   chegada-administrativo / chegada-manutencoes   t ∈ [0, 1] → trecho comum das salas: da revelação (A), pela
+//                     circulação, alinha com a porta, atravessa o vão e pousa na sala (chegadas.mjs). Administrativo =
+//                     sala da ADMINISTRAÇÃO no bloco de Apoios; Manutenções = antiga sala de TELECOM, base da zeladora
+//   chegada-<setor>-de-NN   arco da vista NN da órbita (0, 5, …, 55) até a revelação A da sala (modo leve)
+//   fecho-bancada     t ∈ [0, 1] → do repouso da sala da zeladora ao close da ponta do retalho de perfil na bancada
+//                     (o mesmo enquadramento relativo do close da viga em obras-revelar t = 0: corte seco)
 //   percurso          t ∈ [0, 1] → câmera C: a pé (1,60 m), do portão de pedestres pela guarita e pelo passeio do muro
 //                     frontal até o portão da piscina (só pisos pavimentados da F01; colisões em scripts/cena360/colisoes.mjs)
 //   juridico-B<n>-<frente|fundos>      repouso: um bloco, uma face (os outros blocos saem de cena: `ocultar`)
@@ -13,6 +19,8 @@
 // Formatos: 'retrato' (celular; quadro 3:4 na web e 9:16 no mestre vertical) e 'paisagem' (16:9).
 import * as THREE from 'three';
 import { criarRelevo } from './modelo/geo.mjs';
+import { arco, aproximacao, poseRevelacao, chegadaDesde, duracaoArco, suave as suaveC } from './chegadas.mjs';
+import { cameraFecho } from './modelo/bancada.mjs';
 
 export const CENTRO = [44.3, 7, -60];   // centro do lote, a meia altura útil
 // Pontos que precisam caber no quadro: lote com os passeios (y = 0) e o topo das torres. Substituídos pelos dados em
@@ -119,7 +127,80 @@ export const tomadas = {
   'obras-revelar': (t, formato, aspecto) => obrasRevelar(t, formato, aspecto),
   'chegada-juridico': (t, formato, aspecto) => voo(tomadas.orbita(0, formato, aspecto), juridicoRepouso(formato, aspecto), t, { alto: 0 }),
   percurso: (t) => percurso(t),
+  'chegada-administrativo': (t, formato) => aproximacao(salaCam('administracao', formato), t),
+  'chegada-manutencoes': (t, formato) => aproximacao(salaCam('zeladoria', formato), t),
+  'fecho-bancada': (t, formato) => fechoBancada(t, formato),
+  salas: () => null, // marcador: as tomadas das salas existem (o renderizador confere por este nome)
 };
+
+// --- salas (Administrativo e Manutenções) ------------------------------------------------------------------------------
+// Pontos de passagem (pos, alvo) da revelação ao pouso, conferidos contra colisão em scripts/cena360/colisoes.mjs. A
+// revelação fica alta e oblíqua, mostrando onde a sala está no conjunto; a descida segue a circulação real (corredor de
+// 2,20 m entre Apoios e Telecom; faixa leste da Telecom), alinha a câmera à porta, atravessa o vão e acomoda.
+export const SETOR_SALA = { administrativo: 'administracao', manutencoes: 'zeladoria' };
+const CAMINHOS = {
+  administracao: {
+    comum: [
+      { pos: [80, 21, -106], alvo: [62, 0.5, -93.5] },
+      { pos: [71, 7, -96.6], alvo: [62.5, 0.8, -94.5] },
+      { pos: [67.2, 2.3, -95.15], alvo: [62.5, 1.0, -95.0] },
+      { pos: [64.0, 1.2, -95.15], alvo: [61.9, 1.0, -93.0] },
+      { pos: [61.85, 1.15, -95.55], alvo: [61.8, 0.95, -91.5] },
+      { pos: [61.83, 1.12, -94.0], alvo: [61.2, 0.85, -91.6] },
+    ],
+    pouso: { retrato: { pos: [61.78, 1.1, -93.3], alvo: [60.0, 0.45, -91.2] }, paisagem: { pos: [61.75, 1.1, -93.25], alvo: [59.9, 0.4, -91.3] } },
+    fov: { retrato: [46, 72], paisagem: [42, 62] }, exposicao: [1, 1.45],
+  },
+  zeladoria: {
+    comum: [
+      { pos: [84, 22, -82], alvo: [64.5, 0.6, -97.0] },
+      { pos: [73, 8.5, -91.5], alvo: [64.2, 0.9, -97.0] },
+      { pos: [67.8, 2.4, -97.6], alvo: [63.5, 1.0, -97.0] },
+      { pos: [65.7, 1.15, -97.0], alvo: [61.0, 0.95, -97.0] },
+      { pos: [64.3, 1.12, -96.99], alvo: [61.5, 0.9, -96.9] },
+    ],
+    pouso: { retrato: { pos: [63.5, 1.1, -97.4], alvo: [61.8, 0.8, -96.7] }, paisagem: { pos: [63.45, 1.1, -97.35], alvo: [61.7, 0.75, -96.65] } },
+    fov: { retrato: [46, 74], paisagem: [42, 64] }, exposicao: [1, 1.45],
+  },
+};
+const cacheSala = new Map();
+/** Sala pronta para chegadas.mjs: dados (dados.salas) + caminho da câmera do formato. */
+export function salaCam(nome, formato = 'paisagem') {
+  const k = `${nome}:${formato}`;
+  if (cacheSala.has(k)) return cacheSala.get(k);
+  const d = DADOS?.salas?.[nome], c = CAMINHOS[nome];
+  if (!d || !c) throw new Error(`sala sem dados: ${nome}`);
+  const [a, b] = [d.porta.a, d.porta.b], meio = [(a[0] + b[0]) / 2, d.piso_y + 1.05, (a[1] + b[1]) / 2];
+  const normal = { '-Z': [0, 0, -1], '+Z': [0, 0, 1], '-X': [-1, 0, 0], '+X': [1, 0, 0] }[d.porta.face];
+  const centro = d.comodo.reduce((s2, p) => [s2[0] + p[0] / d.comodo.length, s2[1] + p[1] / d.comodo.length], [0, 0]);
+  const sala = {
+    nome, caminho: [...c.comum, c.pouso[formato] ?? c.pouso.paisagem], fov: c.fov[formato] ?? c.fov.paisagem, exposicao: c.exposicao,
+    porta: { id: d.porta.id, centro: meio, normal },
+    sombra: { centro: v3([centro[0], d.piso_y, centro[1]]), raio: 14 },
+  };
+  cacheSala.set(k, sala);
+  return sala;
+}
+/** Chegada à sala do setor a partir de uma pose qualquer (3D em alta): { duracao, pose(t) }. */
+export function chegadaSalaDesde(setor, de, formato) { return chegadaDesde(salaCam(SETOR_SALA[setor], formato), de); }
+/** Duração do arco de uma vista da órbita até a revelação (modo leve: quantos quadros tem cada arco). */
+export function duracaoArcoSala(setor, i, formato, aspecto) { return duracaoArco(tomadas.orbita(i / 60, formato, aspecto), poseRevelacao(salaCam(SETOR_SALA[setor], formato))); }
+
+/** Fecho: do repouso da sala da zeladora ao close da ponta do retalho (mesmo enquadramento relativo do close da viga). */
+function fechoBancada(t, formato) {
+  const sala = salaCam('zeladoria', formato), rep = aproximacao(sala, 1), d = DADOS.salas.zeladoria;
+  const fim = cameraFecho(d.piso_y);
+  const u = suave5(Math.min(1, Math.max(0, t)));
+  // aproxima-se pelo corredor, baixa até a altura da ponta e gira para o lado de fora da seção
+  const meio = [fim.pos[0] + 0.35, (rep.pos[1] + fim.pos[1]) / 2 + 0.05, fim.pos[2] - 0.55];
+  const pos = catmull([rep.pos, meio, fim.pos], u);
+  const alvo = lerp3(rep.alvo, fim.alvo, suaveC(Math.min(1, u * 1.15)));
+  const dist = Math.hypot(pos[0] - alvo[0], pos[1] - alvo[1], pos[2] - alvo[2]);
+  return { fov: THREE.MathUtils.lerp(rep.fov, fim.fov, u), pos, alvo, desvio: [0, 0], perto: THREE.MathUtils.lerp(0.05, 0.02, u), longe: 200,
+    exposicao: THREE.MathUtils.lerp(rep.exposicao, 1, u), vinheta: THREE.MathUtils.lerp(rep.vinheta, fim.vinheta, u),
+    dof: { foco: dist, abertura: THREE.MathUtils.lerp(0.0, fim.abertura, suaveC(Math.min(1, Math.max(0, (u - 0.3) / 0.7)))) },
+    sombra: { centro: v3(fim.ponta), raio: THREE.MathUtils.lerp(4, 0.6, u) }, portas: rep.portas, luzTrabalho: u };
+}
 
 // --- câmera C: percurso ao nível dos olhos ---------------------------------------------------------------------------
 // Pontos (x, z) sobre pisos pavimentados da F01: ilha da guarita (calc_int_guarita) → passeio da frente
@@ -263,6 +344,8 @@ export function pose(nome, t, formato = 'paisagem', aspecto = 16 / 9) {
     return j[1] ? voo(juridicoRepouso(formato, aspecto), vista, t) : vista;
   }
   if (nome === 'juridico') return juridicoRepouso(formato, aspecto);
+  const a = /^chegada-(administrativo|manutencoes)-de-(\d\d)$/.exec(nome);
+  if (a) return arco(tomadas.orbita(Number(a[2]) / 60, formato, aspecto), poseRevelacao(salaCam(SETOR_SALA[a[1]], formato)), t);
   const f = tomadas[nome];
   if (!f) throw new Error(`tomada desconhecida: ${nome}`);
   return f(t, formato, aspecto);

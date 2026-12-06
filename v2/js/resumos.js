@@ -13,8 +13,11 @@ const valor = (r) => (r.status === 'fulfilled' ? r.value : undefined);
 function indisponivel(texto = 'Detalhe indisponível agora') {
   return h('span', { class: 'indisponivel' }, icone('alerta', { tamanho: 16 }), texto);
 }
+// Valor (dinheiro, data, contagem) que nunca quebra nem é cortado.
+const v = (texto) => h('b', { class: 'valor' }, texto);
 
-// O "cartão" agora é só o dado: nome, número decisivo, rótulo, linhas de apoio e pendências (cada uma com link).
+// O "cartão" agora é só o dado: nome, número decisivo, rótulo (texto de apoio, pode encurtar), UMA informação de
+// decisão (com o valor inteiro) e pendências (cada uma com link). `heroi`: o que a chegada ao setor mostra, se diferente.
 function cartao(setor, nome, cfg) { return { setor, nome, ...cfg }; }
 
 let cache = null;
@@ -40,14 +43,18 @@ export async function resumosSetores() {
   const preventivaAtrasada = prox && prox.data < hoje;
   const obrasAcima = o.lista.filter((x) => x.saldo_centavos < 0);
 
-  // ---- Financeiro: o valor pago à frente; conferido e nota pendente logo abaixo.
+  // ---- Financeiro: o valor pago à frente; a decisão logo abaixo: o que está com nota pendente (ou, sem pendência, o
+  // que já foi conferido).
   const pag = valor(pagR);
   const somar = (sit) => pag?.filter((p) => sit.includes(p.situacao)).reduce((t, p) => t + Number(p.valor_centavos), 0) ?? 0;
+  const pendente = somar(['nota_pendente', 'nota_parcial']);
   const financeiro = cartao('financeiro', 'Financeiro', f.periodo_rotulo ? {
-    principal: brl(f.total_pago_centavos), rotulo: `pago no caixa · ${f.periodo_rotulo}`,
-    linhas: pag === undefined ? [indisponivel()] : f.total_pago_centavos > 0
-      ? [h('span', {}, 'Conferido ', h('b', {}, brl(somar(['conferido'])))), h('span', {}, 'Com nota pendente ', h('b', {}, brl(somar(['nota_pendente', 'nota_parcial']))))]
-      : [h('span', {}, 'Nenhum pagamento lançado neste caixa.')],
+    // no celular o rótulo fica curto (o período inteiro aparece no computador e na chegada ao setor)
+    principal: brl(f.total_pago_centavos), rotulo: h('span', {}, 'pago no caixa', h('span', { class: 'so-largo' }, ' · ', v(f.periodo_rotulo))),
+    heroi: { principal: brl(f.total_pago_centavos), rotulo: `pago no caixa · ${f.periodo_rotulo}` }, rotuloInteiro: true,
+    decisao: pag === undefined ? indisponivel() : f.total_pago_centavos > 0
+      ? (pendente > 0 ? h('span', {}, 'Com nota pendente ', v(brl(pendente))) : h('span', {}, 'Conferido ', v(brl(somar(['conferido'])))))
+      : h('span', {}, 'Nenhum pagamento lançado neste caixa.'),
     pendencias: [
       f.notas_pendentes ? { texto: plural(f.notas_pendentes, 'nota pendente', 'notas pendentes'), href: '#/s/financeiro?aba=pendencias', teste: 'pendencia-notas' } : null,
       f.revisoes_abertas ? { texto: plural(f.revisoes_abertas, 'item para revisar', 'itens para revisar'), href: '#/s/financeiro?aba=revisao' } : null],
@@ -61,12 +68,16 @@ export async function resumosSetores() {
   const pendContratos = a.contratos_vencidos
     ? { texto: plural(a.contratos_vencidos, 'contrato vencido', 'contratos vencidos'), href: '#/s/administrativo?aba=contratos', tom: 'verm' }
     : a.contratos_vencendo ? { texto: plural(a.contratos_vencendo, 'contrato vencendo', 'contratos vencendo'), href: '#/s/administrativo?aba=contratos' } : null;
+  // a data vem antes do texto do contrato: se o rótulo encurtar, encurta o nome, nunca o vencimento
+  const vencimento = contrato && (() => {
+    const d = diasEntre(hoje, contrato.vencimento), qual = `: ${contrato.objeto} · ${contrato.fornecedor_nome}`;
+    if (contrato.alerta === 'em_dia') return { principal: dataBR(contrato.vencimento), rotulo: `próximo vencimento · ${contrato.objeto} · ${contrato.fornecedor_nome}` };
+    return d < 0 ? { principal: `há ${plural(-d, 'dia', 'dias')}`, tom: 'verm', rotulo: h('span', {}, 'venceu em ', v(dataBR(contrato.vencimento)), qual) }
+      : d === 0 ? { principal: 'hoje', tom: 'verm', rotulo: h('span', {}, 'vence hoje o contrato', qual) }
+      : { principal: plural(d, 'dia', 'dias'), rotulo: h('span', {}, 'até vencer em ', v(dataBR(contrato.vencimento)), qual) };
+  })();
   if (contrato && contrato.alerta !== 'em_dia') {
-    const d = diasEntre(hoje, contrato.vencimento);
-    const qual = `${contrato.objeto} · ${contrato.fornecedor_nome} · ${dataBR(contrato.vencimento)}`;
-    adm = d < 0 ? { principal: `há ${plural(-d, 'dia', 'dias')}`, tom: 'verm', rotulo: `venceu o contrato: ${qual}` }
-      : d === 0 ? { principal: 'hoje', tom: 'verm', rotulo: `vence o contrato: ${qual}` }
-      : { principal: plural(d, 'dia', 'dias'), rotulo: `até vencer o contrato: ${qual}` };
+    adm = vencimento;
   } else if (fila) {
     adm = { principal: String(fila), rotulo: fila === 1 ? 'documento na fila para classificar' : 'documentos na fila para classificar' };
   } else if (contrato) {
@@ -77,21 +88,22 @@ export async function resumosSetores() {
     adm = { principal: 'Nenhum contrato vigente', texto: true, rotulo: 'Arquivo de documentos, contratos e fornecedores.' };
   }
   const administrativo = cartao('administrativo', 'Administrativo', { ...adm,
-    pendencias: [pendContratos, adm.principal === String(fila) ? null : pendFila] });
+    pendencias: [pendContratos, adm.principal === String(fila) ? null : pendFila],
+    // a chegada ao Administrativo mostra o próximo vencimento sempre que houver contrato vigente
+    heroi: vencimento && vencimento !== adm ? { ...vencimento } : null });
 
   // ---- Manutenções: um chamado urgente, ou a próxima preventiva.
   const urgente = valor(urgenteR)?.[0];
-  const linhaPreventiva = prox ? h('span', {}, 'Próxima preventiva ', h('b', {}, dataBR(prox.data)), ` · ${prox.titulo}`) : null;
+  const linhaPreventiva = prox ? h('span', {}, 'Próxima preventiva ', v(dataBR(prox.data))) : null;
+  const linhaAbertos = m.abertos ? v(plural(m.abertos, 'chamado aberto', 'chamados abertos')) : h('span', {}, 'Nenhum chamado aberto.');
   let man;
   if (urgente) {
-    man = { principal: assuntoChamado(urgente.descricao), texto: true, rotulo: `${localChamado(urgente)} · ${ROTULO_STATUS[urgente.status]}`,
-      linhas: [h('span', {}, h('b', {}, plural(m.abertos, 'chamado aberto', 'chamados abertos'))), linhaPreventiva] };
+    man = { principal: assuntoChamado(urgente.descricao), texto: true, rotulo: `${localChamado(urgente)} · ${ROTULO_STATUS[urgente.status]}`, decisao: linhaAbertos };
   } else if (m.urgentes) {
-    man = { principal: String(m.urgentes), tom: 'verm', rotulo: m.urgentes === 1 ? 'chamado urgente' : 'chamados urgentes', linhas: [linhaPreventiva] };
+    man = { principal: String(m.urgentes), tom: 'verm', rotulo: m.urgentes === 1 ? 'chamado urgente' : 'chamados urgentes', decisao: linhaPreventiva };
   } else if (prox) {
     man = { principal: preventivaAtrasada ? `atrasada desde ${dataBR(prox.data)}` : dataBR(prox.data), tom: preventivaAtrasada ? 'verm' : null,
-      rotulo: `próxima preventiva · ${prox.titulo}${prox.equipamento ? ` · ${prox.equipamento}` : ''}`,
-      linhas: [m.abertos ? h('span', {}, h('b', {}, plural(m.abertos, 'chamado aberto', 'chamados abertos'))) : h('span', {}, 'Nenhum chamado aberto.')] };
+      rotulo: `próxima preventiva · ${prox.titulo}${prox.equipamento ? ` · ${prox.equipamento}` : ''}`, decisao: linhaAbertos };
   } else {
     man = { principal: m.abertos ? String(m.abertos) : 'Nenhum chamado aberto', texto: !m.abertos, rotulo: m.abertos ? 'chamados abertos' : 'Nenhuma preventiva agendada.' };
   }
@@ -108,7 +120,7 @@ export async function resumosSetores() {
   } : { principal: 'Nenhuma ocorrência em aberto', texto: true, rotulo: 'Histórico por bloco e unidade.',
     pendencias: [j.notificacoes_acompanhar ? { texto: plural(j.notificacoes_acompanhar, 'notificação a acompanhar', 'notificações a acompanhar'), href: '#/s/juridico?aba=notificacoes' } : null] });
 
-  // ---- Obras: o avanço financeiro de uma obra ativa (a que pede atenção primeiro).
+  // ---- Obras: o avanço financeiro de uma obra ativa (a que pede atenção primeiro); a decisão: pago de aprovado.
   const ativa = obrasAcima[0] ?? [...o.lista].sort((x, y) => (y.pago_centavos / (y.aprovado_centavos || 1)) - (x.pago_centavos / (x.aprovado_centavos || 1)))[0];
   let obras;
   if (ativa) {
@@ -116,18 +128,18 @@ export async function resumosSetores() {
     const outras = o.lista.length - 1;
     obras = cartao('obras', 'Obras', {
       principal: pct === null ? brl(ativa.pago_centavos) : `${pct}%`, tom: ativa.saldo_centavos < 0 ? 'verm' : null,
-      rotulo: `${pct === null ? 'pago' : 'do aprovado já pago'} · ${ativa.titulo}`,
+      rotulo: `${pct === null ? 'pago' : 'do aprovado já pago'} · ${ativa.titulo}${outras > 0 ? ` · + ${plural(outras, 'outra obra', 'outras obras')}` : ''}`,
       extra: pct === null ? null : h('div', { class: `barra-obra ${ativa.saldo_centavos < 0 ? 'verm' : ''}`, role: 'img', 'aria-label': `${pct}% do aprovado pago` }, h('span', { style: { width: `${Math.min(pct, 100)}%` } })),
-      linhas: [h('span', {}, h('b', {}, brl(ativa.pago_centavos)), ` pagos de ${brl(ativa.aprovado_centavos)} aprovados`),
-        outras > 0 ? h('a', { href: '#/s/obras', class: 'texto2', style: { position: 'relative', zIndex: 1 } }, `+ ${plural(outras, 'outra obra em andamento', 'outras obras em andamento')}`) : null],
+      decisao: h('span', {}, v(brl(ativa.pago_centavos)), ' pagos de ', v(brl(ativa.aprovado_centavos))), rotuloInteiro: true,
       pendencias: [ativa.saldo_centavos < 0 ? { texto: `excedeu ${brl(-ativa.saldo_centavos)}`, href: `#/obra/${ativa.id}`, tom: 'verm' } : null],
     });
   } else {
     obras = cartao('obras', 'Obras', { principal: 'Nenhuma obra em andamento', texto: true, rotulo: 'Obras aprovadas, pagamentos e ideias.' });
   }
 
-  // ---- O que pede atenção (o mais grave primeiro), em uma linha.
-  const itens = [
+  // ---- O que pede atenção (o mais grave primeiro), em uma linha. O urgente ou atrasado (tom 'verm') sempre aparece; o
+  // comum que já tem o mesmo atalho num cartão (notas pendentes, contratos vencendo…) fica só no cartão.
+  const todos = [
     m.urgentes && { texto: plural(m.urgentes, 'chamado urgente', 'chamados urgentes'), href: urgente ? `#/chamado/${urgente.id}` : '#/s/manutencoes?aba=chamados', tom: 'verm' },
     preventivaAtrasada && { texto: 'preventiva atrasada', href: '#/s/manutencoes?aba=preventivas', tom: 'verm' },
     a.contratos_vencidos && { texto: plural(a.contratos_vencidos, 'contrato vencido', 'contratos vencidos'), href: '#/s/administrativo?aba=contratos', tom: 'verm' },
@@ -135,7 +147,14 @@ export async function resumosSetores() {
     f.notas_pendentes && { texto: plural(f.notas_pendentes, 'nota pendente', 'notas pendentes'), href: '#/s/financeiro?aba=pendencias' },
     f.revisoes_abertas && { texto: plural(f.revisoes_abertas, 'item para revisar', 'itens para revisar'), href: '#/s/financeiro?aba=revisao' },
     a.contratos_vencendo && { texto: plural(a.contratos_vencendo, 'contrato vencendo', 'contratos vencendo'), href: '#/s/administrativo?aba=contratos' },
+    administrativo.pendencias.includes(pendFila) && pendFila,
   ].filter(Boolean);
-  return { setores: { administrativo, financeiro, juridico, manutencoes, obras }, atencao: itens, obraAtiva: ativa ?? null };
+  // No celular cada cartão mostra só a primeira pendência; as comuns que ficam escondidas lá voltam à faixa (só no celular).
+  const setores = { administrativo, financeiro, juridico, manutencoes, obras };
+  const primeira = new Set(), demais = new Set();
+  for (const c of Object.values(setores)) (c.pendencias ?? []).filter(Boolean).forEach((p, k) => (k ? demais : primeira).add(p.href));
+  const itens = todos.filter((x) => x.tom === 'verm' || !primeira.has(x.href))
+    .map((x) => (x.tom !== 'verm' && demais.has(x.href) ? { ...x, soEstreito: true } : x));
+  return { setores, atencao: itens, atencaoNosCartoes: todos.length - itens.filter((x) => !x.soEstreito).length, obraAtiva: ativa ?? null };
 }
 
