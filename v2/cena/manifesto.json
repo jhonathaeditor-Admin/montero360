@@ -29,7 +29,7 @@
   }
  },
  "leve": {
-  "gerado_em": "2026-12-06T19:21:47.464Z",
+  "gerado_em": "2026-12-06T19:22:56.515Z",
   "claro": {
    "retrato": {
     "orbita": [
@@ -448,6 +448,10 @@
      "chegada-administrativo-de-00": {
       "final": 0,
       "video": 567877
+     },
+     "chegada-administrativo-de-05": {
+      "final": 0,
+      "video": 710949
      }
     },
     "poses": {
