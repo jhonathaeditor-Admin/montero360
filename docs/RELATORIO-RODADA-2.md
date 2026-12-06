@@ -51,6 +51,29 @@ Cálculo único em `v2/js/cena/chegadas.mjs`, usado pelo pré-render e pelo 3D e
    dentro), a **exposição sobe aos poucos** do exterior ao interior e o fov abre.
 3. **Vão e pouso**: desacelera no vão e estabiliza dentro, com o horizonte estável e acomodação curta.
 
+**Velocidade contínua nas emendas.** Os trechos usam velocidades físicas, não "por trecho": o arco termina a 34 m/s
+no ponto de revelação e a aproximação começa nele aos mesmos 34 m/s (medido: 34,0–34,2 m/s × 34,0 m/s nos 12 inícios,
+nos dois formatos; antes havia uma parada brusca na emenda). A câmera chega a 1,0 m da porta a 6 m/s e atravessa o vão
+desacelerando até parar (0,45 s), com a porta já aberta. A caixa de sombra do sol também é interpolada sem degrau
+(condomínio inteiro → em volta da sala), então o primeiro quadro do arco tem a mesma luz da vista da órbita.
+
+**Pouso composto para o texto.** O assunto (a caixa "Arquivo do mês" com a nota; o retalho do perfil com a chave na
+bancada) fica fora da área do título e dos dados: no computador no terço direito, com o texto à esquerda; no iPhone na
+faixa de cima, com o texto e as ações embaixo. Isso é feito com deslocamento da lente (como um "shift" de câmera, sem
+inclinar as verticais) que entra aos poucos depois do vão, e um pouco de inclinação do olhar.
+
+| Duração | Administração | Base da zeladora |
+|---|---|---|
+| Arco (do início mais próximo ao oposto) | 0,4–1,1 s | 0,4–1,1 s |
+| Aproximação (revelação → porta → pouso) | 2,0 s | 2,1 s |
+| **Total** | **2,4–3,1 s** | **2,5–3,2 s** |
+| De uma sala para a outra (sai pela porta, arco curto por cima, entra) | 3,8 s | 3,9 s |
+
+O total ficou **acima dos ~2 s pedidos**: a aproximação sozinha percorre 31–33 m na altura do corredor/gramado, e a
+6 m/s na porta. Encurtar para 2 s exigiria passar pelo corredor a mais de 40 m/s (fica vertiginoso a 1,5 m do chão)
+ou começar a aproximação mais perto (a sala deixa de ser reconhecível antes de entrar). As velocidades são duas
+constantes (`V_REVELACAO`, `V_PORTA` em `chegadas.mjs`); mudar exige refazer os vídeos do modo leve.
+
 | | 3D em alta | Leve |
 |---|---|---|
 | Partida | a pose atual, qualquer que seja (com o zoom/deslocamento da pessoa absorvido em 0,1 s) | a vista da órbita na tela: gira até o início de arco pré-renderizado mais próximo (00, 05, …, 55 — no máximo 12°, ~0,15 s) |
@@ -58,7 +81,8 @@ Cálculo único em `v2/js/cena/chegadas.mjs`, usado pelo pré-render e pelo 3D e
 | Trecho comum | calculado | um vídeo por sala, emendado no fim do arco sem dissolver (dois vídeos: o seguinte já carregado e parado no 1º quadro) |
 | De outro setor | parte de onde a câmera está | dissolve curto do quadro do setor para a vista da órbita de onde a pessoa saiu, e segue |
 | Troca rápida de destino | retoma da pose visível e descarta a anterior; toque duplo na mesma sala continua o caminho; de dentro de uma sala para outro lugar, sai antes de ré pela porta | cancela o vídeo em curso e começa a nova chegada; nada do destino anterior acende |
-| Duração | ~2,0 a 2,6 s (arco 0,4–1,1 s + aproximação 1,4 s); entre as duas salas ~2,9 s | a mesma |
+| De uma sala para a outra | sai de ré pela porta, arco curto por cima, entra na outra (sem passar pela órbita); se ainda não tinha pousado, sai e segue por cima | um clipe próprio por par (Administração ↔ base da zeladora), emendado no repouso da sala de origem |
+| Duração | 2,4–3,2 s (tabela abaixo) | a mesma |
 | Movimento reduzido | pose final imediata | quadro final, sem vídeo |
 
 Jurídico e Obras no Leve (as tomadas começam na vista aérea do ângulo 0) agora **giram até lá passando pelas vistas
