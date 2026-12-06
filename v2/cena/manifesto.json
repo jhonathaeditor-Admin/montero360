@@ -1,36 +1,35 @@
 {
  "alta": {
-  "bytes": 4338453,
-  "bytes_celular": 1937791,
-  "bytes_estudio": 26102,
-  "gerado_em": "2026-12-06T17:27:50.967Z",
-  "id": "b53f2692f66f",
+  "bytes": 4544122,
+  "bytes_celular": 2051480,
+  "bytes_estudio": 13900,
+  "gerado_em": "2026-12-06T19:09:29.442Z",
+  "id": "6f376b591ec2",
   "partes": {
-   "pacote": 758856,
-   "dados": 261878,
-   "texturas": 3311378,
-   "texturas_celular": 910716,
-   "indice": 6341
+   "pacote": 831756,
+   "dados": 264347,
+   "texturas": 3441476,
+   "texturas_celular": 948834,
+   "indice": 6543
   },
   "arquivos": {
    "principal": [
-    "pedaco-A2K572KU.js",
+    "pedaco-KONRTVOM.js",
     "pedaco-IIKCIY2N.js",
-    "pedaco-XTIVB6TU.js",
-    "pedaco-UJYDG2UZ.js",
-    "pedaco-GIKELZPJ.js",
+    "pedaco-MC2MDFRI.js",
+    "pedaco-PWAOKFZW.js",
     "visor3d.min.js"
    ],
-   "motor": "pedaco-A2K572KU.js",
+   "motor": "pedaco-KONRTVOM.js",
    "estudio": [
-    "pedaco-P4G5F3ZB.js",
-    "pedaco-UGIYCAPQ.js"
+    "pedaco-OY2PTZLM.js",
+    "pedaco-FT2HVE6H.js"
    ],
    "texturas_pre_assadas": true
   }
  },
  "leve": {
-  "gerado_em": "2026-12-06T18:50:26.080Z",
+  "gerado_em": "2026-12-06T19:11:37.826Z",
   "claro": {
    "retrato": {
     "orbita": [
@@ -387,7 +386,7 @@
     ],
     "tomadas": {
      "chegada-administrativo": {
-      "final": 40438,
+      "final": 35820,
       "video": 465900
      },
      "chegada-financeiro": {

@@ -1038,8 +1038,10 @@ export function montarSalas(dados, plano, m, { tema = 'claro', cores, ancoras = 
   I.vidroSala = new THREE.MeshPhysicalMaterial({ name: 'sala-vidro', color: '#9db1b6', roughness: 0.03, metalness: 0, envMap: m.aco.envMap, envMapIntensity: 4.2,
     ior: 1.52, specularIntensity: 1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
   // vidro impresso (Telecom, FOT 07 e 122841): translúcido, deixa passar a luz e borra a vista
+  // de dia o vidro impresso brilha com a luz de fora (o mesmo no pré-render e no 3D em alta); à noite, quase nada
   I.vidroImpresso = new THREE.MeshPhysicalMaterial({ name: 'sala-vidro-impresso', color: '#e3e8e6', roughness: 0.42, metalness: 0, envMap: m.aco.envMap, envMapIntensity: 1.4,
-    ior: 1.52, specularIntensity: 0.8, transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide });
+    ior: 1.52, specularIntensity: 0.8, transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide,
+    emissive: tema === 'escuro' ? '#1a1d22' : '#d9dfdd', emissiveIntensity: tema === 'escuro' ? 0.3 : 0.55 });
   const ctx = { I, plano, cores, cal, tema, env: m.aco.envMap, gancho, luzesReais, rotulo: (t, o) => gancho(rotulo(t, o)) };
   const info = {}, portas = new Map(), luzes = [], cobertura = [];
   let k = 0;
@@ -1096,7 +1098,15 @@ export function montarSalas(dados, plano, m, { tema = 'claro', cores, ancoras = 
   const ms = sombras.malha(m, 'salas-sombra-contato-entorno'); if (ms) grupo.add(ms);
   const pas = camadaPasseio(plano, m); if (pas) grupo.add(pas);
 
+  // Centros das salas: as luzes (PointLights com sombra) só ficam ligadas com a câmera a menos de PERTO_LUZ m de uma
+  // delas — de longe (arcos aéreos, órbita) não aparecem e custariam 6 mapas de sombra por luz em cada passada.
+  const centros = Object.values(info).map((i) => i.centro);
+  const PERTO_LUZ = 22;
   function antesDoQuadro(o, p) {
+    if (p?.pos && luzes.length) {
+      const perto = centros.some((c) => Math.hypot(p.pos[0] - c[0], p.pos[1] - c[1], p.pos[2] - c[2]) < PERTO_LUZ);
+      for (const l of luzes) l.visible = perto;
+    }
     const fr = p?.portas ?? o?.portas ?? null;
     for (const [id, pv] of portas) {
       const f = Math.min(1, Math.max(0, Number(fr?.[id] ?? 0) || 0));
