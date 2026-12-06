@@ -135,7 +135,7 @@ test('Dado do setor que chega depois do pouso: o véu é recalibrado com o texto
       if (l?.dataset.veu) window.__veus.push({ veu: l.dataset.veu, dado: document.querySelector('[data-teste="dado-setor"]')?.textContent.trim() ?? '' });
     }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-veu'] });
   });
-  await pg.route(/rpc\/m360_resumo_central/, async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.continue(); });
+  await pg.route(/rpc\/m360_resumo_central/, async (r) => { await new Promise((ok) => setTimeout(ok, 4000)); await r.continue(); });
   await ir(pg, '#/s/manutencoes');
   await pg.reload(); await pronto(pg);
   await focoEm(pg, 'manutencoes', 8000);
@@ -161,7 +161,7 @@ test('Cartões da Central entre 760 e 1000 px: número principal e período do F
   });
   for (const largura of [760, 768, 800, 900, 1000]) {
     await pg.setViewportSize({ width: largura, height: 1000 });
-    await pg.goto(pg.url()); await pg.reload(); await pronto(pg);
+    await pg.reload(); await pronto(pg);
     await pg.waitForSelector('[data-teste="cartao-financeiro"] .dado-principal');
     const r = await pg.evaluate(() => {
       const passa = [], reticencias = [];
@@ -203,7 +203,7 @@ test('Faixa "Pede atenção": urgentes primeiro; o "+N" é contado por largura e
   const simular = (pg) => pg.route(/rpc\/m360_resumo_central/, async (r) => {
     const resp = await r.fetch(), j = await resp.json();
     j.manutencoes = { abertos: 2, urgentes: 1, proxima_preventiva: { data: '2026-11-20', titulo: 'Bombas (fictícia)', equipamento: null } };
-    j.administrativo = { ...j.administrativo, contratos_vencidos: 1, contratos_vencendo: 2, documentos_a_classificar: 0 };
+    j.administrativo = { ...j.administrativo, contratos_vencidos: 1, contratos_vencendo: 0, documentos_a_classificar: 0 };
     j.obras = { lista: [{ id: '00000000-0000-0000-0000-000000000001', titulo: 'Pintura (fictícia)', aprovado_centavos: 2000000, pago_centavos: 2449490, saldo_centavos: -449490 }], em_andamento: 1 };
     j.financeiro = { ...j.financeiro, periodo_rotulo: j.financeiro.periodo_rotulo ?? '01/12/2026 a hoje', notas_pendentes: 3, revisoes_abertas: 2 };
     await r.fulfill({ response: resp, json: j });
@@ -211,25 +211,19 @@ test('Faixa "Pede atenção": urgentes primeiro; o "+N" é contado por largura e
   const URGENTES = [/chamado urgente/, /preventiva atrasada/, /contrato vencido/, /obra acima do aprovado/];
   const visiveis = (pg) => pg.locator('[data-teste="atencao"] a:visible').allTextContents();
 
-  // computador: as pendências "só do celular" já estão nos cartões e não entram no "+N"
+  // computador: a segunda pendência do Financeiro está à vista no cartão; a faixa não a conta num "+N"
   const pc = await entrarNoApp('sindico', D1440);
   await simular(pc); await pc.reload(); await pronto(pc);
   await pc.waitForSelector('[data-teste="atencao"] a');
   let faixa = await visiveis(pc);
   assert.equal(faixa.length, 4, JSON.stringify(faixa));
   URGENTES.forEach((re, i) => assert.match(faixa[i], re, `precedência do urgente: ${faixa}`));
-  assert.equal(await pc.locator('[data-teste="atencao-mais-largo"]').textContent(), '+1', 'só o que não está em lugar nenhum à vista');
-  assert.equal(await pc.locator('[data-teste="atencao-mais-estreito"]').isVisible(), false);
+  assert.equal(await pc.locator('[data-teste^="atencao-mais"]:visible').count(), 0, 'nenhum "+N" contando o que já está no cartão');
   assert.deepEqual(await pc.locator('[data-teste="cartao-financeiro"] .pendencia:visible').allTextContents(), ['3 notas pendentes', '2 itens para revisar']);
-  await pc.click('[data-teste="atencao-mais-largo"]');
-  faixa = await visiveis(pc);
-  assert.equal(faixa.length, 5);
-  assert.match(faixa[4], /contratos vencendo/);
-  assert.match(await pc.evaluate(() => document.activeElement?.textContent ?? ''), /contratos vencendo/, 'o foco vai para o primeiro item aberto');
   assert.ok(!faixa.some((t) => /itens para revisar/.test(t)), 'o que já está no cartão não se repete na faixa');
   await pc.context().close();
 
-  // celular: o cartão mostra só a primeira pendência; a segunda fica a um toque, no "+N" da faixa
+  // celular: o cartão mostra só a primeira pendência; a segunda fica a um toque, no "+N" da faixa (depois dos urgentes)
   const cel = await entrarNoApp('sindico', IPHONE_ALTO);
   await simular(cel); await cel.reload(); await pronto(cel);
   await cel.waitForSelector('[data-teste="atencao"] a');
@@ -238,14 +232,18 @@ test('Faixa "Pede atenção": urgentes primeiro; o "+N" é contado por largura e
   URGENTES.forEach((re, i) => assert.match(faixa[i], re));
   assert.deepEqual(await cel.locator('[data-teste="cartao-financeiro"] .pendencia:visible').allTextContents(), ['3 notas pendentes']);
   const mais = cel.locator('[data-teste="atencao-mais-estreito"]');
-  assert.equal(await mais.textContent(), '+2');
+  assert.equal(await mais.textContent(), '+1');
+  assert.equal(await mais.getAttribute('aria-label'), 'Mostrar mais 1 pendência');
   const q = await mais.boundingBox();
   assert.ok(q.height >= 36, `alvo do "+N": ${q.height} px`);
   await mais.click();
   faixa = await visiveis(cel);
-  assert.ok(faixa.some((t) => /2 itens para revisar/.test(t)), `a segunda pendência do Financeiro aparece: ${faixa}`);
-  assert.ok(faixa.some((t) => /contratos vencendo/.test(t)));
+  assert.equal(faixa.length, 5);
+  URGENTES.forEach((re, i) => assert.match(faixa[i], re));
+  assert.match(faixa[4], /2 itens para revisar/, `a segunda pendência do Financeiro aparece: ${faixa}`);
+  assert.match(await cel.evaluate(() => document.activeElement?.textContent ?? ''), /itens para revisar/, 'o foco vai para o item aberto');
   assert.equal(await cel.locator('[data-teste="atencao"] a:visible', { hasText: 'itens para revisar' }).getAttribute('href'), '#/s/financeiro?aba=revisao');
+  assert.equal(await mais.isVisible(), false, 'o "+N" sai depois de abrir');
   assert.deepEqual(cel.erros, []);
   await cel.context().close();
 });

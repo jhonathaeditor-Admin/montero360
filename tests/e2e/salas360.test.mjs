@@ -42,7 +42,8 @@ test('Leve: de 4 ângulos da órbita, o arco pré-renderizado mais próximo emen
     await gravarClipes(pg);
     await pg.click('[data-teste="entrar-administrativo"]');
     await chegou(pg);
-    await pg.waitForFunction(() => !document.querySelector('.palco-cena')?.dataset.clip, null, { timeout: 20000 });
+    // pouso real: o foco de leitura só acende quando a sequência termina (e nenhum trecho está tocando)
+    await pg.waitForFunction(() => document.querySelector('[data-teste="leitura"]')?.dataset.ativa === 'true' && !document.querySelector('.palco-cena')?.dataset.clip, null, { timeout: 20000 });
     const seq = await clipes(pg), k = (Math.round(i / 5) * 5) % 60, arco = `chegada-administrativo-de-${String(k).padStart(2, '0')}`;
     if (a[arco]?.video && a['chegada-administrativo']?.video) {
       assert.deepEqual(seq, [arco, 'chegada-administrativo'], `ângulo ${i}: arco do início ${k} e trecho comum, nessa ordem`);
