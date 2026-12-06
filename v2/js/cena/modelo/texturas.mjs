@@ -183,3 +183,24 @@ export function texRamo(semente = 9, { folhas = 260, comp = [18, 28], larg = [8,
     }
   });
 }
+
+/** Folha em leque (palmeira-leque, FOT IMG_6712): segmentos radiais a partir do pecíolo (embaixo, no meio). */
+export function texLeque(semente = 7) {
+  const rnd = prng(semente);
+  return texturaDesenho(256, 256, (ctx, l, a) => {
+    ctx.clearRect(0, 0, l, a);
+    const cx = l / 2, cy = a - 20, n = 44;
+    for (let i = 0; i < n; i++) {
+      const ang = Math.PI * (1.08 + 0.84 * (i / (n - 1))) + (rnd() - 0.5) * 0.03, R = 96 + rnd() * 18, w = 0.05;
+      const k = 0.8 + rnd() * 0.35, verde = [86 * k, 112 * k, 60 * k];
+      ctx.fillStyle = hexDe(...verde);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * 10, cy + Math.sin(ang) * 10);
+      ctx.lineTo(cx + Math.cos(ang - w) * R * 0.8, cy + Math.sin(ang - w) * R * 0.8);
+      ctx.lineTo(cx + Math.cos(ang - 0.01) * R, cy + Math.sin(ang - 0.01) * R + 8); // ponta caída
+      ctx.lineTo(cx + Math.cos(ang + w) * R * 0.8, cy + Math.sin(ang + w) * R * 0.8);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = 'rgb(120,128,80)'; ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI * 2); ctx.fill();
+  });
+}

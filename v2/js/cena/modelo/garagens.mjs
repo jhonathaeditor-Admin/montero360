@@ -138,9 +138,9 @@ export function montarGaragens(dados, relevo, m) {
   return {
     grupo, ancoras,
     cobertura: [
-      { id: 'vagas', nome: `${dados.vagas.length} vagas (posição e medidas)`, status: 'confirmado', fonte: 'VAG + F01' },
-      { id: 'cobertura-vagas', nome: 'Cobertura das vagas (existência)', status: 'confirmado', fonte: 'SIN' },
-      { id: 'cobertura-vagas-detalhe', nome: 'Cobertura: altura, módulo, perfis e telha', status: 'provisorio', fonte: '—', obs: dados.cobertura_vagas.parametros_status },
+      { id: 'vagas', nome: `${dados.vagas.length} vagas (posição e medidas)`, status: 'confirmado', fonte: 'VAG + F01', zona: 'garagens' },
+      { id: 'cobertura-vagas', nome: 'Cobertura das vagas (existência)', status: 'confirmado', fonte: 'SIN', zona: 'garagens' },
+      { id: 'cobertura-vagas-detalhe', nome: 'Cobertura: altura, módulo, perfis e telha', status: 'provisorio', fonte: '—', obs: dados.cobertura_vagas.parametros_status, zona: 'garagens' },
     ],
   };
 }

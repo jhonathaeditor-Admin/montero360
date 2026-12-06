@@ -8,15 +8,18 @@
 // A câmera fica em +Z.
 import * as THREE from 'three';
 import { FOLHA, PAGAMENTOS, texturaComprovante, texturaEtiqueta } from './papel.mjs';
-import { AREA, enquadrar, profundidade, janela, suave5, mix, catmull, orbitar, novoCanvas, texturaCor, ruido, rad } from './comum.mjs';
+import { AREA, enquadrar, profundidade, janela, suave5, mix, catmull, orbitar, novoCanvas, texturaCor, ruido, rad, FONTE_TEXTO } from './comum.mjs';
 
 const N = PAGAMENTOS.length;                  // bolsos (um comprovante em cada)
+// soma dos valores de exemplo (formato brasileiro), para o índice da capa
+const TOTAL = (PAGAMENTOS.reduce((t, p) => t + Math.round(Number(p.valor.replace(/\./g, '').replace(',', '.')) * 100), 0) / 100)
+  .toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const PASTA = { l: 0.24, a: 0.122, e: 0.0009, aba: 0.085, sanfona: 0.104 }; // largura, altura, espessura, aba, altura da sanfona
 // Ângulo (graus; + = topo para a câmera) e posição em z da aresta de baixo de cada camada (0 = frente ... N = traseira)
-// Aberta: a frente tomba para a câmera e as divisórias deitam para trás em leque — as faces olham para cima (luz e
-// câmera) e cada bolso de trás aparece acima do da frente.
+// Aberta: a capa da frente deita no piso, para a câmera (é uma aba: não tem sanfona), e as divisórias deitam para
+// trás em leque — as faces olham para cima (luz e câmera) e cada bolso de trás aparece acima do da frente.
 const FECHADA = Array.from({ length: N + 1 }, (_, k) => ({ a: -1.5 - k * 0.5, z: 0.012 - k * 0.0045 }));
-const ABERTA = [{ a: 62, z: 0.05 }, { a: -2, z: 0.03 }, { a: -14, z: 0.01 }, { a: -26, z: -0.01 }, { a: -38, z: -0.03 }, { a: -50, z: -0.05 }];
+const ABERTA = [{ a: 86, z: 0.035 }, { a: -2, z: 0.03 }, { a: -14, z: 0.01 }, { a: -26, z: -0.01 }, { a: -38, z: -0.03 }, { a: -50, z: -0.05 }];
 const GIRO_ABA = -10;                         // a aba de trás inclina mais um pouco para trás
 
 export const ESTUDIO = {
@@ -75,13 +78,13 @@ function geometriaFolha() {
 const NS = 8;
 function geometriaSanfonas() {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(N * 2 * NS * 12 * 3), 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array((N - 1) * 2 * NS * 12 * 3), 3));
   return g;
 }
 function atualizarSanfonas(g, camadas) {
   const p = g.attributes.position.array; let i = 0;
   const put = (v) => { p[i++] = v[0]; p[i++] = v[1]; p[i++] = v[2]; };
-  for (let k = 0; k < N; k++) for (const lado of [-1, 1]) {
+  for (let k = 1; k < N; k++) for (const lado of [-1, 1]) { // a capa da frente (k = 0) abre como aba, sem sanfona
     const x = lado * (PASTA.l / 2 - 0.0005);
     const A = [], B = [], P = [];
     for (let j = 0; j <= NS; j++) {
@@ -119,6 +122,15 @@ export function montar({ tema, set }) {
       { s: 'NOVEMBRO 2026', tam: 15.5, y: 23, peso: 700, espaco: 0.9 },
       { s: 'PRESTAÇÃO DE CONTAS · PAGAMENTOS', tam: 5.2, y: 36, peso: 600, espaco: 0.5, cor: '#7a5e1c' },
     ]) }),
+    indice: new THREE.MeshStandardMaterial({ name: 'etiqueta-indice', roughness: 0.5, envMap: amb, envMapIntensity: 0.4, map: texturaEtiqueta(200, 98, [
+      { s: 'PAGAMENTOS · NOVEMBRO 2026', tam: 6.2, y: 14, peso: 700, espaco: 0.7, alinhar: 'left', x: 9 },
+      ...PAGAMENTOS.flatMap((p, k) => [
+        { s: `${String(k + 1).padStart(2, '0')}  ${p.fav}`, tam: 5.6, y: 29 + k * 10.5, peso: 500, alinhar: 'left', x: 9, fonte: FONTE_TEXTO, cor: '#3b3f48' },
+        { s: p.valor, tam: 5.6, y: 29 + k * 10.5, peso: 600, alinhar: 'right', x: 9, fonte: FONTE_TEXTO },
+      ]),
+      { s: 'Total pago', tam: 6.4, y: 88, peso: 700, alinhar: 'left', x: 9 },
+      { s: `R$ ${TOTAL}`, tam: 6.4, y: 88, peso: 700, alinhar: 'right', x: 9, cor: '#7a5e1c' },
+    ], { borda: '#1d1f25' }) }),
     folhas: PAGAMENTOS.map((p, k) => new THREE.MeshStandardMaterial({ name: 'papel-comprovante', map: texturaComprovante(p, { semente: 31 + k }), roughness: 0.78, envMap: amb, envMapIntensity: 0.25, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide })),
   };
 
@@ -135,6 +147,10 @@ export function montar({ tema, set }) {
   const et = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.066), m.etiquetaFrente);
   et.position.set(0, 0.06, PASTA.e / 2 + 0.0003); et.name = 'pasta-etiqueta'; et.receiveShadow = true;
   camadas[0].add(et);
+  // face de dentro da capa da frente (fica para cima quando a aba deita): índice dos pagamentos do mês, fictícios
+  const indice = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.098).rotateX(Math.PI), m.indice);
+  indice.position.set(0, 0.062, -PASTA.e / 2 - 0.0003); indice.name = 'pasta-indice'; indice.receiveShadow = true;
+  camadas[0].add(indice);
   const aba = new THREE.Group(); aba.name = 'pasta-aba'; aba.position.y = PASTA.a; aba.rotation.x = rad(GIRO_ABA);
   aba.add(sombra(new THREE.Mesh(placa(PASTA.l, PASTA.aba, PASTA.e), m.capa)));
   const ea = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.044), m.etiquetaAba);

@@ -80,53 +80,59 @@ const plugin = {
 };
 
 // ---------------------------------------------------------------------------------------------------------------
-// 1) pacote (num diretório temporário; só substitui o anterior se tudo der certo)
+// 1) pacote. A ENTRADA (visor3d.min.js) é um carregador pequeno gerado aqui: ao ser chamado, ele começa a baixar os
+//    dados do condomínio (e o índice das texturas) JÁ, junto com o motor (three + modelo + visor, um pedaço à parte):
+//    os dois são precisos para montar a cena. O motor pega essas respostas prontas (globalThis.__visor3dPre) pela URL.
+//    O pacote de texturas NÃO é adiantado: medido no Slow 4G, disputar a banda com o motor atrasa a montagem (que é
+//    CPU); baixado depois, ele chega durante a montagem e a compilação dos shaders.
 const TMP = join(RAIZ, 'v2/cena/.alta-tmp');
-rmSync(TMP, { recursive: true, force: true });
-mkdirSync(TMP, { recursive: true });
-const t0 = Date.now();
-const r = await build({
-  entryPoints: { 'visor3d.min': FONTE },
-  outdir: TMP,
-  bundle: true, format: 'esm', splitting: true, minify: true, target: 'es2020',
-  supported: { 'top-level-await': true }, // pecas.mjs carrega as fontes no topo do módulo (todo navegador com módulos ES dinâmicos)
-  chunkNames: 'pedaco-[hash]', sourcemap: false, legalComments: 'none', metafile: true, logLevel: 'warning',
-  define: { __ALTA_ID__: JSON.stringify(identidade) },
-  plugins: [plugin],
-});
-if (!ganchoOk && !semTex) console.warn('alta: sem gancho de texturas');
-
-// Substitui a saída anterior (preserva tex/ até o novo pré-assado terminar).
-mkdirSync(SAIDA, { recursive: true });
-for (const f of readdirSync(SAIDA)) if (/\.(m?js|map)$/.test(f)) rmSync(join(SAIDA, f));
-for (const f of readdirSync(TMP)) renameSync(join(TMP, f), join(SAIDA, f));
-rmSync(TMP, { recursive: true, force: true });
-const saidas = Object.fromEntries(Object.entries(r.metafile.outputs).map(([k, v]) => [posix(relative(TMP, join(RAIZ, k))), v]));
-console.log(`pacote em ${Date.now() - t0} ms:`, Object.entries(saidas).map(([k, v]) => `${k} ${(v.bytes / 1024).toFixed(0)} KB`).join(', '));
-
-// Pedaços estáticos (baixados antes do primeiro quadro) × dinâmicos (estúdio).
-const nomeDe = (p) => posix(relative(TMP, join(RAIZ, p)));
-function fecho(nome, kinds) {
-  const vistos = new Set(), pilha = [nome];
-  while (pilha.length) {
-    const n = pilha.pop();
-    if (vistos.has(n)) continue;
-    vistos.add(n);
-    for (const i of saidas[n]?.imports ?? []) if (kinds.includes(i.kind) && !i.external) pilha.push(nomeDe(i.path));
-  }
-  return vistos;
+const ENTRADA = 'alta:carregador';
+const carregador = () => `// Carregador do modo 3D em alta (gerado por scripts/cena360/alta.mjs).
+function prebaixar() {
+  const mapa = (globalThis.__visor3dPre ??= new Map());
+  for (const u of ['../dados/condominio.json', './tex/indice.json']) { const href = new URL(u, import.meta.url).href; if (!mapa.has(href)) mapa.set(href, fetch(href).catch(() => null)); }
 }
-const estaticos = fecho('visor3d.min.js', ['import-statement']);
-const todos = fecho('visor3d.min.js', ['import-statement', 'dynamic-import']);
-const dinamicos = [...todos].filter((n) => !estaticos.has(n));
-const somar = (lista) => [...lista].reduce((s, n) => s + statSync(join(SAIDA, n)).size, 0);
+const motor = () => import(${JSON.stringify(FONTE)});
+export async function criarVisor(container, opcoes) { prebaixar(); return (await motor()).criarVisor(container, opcoes); }
+export async function capturarTexturas(opcoes) { return (await motor()).capturarTexturas(opcoes); }
+export const PASSOS = 60;
+`;
+async function empacotar() {
+  rmSync(TMP, { recursive: true, force: true });
+  mkdirSync(TMP, { recursive: true });
+  const t0 = Date.now();
+  const virtual = { name: 'alta-entrada', setup(b) {
+    b.onResolve({ filter: /^alta:carregador$/ }, () => ({ path: ENTRADA, namespace: 'alta' }));
+    b.onLoad({ filter: /.*/, namespace: 'alta' }, () => ({ contents: carregador(), loader: 'js', resolveDir: dirname(FONTE) }));
+  } };
+  const r = await build({
+    entryPoints: { 'visor3d.min': ENTRADA },
+    outdir: TMP,
+    bundle: true, format: 'esm', splitting: true, minify: true, target: 'es2020',
+    supported: { 'top-level-await': true }, // pecas.mjs carrega as fontes no topo do módulo (todo navegador com módulos ES dinâmicos)
+    chunkNames: 'pedaco-[hash]', sourcemap: false, legalComments: 'none', metafile: true, logLevel: 'warning',
+    define: { __ALTA_ID__: JSON.stringify(identidade) },
+    plugins: [virtual, plugin],
+  });
+  // Substitui a saída anterior (tex/ fica).
+  mkdirSync(SAIDA, { recursive: true });
+  for (const f of readdirSync(SAIDA)) if (/\.(m?js|map)$/.test(f)) rmSync(join(SAIDA, f));
+  for (const f of readdirSync(TMP)) renameSync(join(TMP, f), join(SAIDA, f));
+  rmSync(TMP, { recursive: true, force: true });
+  const saidas = Object.fromEntries(Object.entries(r.metafile.outputs).map(([k, v]) => [posix(relative(TMP, join(RAIZ, k))), v]));
+  console.log(`pacote em ${Date.now() - t0} ms:`, Object.entries(saidas).map(([k, v]) => `${k} ${(v.bytes / 1024).toFixed(0)} KB`).join(', '));
+  return saidas;
+}
+
+const saidas = await empacotar();
+if (!ganchoOk && !semTex) console.warn('alta: sem gancho de texturas');
 
 // ---------------------------------------------------------------------------------------------------------------
 // 2) texturas pré-assadas
 const TEX = join(SAIDA, 'tex');
 let indice = null;
 try { indice = JSON.parse(readFileSync(join(TEX, 'indice.json'), 'utf8')); } catch { /* sem índice */ }
-if (indice && (indice.id !== identidade || refazerTex)) indice = null;
+if (indice && (indice.id !== identidade || !indice.pacotes || refazerTex)) indice = null;
 if (semTex || !ganchoOk) {
   rmSync(TEX, { recursive: true, force: true });
   indice = null;
@@ -159,29 +165,50 @@ if (semTex || !ganchoOk) {
     if (res.id !== identidade) throw new Error(`identidade do pacote (${res.id}) ≠ ${identidade}`);
     rmSync(TEX, { recursive: true, force: true });
     mkdirSync(TEX, { recursive: true });
-    const gravar = (nome, dataUrl) => { const b = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'); writeFileSync(join(TEX, nome), b); return b.length; };
-    indice = {
-      id: res.id, cores: res.cores, gerado_em: new Date().toISOString(),
-      texturas: res.texturas.map((t, k) => ({
-        px: t.px,
-        mapas: t.mapas.map((m) => {
-          const cheia = `${k}-${m.canal}.webp`, meia = `${k}-${m.canal}-m.webp`;
-          return { canal: m.canal, cheia, meia, bytes: { cheia: gravar(cheia, m.cheia), meia: gravar(meia, m.meia) } };
-        }),
-      })),
-    };
+    // Um arquivo por resolução com todos os WebP em sequência (o índice guarda [início, tamanho] de cada mapa): um só
+    // pedido HTTP em vez de ~80 — na rede do celular a latência de cada pedido pesava mais que os bytes.
+    const partes = { cheia: [], meia: [] }, pos = { cheia: 0, meia: 0 };
+    const juntar = (res, dataUrl) => { const b = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'); partes[res].push(b); const o = pos[res]; pos[res] += b.length; return [o, b.length]; };
+    const texturas = res.texturas.map((t) => ({ px: t.px, mapas: t.mapas.map((m) => ({ canal: m.canal, cheia: juntar('cheia', m.cheia), meia: juntar('meia', m.meia) })) }));
+    const pacotes = {};
+    for (const r of ['cheia', 'meia']) {
+      const b = Buffer.concat(partes[r]), h = createHash('sha1').update(b).digest('hex').slice(0, 10);
+      const arquivo = `${r}-${h}.bin`;
+      writeFileSync(join(TEX, arquivo), b);
+      pacotes[r] = { arquivo, bytes: b.length };
+    }
+    indice = { id: res.id, cores: res.cores, gerado_em: new Date().toISOString(), pacotes, texturas };
     writeFileSync(join(TEX, 'indice.json'), JSON.stringify(indice));
     const n = indice.texturas.reduce((s, t) => s + t.mapas.length, 0);
-    const kb = (k) => (indice.texturas.reduce((s, t) => s + t.mapas.reduce((u, m) => u + m.bytes[k], 0), 0) / 1024).toFixed(0);
+    const kb = (k) => (indice.pacotes[k].bytes / 1024).toFixed(0);
     console.log(`texturas: ${indice.texturas.length} conjuntos, ${n} mapas; inteiras ${kb('cheia')} KB, meia resolução ${kb('meia')} KB (${Date.now() - t1} ms)`);
   } finally { await nav.close(); }
 }
+
+// Pedaços baixados antes do primeiro quadro: a entrada, o motor (import dinâmico da entrada) e o que eles importam
+// estaticamente. O resto (importado dinamicamente pelo motor) é o estúdio dos setores.
+const nomeDe = (p) => posix(relative(TMP, join(RAIZ, p)));
+function fecho(nomes, kinds) {
+  const vistos = new Set(), pilha = [...nomes];
+  while (pilha.length) {
+    const n = pilha.pop();
+    if (vistos.has(n)) continue;
+    vistos.add(n);
+    for (const i of saidas[n]?.imports ?? []) if (kinds.includes(i.kind) && !i.external) pilha.push(nomeDe(i.path));
+  }
+  return vistos;
+}
+const nomeMotor = Object.entries(saidas).find(([, v]) => v.entryPoint && join(RAIZ, v.entryPoint) === FONTE)?.[0];
+const estaticos = fecho(['visor3d.min.js', nomeMotor].filter(Boolean), ['import-statement']);
+const todos = fecho(['visor3d.min.js'], ['import-statement', 'dynamic-import']);
+const dinamicos = [...todos].filter((n) => !estaticos.has(n));
+const somar = (lista) => [...lista].reduce((s, n) => s + statSync(join(SAIDA, n)).size, 0);
 
 // ---------------------------------------------------------------------------------------------------------------
 // 3) manifesto (só a chave "alta")
 const bytesDados = statSync(DADOS).size;
 const bytesIndice = indice ? statSync(join(TEX, 'indice.json')).size : 0;
-const bytesTex = (k) => (indice ? indice.texturas.reduce((s, t) => s + t.mapas.reduce((u, m) => u + m.bytes[k], 0), 0) : 0);
+const bytesTex = (k) => (indice ? indice.pacotes[k].bytes : 0);
 const bytesPacote = somar(estaticos);
 const alta = {
   bytes: bytesPacote + bytesDados + bytesIndice + bytesTex('cheia'),
@@ -190,7 +217,7 @@ const alta = {
   gerado_em: new Date().toISOString(),
   id: identidade,
   partes: { pacote: bytesPacote, dados: bytesDados, texturas: bytesTex('cheia'), texturas_celular: bytesTex('meia'), indice: bytesIndice },
-  arquivos: { principal: [...estaticos], estudio: dinamicos, texturas_pre_assadas: !!indice },
+  arquivos: { principal: [...estaticos], motor: nomeMotor, estudio: dinamicos, texturas_pre_assadas: !!indice },
 };
 let manifesto = {};
 try { manifesto = JSON.parse(readFileSync(MANIFESTO, 'utf8')); } catch { /* novo */ }

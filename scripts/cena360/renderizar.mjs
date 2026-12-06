@@ -46,7 +46,7 @@ function lotesDe(tema, formato) {
   const video = (nome, saida, quadros, extra = {}) => L.push({ nome, saida, quadros, l: lv, a: av, n: N.video, tipo: 'mp4', final: { l, a, n: N.final }, ...extra });
   // 1. repouso: o primeiro quadro da Central e os quadros finais (o app já funciona com eles, sem os vídeos)
   L.push({ nome: 'repouso', saida: 'orbita', quadros: [{ tomada: 'orbita', t: 0 }], l, a, n: N.orbita, tipo: 'orbita', so: [0] });
-  for (const s of SETORES) L.push({ nome: 'repouso', saida: `chegada-${s}`, quadros: [], tipo: 'final', final: { l, a, n: N.final, tomada: tomadaChegada(s) } });
+  for (const s of SETORES) L.push({ nome: 'repouso', saida: `chegada-${s}`, quadros: [], tipo: 'final', final: { l, a, n: N.final, tomada: tomadaChegada(s) }, pose: s === 'juridico' });
   for (const b of BLOCOS) for (const f of FACES) L.push({ nome: 'repouso', saida: `juridico-ir-B${b}-${f}`, quadros: [], tipo: 'final', final: { l, a, n: N.final, tomada: `juridico-B${b}-${f}` }, pose: true });
   // 2. órbita completa
   L.push({ nome: 'orbita', saida: 'orbita', quadros: Array.from({ length: PASSOS_ORBITA }, (_, i) => ({ tomada: 'orbita', t: i / PASSOS_ORBITA })), l, a, n: N.orbita, tipo: 'orbita' });

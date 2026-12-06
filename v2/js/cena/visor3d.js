@@ -15,6 +15,25 @@
 //   reflexos o mesmo mapa de ambiente (PMREM). Como no acumulador, a parcela difusa dele fica desligada (patch abaixo):
 //            ela seria a mesma luz do céu contada duas vezes (e 3,2× mais forte, pela escala dos reflexos).
 //   saída    NeutralToneMapping, exposição do tema, degradê do fundo (cena.userData.fundo) e vinheta da pose.
+// Por que uma sonda e não a IBL difusa do mapa de ambiente: o mapa (luz.mjs) é 3,2× a radiância do céu e inclui o chão
+// no hemisfério de baixo (que já entra pela luz de retorno); a sonda usa exatamente a radiância que o acumulador amostra.
+//
+// Tempo real × pré-render (o que muda de propósito):
+//   - texturas: as MESMAS procedurais, pré-assadas em WebP por alta.mjs (inteiras no computador, meia resolução no
+//     celular), num arquivo só por resolução; sem o índice certo, são geradas aqui como no pré-render;
+//   - relevos periódicos dos mapas normais (telha, aletas, ripas) somem aos poucos quando a onda fica menor que ~2 px
+//     (o pré-render faz a média de 8–32 passadas por pixel; aqui viraria moiré);
+//   - resolução adaptativa: em movimento, se o aparelho não sustenta ~22 quadros/s, a densidade de pixels baixa (até
+//     45% da máxima); parado, o quadro é redesenhado na máxima (2 no computador, 1,5 no celular).
+//
+// Interface (ver o objeto `visor` no fim de criarVisor):
+//   criarVisor(container, { tema, formato, angulo, setor, estado, progresso }) → Promise<visor>  (após o 1º quadro)
+//   visor.modo = 'alta'; visor.angulo (0..1); mostrar(i); girarPara(t, { duracao }); carregarZona(); atualizarBase();
+//   irParaInicio({ duracao }); repouso(); destruir(); mostrarFinal(nome);
+//   tocarTomada(nome, { cancelar, setor, direto }) → 'fim' | 'cancelado' | 'reduzido' | 'direto' | 'sem-estudio' | 'sem-tomada'
+//   selecaoUnidades(bool); destacarUnidade(id | null); irParaUnidade(id, { cancelar }) → 'fim' | 'cancelado' | 'reduzido' | 'sem-unidade'
+//   evento 'unidade' no container: detail { id, bloco, apto, face, pavimento }
+//   extras: unidadeEm(x, y), projetarUnidade(id), escolherEm(x, y), aproximar(f), estado(), aoQuadro(fn), canvas
 import * as THREE from 'three';
 import * as texturas from './modelo/texturas.mjs';
 import { montarLuz } from './modelo/luz.mjs';
@@ -36,8 +55,8 @@ THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.
 export const PASSOS = 60; // vistas da órbita no modo leve (6° cada): mostrar(i) usa a mesma escala
 const DURACAO = { explorar: 6000, 'obras-revelar': 2500, chegada: 1400, ir: 1200, vista: 1100, estudio: 1250, fecho: 1300, unidade: 950, inicio: 800 };
 // Sonda do céu: fração da irradiância do céu sem oclusão que chega em média (o pré-render tem a oclusão de verdade).
-// Calibrada contra o pré-render (comparação pixel a pixel, scratchpad/alta/t3-calibrar.cjs): 0,9 minimiza a diferença
-// média nas vistas aérea e do Jurídico, nos dois temas (as vistas próximas pediriam ~0,8; a aérea, ~0,9).
+// Calibrada contra o pré-render (mesma câmera, comparação pixel a pixel com scripts/cena360/prova.mjs, n = 8): 0,9
+// minimiza a diferença média nas vistas aérea e do Jurídico, nos dois temas (as próximas pediriam ~0,8; a aérea, ~0,9).
 const CEU = { claro: 0.9, escuro: 0.9, estudio: 0.85 };
 // Reflexos: fator sobre o mapa de ambiente. No pré-render o céu amostrado também brilha no metal, mas com sombra;
 // medido, o fator 1 (o mesmo mapa, sem acréscimo) é o que mais se aproxima.
@@ -136,9 +155,17 @@ function suavizarOndas(mat, ondasPorRepeticao) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// downloads com progresso
+// downloads com progresso. O carregador do pacote (alta.mjs) já pode ter começado alguns deles, em paralelo com o
+// download deste motor: a resposta adiantada é usada uma vez, pela URL.
+function adiantado(url) {
+  const mapa = globalThis.__visor3dPre, href = String(url);
+  const p = mapa?.get(href);
+  if (!p) return null;
+  mapa.delete(href);
+  return p.then((r) => r ?? fetch(url));
+}
 async function baixar(url, aoBytes) {
-  const r = await fetch(url);
+  const r = await (adiantado(url) ?? fetch(url));
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
   if (!r.body?.getReader) { const b = await r.blob(); aoBytes?.(b.size); return b; }
   const leitor = r.body.getReader(), partes = [];
@@ -265,18 +292,21 @@ export async function criarVisor(container, o = {}) {
   const T0 = performance.now(), tempos = {};
   const marcar = (nome) => { tempos[nome] = Math.round(performance.now() - T0); };
   const pDados = baixar(new URL('../dados/condominio.json', base), contar).then((b) => b.text()).then(JSON.parse);
-  const pIndice = fetch(new URL('./tex/indice.json', base)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const urlIndice = new URL('./tex/indice.json', base);
+  const pIndice = (adiantado(urlIndice) ?? fetch(urlIndice)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const [dados, indice] = await Promise.all([pDados, pIndice]);
-  const coresOk = indice && indice.id === ALTA_ID && indice.cores === hash(JSON.stringify(coresDe(dados)));
+  const coresOk = !!indice?.pacotes && indice.id === ALTA_ID && indice.cores === hash(JSON.stringify(coresDe(dados)));
   const resolucao = celular ? 'meia' : 'cheia';
-  if (coresOk) total = baixados + indice.texturas.reduce((s, t) => s + t.mapas.reduce((u, m) => u + (m.bytes?.[resolucao] ?? 0), 0), 0);
+  const pacote = coresOk ? indice.pacotes?.[resolucao] : null;
+  if (pacote) total = baixados + pacote.bytes; // dados (já baixados) + pacote de texturas
   else console.info('[visor3d] sem texturas pré-assadas válidas para este pacote: gerando no navegador', indice ? '(índice de outro pacote ou outras cores)' : '');
 
   // 2) renderizador
   const canvas = document.createElement('canvas');
   canvas.className = 'visor3d';
   canvas.setAttribute('aria-hidden', 'true');
-  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;outline:none;-webkit-tap-highlight-color:transparent';
+  // invisível até o primeiro quadro: enquanto carrega, o quadro do modo leve continua à vista por baixo
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;outline:none;-webkit-tap-highlight-color:transparent;opacity:0';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance', stencil: false });
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -284,6 +314,7 @@ export async function criarVisor(container, o = {}) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.autoClear = false;
+  renderer.info.autoReset = false; // contagem por quadro inteiro (fundo + sombras + cena + vinheta)
   const prMax = Math.min(globalThis.devicePixelRatio || 1, celular ? 1.5 : 2);
   renderer.setPixelRatio(prMax);
   container.append(canvas);
@@ -317,12 +348,13 @@ export async function criarVisor(container, o = {}) {
     const fila = assado.fila; assado.fila = [];
     const arquivos = indice.texturas.flatMap((t) => t.mapas);
     if (fila.length && fila.length !== arquivos.length) console.warn('[visor3d] índice de texturas com', arquivos.length, 'mapas; a biblioteca pediu', fila.length);
-    pTexturas = Promise.all(fila.map(async (tex, k) => {
-      const m = arquivos[k];
+    // um arquivo com todos os mapas desta resolução; cada um é um pedaço [início, tamanho] dele
+    pTexturas = baixar(new URL(`./tex/${pacote.arquivo}`, base), contar).then((blob) => Promise.all(fila.map(async (tex, k) => {
+      const m = arquivos[k]?.[resolucao];
       if (!m) return;
-      const img = await carregarImagem(await baixar(new URL(`./tex/${m[resolucao]}`, base), contar));
-      tex.image = img; tex.needsUpdate = true;
-    }));
+      tex.image = await carregarImagem(blob.slice(m[0], m[0] + m[1], 'image/webp'));
+      tex.needsUpdate = true;
+    })));
   } else avancar(0.05);
   await new Promise((r) => setTimeout(r, 0));
   marcar('dados');
@@ -370,6 +402,7 @@ export async function criarVisor(container, o = {}) {
     if (dx || dy) camera.setViewOffset(W, H, dx * W, dy * H, W, H); else camera.clearViewOffset();
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     s.poseAtual = p;
+    s.mudou = performance.now();
   }
   function aplicarOcultos(lista) {
     const novos = new Set(s.ativa === 'condominio' ? (lista ?? []) : []);
@@ -395,6 +428,7 @@ export async function criarVisor(container, o = {}) {
     const cena = s.ativa === 'estudio' && s.estudio ? s.estudio.cena : s.cena;
     const luz = s.ativa === 'estudio' && s.estudio ? s.estudio.luz : s.luz;
     const p = s.poseAtual ?? {};
+    renderer.info.reset();
     const [fTopo, fBase] = cena.userData.fundo ?? luz.fundo ?? ['#000000', '#000000'];
     tela.fundo.uniforms.topo.value.copy(corFundo(fTopo)); tela.fundo.uniforms.base.value.copy(corFundo(fBase));
     tela.vinheta.uniforms.k.value = p.vinheta ?? 0.1;
@@ -415,12 +449,29 @@ export async function criarVisor(container, o = {}) {
     if (ativo()) s.raf = requestAnimationFrame(quadro);
     else if (s.anim && !s.tAnim) s.tAnim = setTimeout(() => { s.tAnim = 0; passoAnimacao(performance.now()); agendar(); }, 120); // aba oculta: a animação termina sem desenhar
   }
+  // Resolução adaptativa: em movimento (animação, arrasto), se o aparelho não sustenta ~22 quadros/s, a densidade de
+  // pixels baixa aos poucos (até 45% da máxima); parado, o quadro é sempre redesenhado na resolução máxima.
+  const PR = { max: prMax, min: Math.max(0.5, prMax * 0.45), mov: prMax, ema: 0, ultimo: 0 };
+  const aplicarPR = (pr) => { if (Math.abs(renderer.getPixelRatio() - pr) > 0.01) renderer.setPixelRatio(pr); };
   function quadro(agora) {
     s.raf = 0;
     if (!ativo()) { agendar(); return; }
     passoAnimacao(agora);
     if (s.sujo) {
       s.sujo = false;
+      const movendo = !!s.anim || s.arrastando || agora - (s.mudou ?? -1e9) < 350;
+      if (movendo) {
+        const dt = PR.ultimo ? agora - PR.ultimo : 0;
+        if (dt > 0 && dt < 1500) {
+          PR.ema = PR.ema ? PR.ema * 0.6 + dt * 0.4 : dt;
+          if (PR.ema > 45 && PR.mov > PR.min) PR.mov = Math.max(PR.min, PR.mov * 0.8);
+          else if (PR.ema < 24 && PR.mov < PR.max) PR.mov = Math.min(PR.max, PR.mov * 1.1);
+        }
+        PR.ultimo = agora;
+        aplicarPR(PR.mov);
+        clearTimeout(s.tRepouso);
+        s.tRepouso = setTimeout(() => { s.tRepouso = 0; pedir(); }, 260); // parado: um quadro na resolução máxima
+      } else { PR.ultimo = 0; PR.ema = 0; aplicarPR(PR.max); }
       const t0 = performance.now();
       desenhar();
       s.ultimoQuadro = performance.now() - t0;
@@ -724,8 +775,8 @@ export async function criarVisor(container, o = {}) {
   }
 
   // ---------------------------------------------------------------------------------------------------------------
-  // gestos: arrastar gira a órbita (largura do palco ≈ 216°, como a VistaLeve); pinça e Ctrl/⌘+roda aproximam (a
-  // roda sozinha continua rolando a página); dois dedos ou botão direito/Shift deslocam; toque escolhe a unidade.
+  // gestos: arrastar gira a órbita (largura do palco ≈ 216°, como a VistaLeve); pinça e roda aproximam (com a página
+  // rolável, Ctrl/⌘ + roda); dois dedos ou botão direito/Shift deslocam (com limites); toque escolhe a unidade.
   // Ouve no canvas e também no palco (pai), porque a camada de toque do app (.palco-toque) fica por cima do canvas:
   // ali o giro de um dedo continua com o app (mostrar()), e o visor só trata pinça, roda e toque.
   const alvoEventos = container.parentElement ?? container;
@@ -753,6 +804,7 @@ export async function criarVisor(container, o = {}) {
     toque = ponteiros.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId } : null;
     if (ponteiros.size === 2) {
       const [a, b] = [...ponteiros.values()];
+      s.arrastando = true;
       gesto = { tipo: 'pinca', d0: Math.hypot(a.x - b.x, a.y - b.y), z0: s.ajuste.zoom, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
     } else if (e.target === canvas) {
       const desloca = e.button === 2 || e.shiftKey || (s.base.tipo !== 'orbita' && s.ajuste.zoom < 0.98);
@@ -775,7 +827,7 @@ export async function criarVisor(container, o = {}) {
     if (e.pointerId !== gesto.id) return;
     const dx = e.clientX - gesto.x, dy = e.clientY - gesto.y;
     if (!gesto.moveu && Math.hypot(dx, dy) < 6) return;
-    if (!gesto.moveu) { gesto.moveu = true; canvas.setPointerCapture?.(e.pointerId); }
+    if (!gesto.moveu) { gesto.moveu = true; s.arrastando = true; canvas.setPointerCapture?.(e.pointerId); }
     if (gesto.tipo === 'giro') {
       if (!(s.base.tipo === 'orbita' || s.base.tipo === 'fixa') && s.ativa !== 'condominio') return;
       const t = gesto.t0 - (dx / Math.max(320, canvas.clientWidth)) * 0.6;
@@ -792,10 +844,13 @@ export async function criarVisor(container, o = {}) {
     if (e.type === 'pointerup' && toque && toque.id === e.pointerId && performance.now() - toque.t < 650 && s.selecao) escolherEm(e.clientX, e.clientY);
     toque = null;
     if (ponteiros.size < 2 && gesto?.tipo === 'pinca') gesto = null;
-    if (!ponteiros.size) gesto = null;
+    if (!ponteiros.size) { gesto = null; if (s.arrastando) { s.arrastando = false; pedir(); } }
   }
   function aoRolar(e) {
-    if (!nossoAlvo(e) || !(e.ctrlKey || e.metaKey)) return; // roda sozinha = rolagem da página
+    // A roda aproxima quando a página não rola; se ela rola, a roda continua rolando a página e quem aproxima é
+    // Ctrl/⌘ + roda (é também o que a pinça do trackpad envia).
+    const rola = (document.scrollingElement?.scrollHeight ?? 0) > innerHeight + 4;
+    if (!nossoAlvo(e) || (rola && !(e.ctrlKey || e.metaKey))) return;
     e.preventDefault();
     ajustar(() => { s.ajuste.zoom *= Math.exp(e.deltaY * 0.0025); limitarAjuste(); });
   }
@@ -873,7 +928,10 @@ export async function criarVisor(container, o = {}) {
   avancar(0.95);
   if (ESTUDIOS.has(setorInicial)) await tomadaEstudio(setorInicial, undefined, { direto: true });
   desenhar(); s.sujo = false;
+  canvas.style.transition = movimentoReduzido() ? '' : 'opacity .25s ease';
+  canvas.style.opacity = '1';
   marcar('primeiroQuadro');
+  globalThis.__visor3dPre?.clear(); // respostas adiantadas que sobraram (ex.: índice de outro pacote)
   await new Promise((r) => requestAnimationFrame(() => r()));
   avancar(1);
 
@@ -901,7 +959,7 @@ export async function criarVisor(container, o = {}) {
     /** Diagnóstico (testes e medições). */
     estado: () => ({ tema: s.tema, formato: s.formato, cena: s.ativa, base: s.base.tipo === 'fixa' ? 'fixa' : s.base.tipo, tomada: s.base.nome ?? s.base.setor ?? null,
       t: s.base.t ?? null, zoom: s.ajuste.zoom, quadros: s.quadros, ultimoQuadroMs: s.ultimoQuadro, animando: !!s.anim, ocultos: [...s.ocultos],
-      destaque: s.destaque, selecao: s.selecao, pixelRatio: renderer.getPixelRatio(), tamanho: [W, H], texturasPreAssadas: !!coresOk, tempos,
+      destaque: s.destaque, selecao: s.selecao, pixelRatio: renderer.getPixelRatio(), pixelRatioMovimento: +PR.mov.toFixed(2), tamanho: [W, H], texturasPreAssadas: !!coresOk, tempos,
       memoria: { ...renderer.info.memory }, desenho: { ...renderer.info.render }, programas: renderer.info.programs?.length ?? null }),
     /** Diagnóstico e calibração (testes): internos do visor. Não faz parte da interface do app. */
     get _interno() { return { s, renderer, camera, pedir, AJUSTE, recalibrar() {
@@ -914,7 +972,7 @@ export async function criarVisor(container, o = {}) {
       if (s.destruido) return;
       cancelarAnimacao('cancelado');
       s.destruido = true;
-      cancelAnimationFrame(s.raf); clearTimeout(s.tAnim);
+      cancelAnimationFrame(s.raf); clearTimeout(s.tAnim); clearTimeout(s.tRepouso);
       obsTamanho.disconnect(); obsVisivel.disconnect(); obsFilhos.disconnect();
       document.removeEventListener('visibilitychange', aoVisibilidade);
       alvoEventos.removeEventListener('pointerdown', aoBaixar); alvoEventos.removeEventListener('pointermove', aoMover);

@@ -168,7 +168,13 @@ export function montarComuns(dados, relevo, m) {
       pecas.add('reboco', pintarGeo(g, lin(COR.bege)));
     }
     vao(pecas, 'veneziana', [7.4, -112.77], [0.14, -114.56], 2.6, 1.6, y0 + 0.02, 2.1, poli);
-    cobertura.push({ zona: 'áreas técnicas', id: 'lixo', ids: ['edif_lixo'], nome: 'Abrigo de lixo (trapézio; 3,60 = 2,70 + telhado em 2 águas)', status: 'confirmado', fonte: 'F01 + F08', obs: 'inclinação 17 % adotada (F08: 15 a 17 %); porta veneziana para o nicho (FOT)' });
+    // porta "Lixeira" para dentro do lote, na face leste junto à ponta sul, e um contêiner ao lado (FOT IMG_6712;
+    // a planta do executivo de 2021 também põe uma porta nessa face)
+    vao(pecas, 'veneziana', [7.4, -108.35], [7.4, -112.77], 1.15, 0.9, y0 + 0.02, 2.1, poli);
+    const yCt = plano.nivelEm(8.25, -108.75);
+    pecas.add('conteiner', caixaEixo(8.25, yCt + 0.2, -108.75, 1.05, 1.05, 1.3, 0), caixaEixo(8.25, yCt + 1.25, -108.75, 1.12, 0.08, 1.36, 0));
+    for (const [dx, dz] of [[-0.4, -0.5], [0.4, -0.5], [-0.4, 0.5], [0.4, 0.5]]) pecas.add('borracha', cilindro(8.25 + dx, yCt, -108.75 + dz, 0.1, 0.2, 8));
+    cobertura.push({ zona: 'áreas técnicas', id: 'lixo', ids: ['edif_lixo'], nome: 'Abrigo de lixo (trapézio; 3,60 = 2,70 + telhado em 2 águas)', status: 'confirmado', fonte: 'F01 + F08', obs: 'inclinação 17 % adotada (F08: 15 a 17 %); porta para o nicho (F01) e porta "Lixeira" na face leste com um contêiner ao lado (FOT IMG_6712, posição estimada)' });
   }
   // nicho externo dos contêineres (F01, provisório) e contêineres verdes de 1000 L (FOT)
   const ni = E('nicho_lixo');

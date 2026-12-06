@@ -13,19 +13,6 @@ import { planoDoChao, eixoFrente, DESNIVEL, AVENIDA } from './chao.mjs';
 
 const CENTRO = [44.3, -55];
 
-/** Cor por vértice com variação de tom em torno de `base` (sRGB), por triângulo. */
-export function pintar(g, base, rnd, faixa = 0.35) {
-  if (!g) return g;
-  const p = g.attributes.position, c = new Float32Array(p.count * 3), cor = new THREE.Color();
-  for (let i = 0; i < p.count; i += 3) {
-    const t = 0.75 + rnd() * faixa;
-    cor.set(base).multiplyScalar(t);
-    for (let k = 0; k < 3 && i + k < p.count; k++) c.set([cor.r, cor.g, cor.b], (i + k) * 3);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  return g;
-}
-
 /** Tinge uma geometria inteira com uma cor (sRGB) multiplicada por `k`. */
 const tingir = (g, hex, k = 1) => pintarGeo(g, lin(hex).map((v) => v * k));
 
@@ -88,11 +75,40 @@ function palmeira(x, y, z, altura, rnd, { folhas = 15, comp = 3.6, estipe = 0.22
   return { tronco, solido, frondes };
 }
 
+/**
+ * Palmeira-leque (FOT IMG_6712, junto ao bicicletário): estipe fibroso, coroa de folhas em leque sobre pecíolos e a
+ * "saia" de folhas secas pendentes logo abaixo da coroa.
+ */
+function palmeiraLeque(x, y, z, altura, rnd, { folhas = 16, estipe = 0.2 } = {}) {
+  const tronco = [], solido = [], leques = [];
+  const t = new THREE.CylinderGeometry(estipe * 0.85, estipe * 1.1, altura, 9, 1); t.translate(x, y + altura / 2, z); tronco.push(t.toNonIndexed());
+  const topo = [x, y + altura, z];
+  const leque = (az, el, lp, cor, k) => {
+    const d = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+    const base = new THREE.Vector3(...topo).addScaledVector(d, lp);
+    if (lp > 0.05) solido.push(tingir(tubo(topo, base.toArray(), 0.02, 4), '#7d8450'));
+    const dir = d.clone().lerp(new THREE.Vector3(0, 1, 0), el > 0 ? 0.3 : 0).normalize();
+    // lâmina girada ~55° em torno do pecíolo: o leque fica de pé visto de lado, e não como guarda-chuva
+    const l0 = new THREE.Vector3(-Math.sin(az), 0, Math.cos(az)), lado = l0.clone().multiplyScalar(0.57).addScaledVector(new THREE.Vector3().crossVectors(dir, l0), 0.82).normalize();
+    const L = 1.25 * k, W = 0.65 * k;
+    const P = (s, t2) => base.clone().addScaledVector(lado, s * W).addScaledVector(dir, t2 * L);
+    const q = [P(-1, -0.08), P(1, -0.08), P(1, 0.92), P(-1, 0.92)];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([...q[0].toArray(), ...q[1].toArray(), ...q[2].toArray(), ...q[0].toArray(), ...q[2].toArray(), ...q[3].toArray()], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1], 2));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(6).fill(0).flatMap(() => d.clone().add(new THREE.Vector3(0, 0.8, 0)).normalize().toArray()), 3));
+    leques.push(tingir(g, cor, 0.85 + rnd() * 0.3));
+  };
+  for (let f = 0; f < folhas; f++) leque(f * 2.4 + rnd() * 0.3, 1.25 - 1.45 * (f / folhas) + (rnd() - 0.5) * 0.2, 0.9 + rnd() * 0.5, '#ffffff', 0.9 + rnd() * 0.25);
+  for (let f = 0; f < 8; f++) leque(f * 0.785 + rnd() * 0.3, -1.35, 0.05, '#a07a4c', 0.85); // saia seca
+  return { tronco, solido, leques };
+}
+
 /** Cartões de folhagem (textura recortada) espalhados num elipsoide, com normais "esféricas" para sombrear como volume. */
 function cartoes(c, rx, ry, n, tam, rnd, cor = '#ffffff') {
   const out = [];
   for (let i = 0; i < n; i++) {
-    const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = 0.55 + 0.4 * Math.cbrt(rnd()), s = Math.sqrt(1 - u * u);
+    const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = 0.62 + 0.38 * Math.cbrt(rnd()), s = Math.sqrt(1 - u * u);
     const p = new THREE.Vector3(c[0] + Math.cos(a) * s * rx * r, c[1] + u * ry * r, c[2] + Math.sin(a) * s * rx * r);
     const l = tam * (0.8 + rnd() * 0.4), g = new THREE.PlaneGeometry(l, l);
     // cartão voltado para fora (como escama de folhagem na superfície da copa), com giro e inclinação aleatórios: de
@@ -149,7 +165,7 @@ export function montarPaisagismo(dados, relevo, m) {
   const pecas = new Pecas('paisagismo');
   if (!m.folhaPalmeira) { m.folhaPalmeira = Object.assign(m.folha.clone(), { side: THREE.DoubleSide, name: 'folhaPalmeira' }); m.folhaPalmeira.color.set('#ffffff'); }
   m.estipe ??= new THREE.MeshStandardMaterial({ color: '#a39d92', roughness: 0.85, envMap: m.folha.envMap, name: 'estipe' });
-  if (!m.miolo) { m.miolo = m.folha.clone(); m.miolo.color.set('#ffffff'); m.miolo.name = 'miolo'; }
+  if (!m.miolo) { m.miolo = m.folha.clone(); m.miolo.color.set('#ffffff'); m.miolo.roughness = 1; m.miolo.name = 'miolo'; }
   const addPalmeira = (x, z, h, opc) => {
     const p = palmeira(x, nv(x, z) - 0.05, z, h, rnd, opc);
     estipes.push(...p.tronco);
@@ -165,6 +181,12 @@ export function montarPaisagismo(dados, relevo, m) {
   for (const [x, z] of [[71.6, -67.4], [78.3, -67.2], [69.2, -71.0], [69.0, -86.5]]) {
     addPalmeira(x, z, 1.1 + rnd() * 0.5, { folhas: 11, comp: 1.8 + rnd() * 0.4, estipe: 0.07, palmito: 0.5, larg: 0.6 });
   }
+  // palmeiras-leque no jardim entre o bicicletário e o muro frontal (FOT IMG_6712: duas, de estipe alto, com saia seca)
+  for (const [x, z, h] of [[18.0, -111.0, 7.2], [21.6, -110.7, 8.4]]) {
+    const p = palmeiraLeque(x, nv(x, z) - 0.05, z, h, rnd);
+    estipes.push(...p.tronco); pecas.add('miolo', ...p.solido); pecas.add('leque', ...p.leques);
+  }
+  cobertura.push({ zona: 'paisagismo', id: 'palmeiras-leque', nome: 'Palmeiras-leque no jardim junto ao bicicletário (2)', status: 'provisorio', fonte: 'FOT (01/IMG_6712)', obs: 'posição no jardim da F01 (verde_06) e altura estimadas pela foto; espécie identificada visualmente' });
   cobertura.push({ zona: 'paisagismo', id: 'palmeiras-lazer', nome: 'Palmeiras-imperiais junto à piscina (2) e palmeiras jovens no gramado do lazer (4)', status: 'provisorio', fonte: 'FOT (04/20230928_112538, 03/20230929-150519)', obs: 'posições e alturas estimadas pelas fotos; espécie identificada visualmente; a F01 não desenha vegetação' });
 
   // palmeiras-imperiais no canteiro central da avenida (FOT DJI_0569): visíveis a partir de ~15 m à esquerda da entrada
@@ -202,7 +224,7 @@ export function montarPaisagismo(dados, relevo, m) {
           const o = 0.55 * lado, x = a[0] + u[0] * s - u[1] * o, z = a[1] + u[1] * s + u[0] * o, p = plano.achar(x, z);
           if (!p || !['verde_00', 'verde_03'].includes(p.id)) continue; // só nos jardins do lado de fora (F01)
           const y = nv(x, z), h = 1.3 + rnd() * 0.4;
-          const ar = arbusto(x, y, z, h, 0.3, rnd, { cartoesN: 16, tam: 0.3, cor: '#2f4a26' });
+          const ar = arbusto(x, y, z, h, 0.3, rnd, { cartoesN: 26, tam: 0.34, cor: '#22351b' });
           pecas.add('miolo', ar.miolo); pecas.add('ramoFino', ...ar.folhas); nPodo++;
           if (rnd() < 0.5) { const xc = x - u[1] * o * 0.9, zc = z + u[0] * o * 0.9; cordilines.push(...touceira(xc, nv(xc, zc), zc, 0.7, rnd, 7)); }
         }
@@ -240,12 +262,12 @@ export function montarPaisagismo(dados, relevo, m) {
 
   // postes baixos pretos com globo branco (FOT IMG_6712, aérea do apoio) nos passeios do lazer — posições estimadas
   const postes = [], globos = [];
-  for (const [x, z] of [[66.6, -86.6], [66.6, -94.7], [72.6, -95.6], [72.2, -66.6], [68.2, -66.0], [57.8, -86.0]]) {
+  for (const [x, z] of [[66.6, -86.6], [66.6, -94.7], [72.6, -95.6], [72.2, -66.6], [68.2, -66.0], [57.8, -86.0], [15.2, -106.2], [25.9, -110.4]]) {
     const y = nv(x, z);
     postes.push(caixaEixo(x, y, z, 0.3, 0.06, 0.3, 0), cilindro(x, y, z, 0.04, 2.6, 8));
     const g = new THREE.SphereGeometry(0.18, 12, 8); g.translate(x, y + 2.75, z); globos.push(g.toNonIndexed());
   }
-  cobertura.push({ zona: 'paisagismo', id: 'postes-globo', nome: 'Postes baixos pretos com globo nos passeios do lazer', status: 'provisorio', fonte: 'FOT (IMG_6712; 03/20230929-150519)', obs: 'quantidade e posições estimadas' });
+  cobertura.push({ zona: 'paisagismo', id: 'postes-globo', nome: 'Postes baixos pretos com globo nos passeios do lazer (6) e no bicicletário (2)', status: 'provisorio', fonte: 'FOT (IMG_6712; 03/20230929-150519)', obs: 'quantidade e posições estimadas' });
 
   // canteiro central do estacionamento (FOT 01/20230928_122704): faixa de grama com guias entre as duas fileiras do
   // bloco central e postes galvanizados de braço duplo. Ausente da F01 (vagas de 4,50 encostadas): provisório.
@@ -275,7 +297,7 @@ export function montarPaisagismo(dados, relevo, m) {
   if (gm) grupo.add(malha(gm, m.folhaPalmeira, 'vegetacao-touceiras', { sombra: false }));
   pecas.add('pretoFosco', ...postes);
   pecas.add('globo', ...globos);
-  pecas.montar(grupo, m, { nomes: { fronde: 'vegetacao-palmeiras', ramo: 'vegetacao-copas', ramoFino: 'vegetacao-arbustos', miolo: 'vegetacao-miolos', pretoFosco: 'postes-baixos', globo: 'postes-globos', galvanizado: 'postes-galvanizados', guia: 'canteiro-central-guias', grama: 'canteiro-central-grama' } });
+  pecas.montar(grupo, m, { nomes: { leque: 'vegetacao-palmeiras-leque', fronde: 'vegetacao-palmeiras', ramo: 'vegetacao-copas', ramoFino: 'vegetacao-arbustos', miolo: 'vegetacao-miolos', pretoFosco: 'postes-baixos', globo: 'postes-globos', galvanizado: 'postes-galvanizados', guia: 'canteiro-central-guias', grama: 'canteiro-central-grama' } });
   return { grupo, cobertura };
 }
 

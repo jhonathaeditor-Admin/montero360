@@ -8,7 +8,7 @@
 // na escala real (milímetros a centímetros); a variação de grande escala (manchas, remendos, partes secas) vem de uma
 // segunda textura amostrada em outra escala no próprio shader (`variacao`), para a repetição não aparecer de longe.
 import * as THREE from 'three';
-import { conjunto, fbm, misturar, worley, hash2, texturaEscalar, texFronde, texRamo } from './texturas.mjs';
+import { conjunto, fbm, misturar, worley, hash2, texturaEscalar, texFronde, texRamo, texLeque } from './texturas.mjs';
 
 const C = (h) => new THREE.Color(h);
 const L = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }; // sRGB → linear
@@ -360,6 +360,7 @@ export function biblioteca(cores, ambiente) {
     // folhagem procedural recortada por alfa (frondes de palmeira, cartões das copas jovens e dos arbustos), tingida
     // pela cor por vértice; o recorte vale também para a sombra (o mapa de sombra respeita map + alphaTest)
     fronde: std({ map: texFronde(5), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.72, vertexColors: true }),
+    leque: std({ map: texLeque(7), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.7, vertexColors: true }),
     ramo: std({ map: texRamo(9), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true }),
     ramoFino: std({ map: texRamo(13, { folhas: 420, comp: [14, 22], larg: [5, 7], cores: [[46, 74, 34], [58, 88, 40], [38, 62, 30]] }), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true }),
     // sombra de contato (oclusão fina junto a meios-fios, muros e paredes, abaixo da resolução do mapa de sombra)

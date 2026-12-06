@@ -4,6 +4,8 @@
 // rampas, guias rebaixadas nos acessos de veículos. Fora do lote, o que a F01 desenha (passeio em faixas 0,70 / 1,50 /
 // 1,20 gramada / 0,50 e meio-fio) vale na frente do lote; além dele, as ruas continuam procedurais (largura provisória)
 // e se dissolvem no fundo limpo do tema, junto com o chão neutro do entorno (sem inventar vizinhos).
+// Ao pé de cada meio-fio e degrau, uma faixa estreita de sombra de contato (malhas.Sombras): recurso de imagem para a
+// oclusão de 15 cm que o mapa de sombra não resolve — não é elemento físico e não entra no mapa de cobertura.
 import * as THREE from 'three';
 import { drapear, juntar, malha, dentro } from './geo.mjs';
 import { Construtor, Pecas, Sombras, areaPoli, drapearGrade } from './malhas.mjs';
@@ -371,7 +373,6 @@ export function montarTerreno(dados, relevo, m) {
 
   const ms = sombras.malha(m, 'piso-sombra-contato');
   if (ms) grupo.add(ms);
-  cobertura.push({ zona: 'circulação', id: 'sombra-contato', nome: 'Sombra de contato junto a meios-fios e degraus', status: 'provisorio', fonte: '—', obs: 'recurso de imagem (oclusão fina abaixo da resolução do mapa de sombra), não é elemento físico' });
   grupo.add(ruas(dados, relevo, m));
   cobertura.push({ zona: 'circulação', id: 'passeio-publico', nome: 'Passeios públicos na frente do lote (faixas 0,70 / 1,50 / 1,20 gramada / 0,50 e meio-fio)', status: 'confirmado', fonte: 'F01', obs: 'acabamento FOT (concreto cinza, faixa de grama)' },
     { zona: 'circulação', id: 'ruas', nome: 'Leito das ruas e passeios além da F01', status: 'provisorio', fonte: 'FOT (aspecto: DJI_0569, 01/20230928_123115, 02/DJI_0660)', ids: ['ext_rua_av', 'ext_rua_ra'],

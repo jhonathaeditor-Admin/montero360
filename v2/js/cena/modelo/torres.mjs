@@ -249,7 +249,7 @@ export function montarTorres(dados, relevo, m) {
   }
   grupo.updateMatrixWorld(true);
   const unidades = regioesDasUnidades(dados);
-  const c = (id, nome, status, fonte, obs = '') => ({ id, nome, status, fonte, obs });
+  const c = (id, nome, status, fonte, obs = '') => ({ id, nome, status, fonte, obs, zona: 'blocos', ids: ['edif_T1', 'edif_T2', 'edif_T3', 'edif_T4'] });
   return {
     grupo, torres, unidades,
     cobertura: [

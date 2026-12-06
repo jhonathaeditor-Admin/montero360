@@ -1,12 +1,14 @@
-// MANUTENÇÕES — conjunto de ferramenta e fixação sobre um trecho do perfil I da cobertura das vagas.
+// MANUTENÇÕES — conjunto de ferramenta e fixação sobre uma barra do perfil I da cobertura das vagas.
 // O perfil é o MESMO da viga das garagens (modelo/garagens.mjs: perfilI(0,15; 0,10; 0,012; 0,008), chanfro 0,006) e
 // o material reproduz o `aco` da biblioteca (tinta sobre aço, cor `estrutura` das fotos 2023, rugosidade 0,45,
 // metalicidade 0,5), inclusive nas faces de corte (a viga real também é pintada na ponta).
 //
-// Peça (coordenadas locais do grupo, metros): perfil deitado sobre a aba inferior, eixo em X, de −L/2 a +L/2; alma
-// em z = 0; aba superior de y = 0,138 a 0,150. Os dois parafusos M16 atravessam a aba superior do lado de TRÁS da
-// alma (z < 0) e a chave combinada 24 mm abraça a porca da frente com o cabo sobrando para trás: a ponta +X e o lado
-// da frente (+Z) ficam limpos, como a viga em balanço das garagens.
+// Peça (coordenadas locais do grupo, metros): barra de perfil de 2 m deitada sobre a aba inferior, eixo em X, da
+// ponta de trás (x = 0,18 − 2) até a ponta +X (x = 0,18), que é a protagonista; alma em z = 0; aba superior de
+// y = 0,138 a 0,150. Os dois parafusos M16 atravessam a aba superior do lado −Z da alma, a 18 e 28 cm da ponta, e a
+// chave combinada 24 mm abraça o primeiro com o cabo para trás e para fora (−X, −Z): a ponta +X e o lado +Z ficam
+// limpos, como a viga em balanço das garagens. A barra é longa para que, no close final, ela saia do quadro como a
+// viga real (no 16:9 inclusive).
 //
 // Fecho (passagem Manutenções → Obras): a peça sobe do piso e assume o caimento da viga real (3,08°, ponta +X para
 // baixo), a luz principal gira para a direção do sol relativa à viga e a câmera desce até o close da ponta. O quadro
@@ -21,10 +23,12 @@ import { AREA, enquadrar, poseDeChaves, profundidade, janela, suave5, mix, rad, 
 // Cor de reserva da estrutura metálica; a cor usada vem de `cores.estrutura` do condomínio (modelo/condominio.mjs).
 const COR_ESTRUTURA = '#a7adb3';
 const PERFIL = { altura: 0.15, largura: 0.1, aba: 0.012, alma: 0.008, chanfro: 0.006 };
-const L = 0.36;                 // comprimento do trecho de perfil (m)
+const L = 2.0;                  // comprimento da barra de perfil (m)
+const X_PONTA = 0.18;           // ponta +X (a origem do grupo fica junto dos parafusos)
+const X_MEIO = X_PONTA - L / 2;
 const GIRO = rad(-120);         // giro em torno de Y: a ponta +X aponta para a frente-esquerda (azimute −30°), a face
                                 // da ponta pega a luz principal e o cabo da chave fica de través para a câmera
-const PARAFUSOS = [{ x: 0.0, z: -0.028 }, { x: -0.1, z: -0.028 }]; // atrás da alma; o primeiro leva a chave
+const PARAFUSOS = [{ x: 0.0, z: -0.028 }, { x: -0.1, z: -0.028 }]; // lado −Z da alma; o primeiro leva a chave
 const Y_ABA = PERFIL.altura;    // face de cima da aba superior
 const ARRUELA = 0.003, PORCA = 0.013;
 const PSI_REPOUSO = -30;        // cabo da chave: para −X, girado para −Z (sobra para fora da aba de trás)
@@ -52,18 +56,17 @@ const REL = {
   sol: { claro: naBase(v3(OBRAS.sol.claro)), escuro: naBase(v3(OBRAS.sol.escuro)) },
 };
 // Na peça (local, antes do caimento), a mesma base é (+X, +Y, +Z) com origem no centro da face da ponta +X.
-const PONTA = [L / 2, PERFIL.altura / 2, 0];
+const PONTA = [X_PONTA, PERFIL.altura / 2, 0];
 const naPeca = (r) => [PONTA[0] + r[0], PONTA[1] + r[1], PONTA[2] + r[2]];
 
 export const ESTUDIO = {
   chave: { az: -42, el: 50, disco: 0.06 },
   recorte: { az: 98, el: 22 },     // por trás e à direita: desenha a alma e a aba do lado da câmera do repouso
-  ciclorama: { fundo: -0.95, raio: 0.6, largura: 6, altura: 3, frente: 3 },
-  centro: new THREE.Vector3(0, 0.08, 0), raio: 0.42,
-  brilho: [-0.3, 0, -0.5],
+  ciclorama: { fundo: -2.9, raio: 0.8, largura: 60, altura: 14, frente: 3 }, // largo e alto: o close final olha de lado
+  centro: new THREE.Vector3(0.15, 0.08, -0.25), raio: 0.9,
+  brilho: [0.2, 0, -1.2],
   ajustes: {},
 };
-export const SOMBRA = { centro: new THREE.Vector3(0, 0.08, 0), raio: 0.42 };
 
 // Transformação da peça no instante t: no fecho ela sobe e assume o caimento da viga; na chegada fica no piso.
 function estadoPeca(t, variante) {
@@ -76,13 +79,15 @@ function matrizPeca({ subida, incl }) {
 const MATRIZ_REPOUSO = matrizPeca(estadoPeca(0));
 const MATRIZ_FINAL = matrizPeca(estadoPeca(1, 'fecho'));
 const mundo = (p, M = MATRIZ_REPOUSO) => v3(p).applyMatrix4(M).toArray();
+export const SOMBRA = { centro: v3(mundo([X_MEIO, 0.08, 0])), raio: 1.1 }; // a barra inteira e a chave
 
 // --- materiais ----------------------------------------------------------------------------------------------------
-function materiais(ambiente, cores) {
+function materiais(ambiente, cores, tema) {
   return {
     // `aco` da biblioteca do condomínio (modelo/materiais.mjs): mesmos parâmetros, para o reflexo casar no corte.
     aco: new THREE.MeshStandardMaterial({ name: 'aco', color: cores.estrutura ?? COR_ESTRUTURA, roughness: 0.45, metalness: 0.5, envMap: ambiente }),
-    cromo: new THREE.MeshStandardMaterial({ name: 'cromo', color: '#dfe2e6', roughness: 0.1, metalness: 1, envMap: ambiente, envMapIntensity: 0.8 }),
+    // no escuro o cromo reflete um estúdio quase preto: mais reflexo para a chave não virar silhueta
+    cromo: new THREE.MeshStandardMaterial({ name: 'cromo', color: '#dfe2e6', roughness: 0.1, metalness: 1, envMap: ambiente, envMapIntensity: tema === 'escuro' ? 1.7 : 0.8 }),
     zinco: new THREE.MeshStandardMaterial({ name: 'zinco', color: '#c7cdd3', roughness: 0.3, metalness: 1, envMap: ambiente }),
     rosca: new THREE.MeshStandardMaterial({ name: 'zinco-rosca', color: '#bfc5cb', roughness: 0.36, metalness: 1, envMap: ambiente }),
   };
@@ -93,7 +98,7 @@ function trechoPerfil(m) {
   const { altura, largura, aba, alma, chanfro } = PERFIL;
   const g = new THREE.ExtrudeGeometry(perfilI(altura, largura, aba, alma, chanfro), { depth: L, bevelEnabled: false, steps: 1 });
   g.rotateY(Math.PI / 2);           // extrusão (+Z) vira +X; largura da aba em Z
-  g.translate(-L / 2, altura / 2, 0);
+  g.translate(X_PONTA - L, altura / 2, 0);
   const malha = new THREE.Mesh(g, m.aco);
   malha.name = 'perfil-I'; malha.castShadow = true; malha.receiveShadow = true;
   return malha;
@@ -114,7 +119,7 @@ function conjuntoParafuso(m) {
 }
 
 export function montar({ tema, set, cores = {} }) {
-  const m = materiais(set.ambiente, cores);
+  const m = materiais(set.ambiente, cores, tema);
   const grupo = new THREE.Group(); grupo.name = 'estudio-manutencoes';
   const peca = new THREE.Group(); peca.name = 'peca';
   grupo.add(peca);
@@ -138,13 +143,29 @@ export function montar({ tema, set, cores = {} }) {
 
   // luz: no fecho a principal gira até a direção do sol do close real, relativa à ponta da viga
   const L0 = { dir: set.luz.dSol.clone(), sol: set.luz.sol.intensity, cor: set.luz.sol.color.clone(), recorte: set.luz.recorte.intensity, retorno: set.luz.retorno.intensity };
-  // preenchimento (céu do estúdio) com fator: no close final ele baixa, como a sombra azulada sob a viga real
+  // preenchimento (céu do estúdio) com fator: no close final do tema claro ele baixa (a sombra sob a aba fica funda
+  // como a da viga real); no escuro ele sobe (o céu do anoitecer clareia a viga real por baixo)
   const radiancia = set.luz.radiancia;
   let fatorCeu = 1;
   set.luz.radiancia = (d) => radiancia(d).multiplyScalar(fatorCeu);
   const dFinal = v3(REL.sol[tema] ?? REL.sol.claro).transformDirection(MATRIZ_FINAL);
   const corFinal = new THREE.Color(tema === 'escuro' ? '#ffc79a' : '#fff3e2'); // tom do sol de luz.mjs (escuro: amaciado)
   const forcaFinal = tema === 'escuro' ? 3.2 : 3.3;
+
+  // fundo do close final: poça de luz macia na parede do ciclorama atrás da seção (o céu claro / azul do close real
+  // fica atrás da viga; aqui o fundo infinito ganha valor no mesmo lugar). Fora do cone a peça não é atingida.
+  const cf = cameraFinal(), eixo = v3(cf.alvo).sub(v3(cf.pos));
+  const naParede = v3(cf.pos).addScaledVector(eixo, (ESTUDIO.ciclorama.fundo - cf.pos[2]) / eixo.z).add(v3([0, 0.3, 0]));
+  const fundoFecho = new THREE.SpotLight(tema === 'escuro' ? set.corSetor : '#ffffff', 0, 0, rad(48), 1, 0);
+  fundoFecho.name = 'fundo-fecho'; fundoFecho.castShadow = false;
+  fundoFecho.position.copy(naParede).add(v3([-0.2, 1.3, 1.5])); fundoFecho.target.position.copy(naParede);
+  grupo.add(fundoFecho, fundoFecho.target);
+  const FUNDO = tema === 'escuro' ? { forca: 14, ceu: 2.2, ponta: 1.1 } : { forca: 2.6, ceu: 0.55, ponta: 0 };
+  // tema escuro: no close real a face da ponta fica azulada (céu do anoitecer); aqui, a cor do setor rebatida nela
+  const luzPonta = new THREE.DirectionalLight(set.corSetor, 0);
+  luzPonta.name = 'ponta-fecho'; luzPonta.castShadow = false;
+  luzPonta.position.copy(v3(naPeca([0.9, 0.35, -0.45])).applyMatrix4(MATRIZ_FINAL)); luzPonta.target.position.copy(v3(PONTA).applyMatrix4(MATRIZ_FINAL));
+  grupo.add(luzPonta, luzPonta.target);
 
   function animar(t, variante, { luz }) {
     const e = estadoPeca(t, variante);
@@ -160,14 +181,16 @@ export function montar({ tema, set, cores = {} }) {
     luz.sol.intensity = mix(L0.sol, forcaFinal, w);
     luz.sol.color.copy(L0.cor).lerp(corFinal, w);
     luz.recorte.intensity = L0.recorte * (1 - 0.7 * w);
-    fatorCeu = 1 - 0.45 * w;
+    fatorCeu = mix(1, FUNDO.ceu, w);
+    fundoFecho.intensity = FUNDO.forca * w;
+    luzPonta.intensity = FUNDO.ponta * w;
     luz.retorno.intensity = L0.retorno * (1 - 0.6 * w);
   }
 
   return {
     grupo, animar,
     cobertura: [
-      { id: 'estudio-manutencoes-perfil', nome: 'Trecho do perfil I da cobertura das vagas (seção e chanfro iguais à viga do modelo)', status: 'provisorio', fonte: '—', obs: 'mesma seção de modelo/garagens.mjs, que é provisória (parametros_status da cobertura das vagas); acabamento estimado (FOT: cor)' },
+      { id: 'estudio-manutencoes-perfil', nome: 'Barra de 2 m do perfil I da cobertura das vagas (seção e chanfro iguais à viga do modelo)', status: 'provisorio', fonte: '—', obs: 'mesma seção de modelo/garagens.mjs, que é provisória (parametros_status da cobertura das vagas); acabamento estimado (FOT: cor)' },
       { id: 'estudio-manutencoes-fixacao', nome: 'Chave combinada 24 mm, parafusos M16, porcas e arruelas', status: 'sem_fonte', fonte: '—', obs: 'peças genéricas de catálogo, sem relação com um serviço real' },
     ],
     resumo: { fecho: { retrato: dadosFecho(3 / 4), paisagem: dadosFecho(16 / 9) } },
@@ -176,10 +199,11 @@ export function montar({ tema, set, cores = {} }) {
 
 // --- câmera -------------------------------------------------------------------------------------------------------
 const direcaoCabo = (psi) => [-Math.cos(rad(psi)), 0, Math.sin(rad(psi))];
-// Pontos que o enquadramento de repouso precisa conter: o perfil inteiro e a chave.
+// Pontos que o enquadramento de repouso precisa conter: a ponta, os primeiros 60 cm da barra e a chave (o resto da
+// barra foge para o fundo, desfocado).
 function pontosPeca() {
   const pts = [];
-  for (const x of [-L / 2, L / 2]) for (const y of [0, PERFIL.altura]) for (const z of [-PERFIL.largura / 2, PERFIL.largura / 2]) pts.push(mundo([x, y, z]));
+  for (const x of [X_PONTA - 0.6, X_PONTA]) for (const y of [0, PERFIL.altura]) for (const z of [-PERFIL.largura / 2, PERFIL.largura / 2]) pts.push(mundo([x, y, z]));
   const d = direcaoCabo(PSI_REPOUSO), yC = Y_ABA + ARRUELA + PORCA / 2, p = PARAFUSOS[0];
   for (const k of [-0.022, 0.252 + 0.028]) pts.push(mundo([p.x + d[0] * k, yC, p.z + d[2] * k]));
   pts.push(mundo([p.x, Y_ABA + 0.025, p.z]));
@@ -212,7 +236,7 @@ export function pose(t, formato, aspecto, variante) {
   const u = suave5(t);
   const q = poseDeChaves([ini, meio, r], u);
   const foco = profundidade(q.pos, q.alvo, mix3(nPorca, [ALVO[0], ALVO[1] + 0.05, ALVO[2]], u));
-  return { ...q, dof: { foco, abertura: mix(0.0018, 0.0003, u) }, perto: 0.01, longe: 20, exposicao: 1, vinheta: 0.14 };
+  return { ...q, dof: { foco, abertura: mix(0.0018, 0.0009, u) }, perto: 0.01, longe: 20, exposicao: 1, vinheta: 0.14 };
 }
 
 /** Câmera do quadro final do fecho (mundo): a do close real, transportada para a ponta da peça. */
@@ -235,8 +259,8 @@ function poseFecho(t, r) {
   const fov = mix(r.fov, fim.fov, u);
   const desvio = r.desvio.map((d) => d * (1 - janela(t, 0, 0.75)));
   const foco = profundidade(pos, alvo, alvo);
-  const dof = { foco, abertura: mix(0.0003, OBRAS.abertura, janela(t, 0.3, 1)) };
-  const sombra = { centro: v3(mundo([0, 0.075, 0], Mt)), raio: mix(0.42, 0.32, u) };
+  const dof = { foco, abertura: mix(0.0009, OBRAS.abertura, janela(t, 0.3, 1)) };
+  const sombra = { centro: v3(mundo([mix(X_MEIO, X_PONTA - 0.25, u), 0.075, 0], Mt)), raio: mix(1.1, 0.4, u) };
   return { pos, alvo, fov, desvio, dof, sombra, perto: mix(0.01, 0.02, u), longe: 20, exposicao: 1, vinheta: mix(0.14, OBRAS.vinheta, u) };
 }
 const mix3 = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
@@ -247,7 +271,7 @@ export function dadosFecho(aspecto = 3 / 4) {
   const cam = new THREE.PerspectiveCamera(c.fov, aspecto, 0.01, 10);
   cam.position.fromArray(c.pos); cam.lookAt(v3(c.alvo)); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
   const tela = (p) => { const q = v3(mundo(p, MATRIZ_FINAL)).project(cam); return [+((q.x + 1) / 2).toFixed(3), +((1 - q.y) / 2).toFixed(3)]; };
-  const { altura: h, largura: b } = PERFIL, x = L / 2;
+  const { altura: h, largura: b } = PERFIL, x = X_PONTA;
   const cantos = [[x, h, -b / 2], [x, h, b / 2], [x, 0, b / 2], [x, 0, -b / 2]].map(tela); // aba de cima (trás, frente), de baixo
   const a0 = tela([x, 0.012, 0]), a1 = tela([x, h - 0.012, 0]);
   const almaGraus = Math.atan2(-(a1[1] - a0[1]) / aspecto, a1[0] - a0[0]) * 180 / Math.PI;

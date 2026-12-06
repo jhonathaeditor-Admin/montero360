@@ -3,11 +3,14 @@
 //   montarEstudio(cena, { setor, tema, renderer, dados })  → { luz, sombraPadrao, antesDoQuadro, resumo }
 //   poseEstudio(setor, t, formato, aspecto, variante)       → pose da câmera no instante t (0..1)
 // variante undefined = CHEGADA do setor (~1,2 s; t = 1 é o repouso, nítido e estável);
-// variante 'fecho' (só manutenções) = passagem Manutenções → Obras: do repouso ao close na aresta chanfrada do perfil.
+// variante 'fecho' (só manutenções) = passagem Manutenções → Obras: do repouso ao close da seção em I do perfil.
 //
 //   administrativo  nota fiscal (cupom térmico fictício) que ganha nitidez e se encaixa no arquivo do mês
-//   financeiro      pasta do mês que abre em profundidade; as camadas dão lugar aos comprovantes de pagamento
-//   manutencoes     chave combinada, parafuso, porca e arruela sobre um trecho do perfil I da cobertura das vagas
+//   financeiro      pasta do mês que abre em profundidade; as camadas dão lugar aos comprovantes de pagamento e a
+//                   capa, deitada, mostra o índice dos pagamentos do mês (tudo fictício)
+//   manutencoes     chave combinada, parafusos, porcas e arruelas sobre uma barra do perfil I da cobertura das vagas;
+//                   no fecho a barra sobe, assume o caimento da viga real e a câmera termina no close da seção em I
+//                   igual ao de Obras (tomadas.mjs, obras-revelar t = 0)
 import * as THREE from 'three';
 import { montarSet } from './pecas/estudio.mjs';
 import { carregarFontes, contarTriangulos } from './pecas/comum.mjs';

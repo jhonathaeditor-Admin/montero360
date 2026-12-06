@@ -61,24 +61,23 @@ function ajuste(formato, aspecto) {
     for (const p of pts) { const q = p.clone().project(cam); const x = (q.x + 1) / 2, y = (1 - q.y) / 2; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     return { x0, x1, y0, y1 };
   };
-  // Distância e descentramento ajustados em 24 ângulos e suavizados por uma série de Fourier (até o 2º harmônico):
-  // o conjunto ocupa a área livre em qualquer ângulo, sem salto entre 359° e 0°.
-  const N = 24, Rs = [], Dx = [], Dy = [];
+  // Distância e descentramento ajustados EXATAMENTE em 72 ângulos (5°) e interpolados por spline periódica
+  // (Catmull-Rom circular): o conjunto ocupa a área livre em qualquer ângulo e não há salto entre 359° e 0°.
+  const N = 72, Rs = [], Dx = [], Dy = [];
   for (let i = 0; i < N; i++) {
     const phi = A.phi0 + i * 360 / N;
     let R = 200;
-    for (let it = 0; it < 25; it++) { const b = medir(R, phi); R *= Math.max((b.x1 - b.x0) / (A.x1 - A.x0), (b.y1 - b.y0) / (A.y1 - A.y0)) ** 0.9; }
+    for (let it = 0; it < 30; it++) { const b = medir(R, phi); R *= Math.max((b.x1 - b.x0) / (A.x1 - A.x0), (b.y1 - b.y0) / (A.y1 - A.y0)) ** 0.9; }
+    R *= 1.02; // folga de 2 %
     const b = medir(R, phi);
     Rs.push(R); Dx.push((b.x0 + b.x1) / 2 - (A.x0 + A.x1) / 2); Dy.push((b.y0 + b.y1) / 2 - (A.y0 + A.y1) / 2);
   }
-  const serie = (v, folga = 0) => {
-    const c = [];
-    for (let h = 0; h <= 2; h++) { let re = 0, im = 0; v.forEach((x, i) => { const a = 2 * Math.PI * h * i / N; re += x * Math.cos(a); im += x * Math.sin(a); }); c.push([re / N, im / N]); }
-    const f = (t) => { let s = c[0][0]; for (let h = 1; h <= 2; h++) { const a = 2 * Math.PI * h * t; s += 2 * (c[h][0] * Math.cos(a) + c[h][1] * Math.sin(a)); } return s; };
-    const erro = Math.max(0, ...v.map((x, i) => x - f(i / N)));
-    return (t) => f(t) + erro * folga;
+  const periodica = (v) => (t) => {
+    const u = ((((t % 1) + 1) % 1) * N), i = Math.floor(u), f = u - i;
+    const p0 = v[(i - 1 + N) % N], p1 = v[i % N], p2 = v[(i + 1) % N], p3 = v[(i + 2) % N];
+    return 0.5 * ((2 * p1) + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f * f * f);
   };
-  const fR = serie(Rs, 1), fx = serie(Dx), fy = serie(Dy);
+  const fR = periodica(Rs), fx = periodica(Dx), fy = periodica(Dy);
   return (ajustes[k] = { R: (t) => fR(t), desvio: (t) => [fx(t), fy(t)] });
 }
 

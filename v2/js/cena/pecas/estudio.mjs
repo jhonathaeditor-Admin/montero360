@@ -48,7 +48,13 @@ export function geometriaCiclorama({ largura = 8, fundo = -1.2, raio = 0.7, altu
   perfil.push([fundo, raio, 1, 0]);
   perfil.push([fundo, altura, 1, 0]);
   // subdivisão em X e no piso: a queda de luz (cor por vértice) precisa de vértices para ser suave
-  const nx = 48, xs = Array.from({ length: nx + 1 }, (_, i) => -largura / 2 + largura * i / nx);
+  // colunas de 12,5 cm até ±3 m do centro e cada vez mais largas além disso (fundo largo sem malha pesada)
+  const passo = 0.125, meio = [];
+  for (let x = 0; x < Math.min(3, largura / 2) - 1e-6; x += passo) meio.push(x);
+  for (let x = Math.min(3, largura / 2), d = passo; x < largura / 2 - 1e-6; d *= 1.35, x += d) meio.push(x);
+  meio.push(largura / 2);
+  const xs = [...meio.slice(1).reverse().map((x) => -x), ...meio];
+  const nx = xs.length - 1;
   const denso = [];
   perfil.forEach((p, i) => {
     if (i && p[1] === 0 && perfil[i - 1][1] === 0) { // trecho reto do piso: mais fatias
