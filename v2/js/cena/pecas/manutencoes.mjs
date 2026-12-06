@@ -57,7 +57,7 @@ const naPeca = (r) => [PONTA[0] + r[0], PONTA[1] + r[1], PONTA[2] + r[2]];
 
 export const ESTUDIO = {
   chave: { az: -42, el: 50, disco: 0.06 },
-  recorte: { az: 150, el: 14 },
+  recorte: { az: 98, el: 22 },     // por trás e à direita: desenha a alma e a aba do lado da câmera do repouso
   ciclorama: { fundo: -0.95, raio: 0.6, largura: 6, altura: 3, frente: 3 },
   centro: new THREE.Vector3(0, 0.08, 0), raio: 0.42,
   brilho: [-0.3, 0, -0.5],
@@ -137,7 +137,11 @@ export function montar({ tema, set, cores = {} }) {
   peca.add(pivo);
 
   // luz: no fecho a principal gira até a direção do sol do close real, relativa à ponta da viga
-  const L0 = { dir: set.luz.dSol.clone(), sol: set.luz.sol.intensity, cor: set.luz.sol.color.clone(), recorte: set.luz.recorte.intensity };
+  const L0 = { dir: set.luz.dSol.clone(), sol: set.luz.sol.intensity, cor: set.luz.sol.color.clone(), recorte: set.luz.recorte.intensity, retorno: set.luz.retorno.intensity };
+  // preenchimento (céu do estúdio) com fator: no close final ele baixa, como a sombra azulada sob a viga real
+  const radiancia = set.luz.radiancia;
+  let fatorCeu = 1;
+  set.luz.radiancia = (d) => radiancia(d).multiplyScalar(fatorCeu);
   const dFinal = v3(REL.sol[tema] ?? REL.sol.claro).transformDirection(MATRIZ_FINAL);
   const corFinal = new THREE.Color(tema === 'escuro' ? '#ffc79a' : '#fff3e2'); // tom do sol de luz.mjs (escuro: amaciado)
   const forcaFinal = tema === 'escuro' ? 3.2 : 3.3;
@@ -156,6 +160,8 @@ export function montar({ tema, set, cores = {} }) {
     luz.sol.intensity = mix(L0.sol, forcaFinal, w);
     luz.sol.color.copy(L0.cor).lerp(corFinal, w);
     luz.recorte.intensity = L0.recorte * (1 - 0.7 * w);
+    fatorCeu = 1 - 0.45 * w;
+    luz.retorno.intensity = L0.retorno * (1 - 0.6 * w);
   }
 
   return {
@@ -182,8 +188,8 @@ function pontosPeca() {
 
 const ALVO = [0, 0.085, 0.0];
 const REPOUSO = {
-  retrato: { az: 30, el: 25, fov: 30 },
-  paisagem: { az: 34, el: 21, fov: 26 },
+  retrato: { az: -8, el: 24, fov: 30 },
+  paisagem: { az: -2, el: 21, fov: 26 },
 };
 const cache = new Map();
 function repouso(formato, aspecto) {

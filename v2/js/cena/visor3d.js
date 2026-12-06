@@ -36,10 +36,12 @@ THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.
 export const PASSOS = 60; // vistas da órbita no modo leve (6° cada): mostrar(i) usa a mesma escala
 const DURACAO = { explorar: 6000, 'obras-revelar': 2500, chegada: 1400, ir: 1200, vista: 1100, estudio: 1250, fecho: 1300, unidade: 950, inicio: 800 };
 // Sonda do céu: fração da irradiância do céu sem oclusão que chega em média (o pré-render tem a oclusão de verdade).
-const CEU = { claro: 0.82, escuro: 0.82, estudio: 0.85 };
-// Reflexos: no pré-render o céu amostrado também gera brilho especular (além do mapa de ambiente, que é 3,2× a
-// radiância do céu em luz.mjs). Para o metal e o vidro baterem, os reflexos do mapa sobem na mesma proporção.
-const REFLEXO = 1 + 1 / 3.2;
+// Calibrada contra o pré-render (comparação pixel a pixel, scratchpad/alta/t3-calibrar.cjs): 0,9 minimiza a diferença
+// média nas vistas aérea e do Jurídico, nos dois temas (as vistas próximas pediriam ~0,8; a aérea, ~0,9).
+const CEU = { claro: 0.9, escuro: 0.9, estudio: 0.85 };
+// Reflexos: fator sobre o mapa de ambiente. No pré-render o céu amostrado também brilha no metal, mas com sombra;
+// medido, o fator 1 (o mesmo mapa, sem acréscimo) é o que mais se aproxima.
+const REFLEXO = 1;
 // Parâmetros ajustáveis em tempo de execução (diagnóstico e calibração contra o pré-render).
 export const AJUSTE = { ceu: { ...CEU }, reflexo: REFLEXO, vies: 1.6 };
 const ESTUDIOS = new Set(['administrativo', 'financeiro', 'manutencoes']);

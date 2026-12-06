@@ -92,10 +92,15 @@ function palmeira(x, y, z, altura, rnd, { folhas = 15, comp = 3.6, estipe = 0.22
 function cartoes(c, rx, ry, n, tam, rnd, cor = '#ffffff') {
   const out = [];
   for (let i = 0; i < n; i++) {
-    const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = Math.cbrt(rnd()) * 0.85, s = Math.sqrt(1 - u * u);
+    const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = 0.55 + 0.4 * Math.cbrt(rnd()), s = Math.sqrt(1 - u * u);
     const p = new THREE.Vector3(c[0] + Math.cos(a) * s * rx * r, c[1] + u * ry * r, c[2] + Math.sin(a) * s * rx * r);
     const l = tam * (0.8 + rnd() * 0.4), g = new THREE.PlaneGeometry(l, l);
-    g.applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * Math.PI, rnd() * Math.PI, rnd() * Math.PI)));
+    // cartão voltado para fora (como escama de folhagem na superfície da copa), com giro e inclinação aleatórios: de
+    // perfil um cartão vira um traço; voltado para fora, ele lê como um tufo de folhas
+    const radial = new THREE.Vector3(p.x - c[0], (p.y - c[1]) * (rx / ry), p.z - c[2]).normalize();
+    radial.add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(0.9)).normalize();
+    g.rotateZ(rnd() * Math.PI * 2);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), radial));
     g.translate(p.x, p.y, p.z);
     const q = g.toNonIndexed(), pp = q.attributes.position, nn = q.attributes.normal;
     for (let k = 0; k < pp.count; k++) {
@@ -123,8 +128,13 @@ function arvoreJovem(x, y, z, h, rnd) {
 
 /** Arbusto: miolo escuro e cartões de folhas finas por fora (podocarpo em coluna; arbustos baixos). */
 function arbusto(x, y, z, h, r, rnd, { cartoesN = 7, tam = 0.45, cor = '#4c6a32' } = {}) {
-  const miolo = new THREE.IcosahedronGeometry(1, 1), p = miolo.attributes.position;
-  for (let i = 0; i < p.count; i++) { const k = 0.85 + rnd() * 0.25; p.setXYZ(i, p.getX(i) * r * 0.8 * k, p.getY(i) * h * 0.46 * k, p.getZ(i) * r * 0.8 * k); }
+  // miolo menor que a copa (os cartões fazem a silhueta) e com normais de elipsoide (sem facetas)
+  const miolo = new THREE.IcosahedronGeometry(1, 1), p = miolo.attributes.position, nn = miolo.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    const v = new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)).normalize(); nn.setXYZ(i, v.x, v.y, v.z);
+    const k = 0.9 + 0.2 * Math.sin(v.x * 7 + v.y * 5 + v.z * 3 + x);
+    p.setXYZ(i, v.x * r * 0.62 * k, v.y * h * 0.4 * k, v.z * r * 0.62 * k);
+  }
   miolo.translate(x, y + h / 2, z);
   return { miolo: tingir(miolo, cor, 0.7), folhas: cartoes([x, y + h / 2, z], r, h * 0.45, cartoesN, tam, rnd) };
 }
@@ -192,7 +202,7 @@ export function montarPaisagismo(dados, relevo, m) {
           const o = 0.55 * lado, x = a[0] + u[0] * s - u[1] * o, z = a[1] + u[1] * s + u[0] * o, p = plano.achar(x, z);
           if (!p || !['verde_00', 'verde_03'].includes(p.id)) continue; // só nos jardins do lado de fora (F01)
           const y = nv(x, z), h = 1.3 + rnd() * 0.4;
-          const ar = arbusto(x, y, z, h, 0.3, rnd, { cartoesN: 6, tam: 0.42, cor: '#3d5a2c' });
+          const ar = arbusto(x, y, z, h, 0.3, rnd, { cartoesN: 16, tam: 0.3, cor: '#2f4a26' });
           pecas.add('miolo', ar.miolo); pecas.add('ramoFino', ...ar.folhas); nPodo++;
           if (rnd() < 0.5) { const xc = x - u[1] * o * 0.9, zc = z + u[0] * o * 0.9; cordilines.push(...touceira(xc, nv(xc, zc), zc, 0.7, rnd, 7)); }
         }

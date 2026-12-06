@@ -1,12 +1,12 @@
 {
   "alta": {
-    "bytes": 4267818,
-    "bytes_celular": 1896112,
-    "bytes_estudio": 38128,
-    "gerado_em": "2026-12-06T13:16:08.204Z",
+    "bytes": 4269327,
+    "bytes_celular": 1897621,
+    "bytes_estudio": 38473,
+    "gerado_em": "2026-12-06T13:18:44.842Z",
     "id": "b15f35c1fd0d",
     "partes": {
-      "pacote": 726942,
+      "pacote": 728451,
       "dados": 258781,
       "texturas": 3273266,
       "texturas_celular": 901560,
@@ -16,11 +16,11 @@
       "principal": [
         "visor3d.min.js",
         "pedaco-ABNIQ5GU.js",
-        "pedaco-HP52CZBX.js"
+        "pedaco-XX2UHSWK.js"
       ],
       "estudio": [
-        "pedaco-RYQL2BFJ.js",
-        "pedaco-WXSFHZKM.js"
+        "pedaco-CC7M57CC.js",
+        "pedaco-FFBHJ4HG.js"
       ],
       "texturas_pre_assadas": true
     }
