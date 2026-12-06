@@ -189,10 +189,12 @@ export function salaCam(nome, formato = 'paisagem') {
  * cuja sala a câmera ocupa agora (sai pela porta antes do arco); `opcoes.quadro`: conversão das poses da sala para a
  * convenção de `de` (janela visível do palco no 3D em alta).
  */
-export function chegadaSalaDesde(setor, de, formato, { origem = null, quadro } = {}) {
+export function chegadaSalaDesde(setor, de, formato, { origem = null, quadro, livre = false } = {}) {
   const o = origem && SETOR_SALA[origem] && origem !== setor ? salaCam(SETOR_SALA[origem], formato) : null;
-  return chegadaDesde(salaCam(SETOR_SALA[setor], formato), de, { origem: o, quadro });
+  return chegadaDesde(salaCam(SETOR_SALA[setor], formato), de, { origem: o, quadro, livre });
 }
+/** Pose da aproximação de uma sala no parâmetro u (0 = revelação, 1 = pouso): saída de ré e retomada no 3D em alta. */
+export function poseAproximacao(setor, u, formato) { return aproximacao(salaCam(SETOR_SALA[setor], formato), u); }
 /** Duração do arco de uma vista da órbita até a revelação (modo leve: quantos quadros tem cada arco). */
 export function duracaoArcoSala(setor, i, formato, aspecto) { return duracaoArco(tomadas.orbita(i / 60, formato, aspecto), poseRevelacao(salaCam(SETOR_SALA[setor], formato))); }
 

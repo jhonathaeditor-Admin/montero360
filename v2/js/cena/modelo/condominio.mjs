@@ -21,7 +21,7 @@ export const CORES = {
   estrutura: '#a7adb3', esquadria: '#ecece8', gradil: '#26282a',
 };
 
-export function montarCondominio(cena, dados, { tema, luz }) {
+export function montarCondominio(cena, dados, { tema, luz, interativo = false }) {
   const m = biblioteca(dados.cores ?? CORES, luz.ambiente);
   const relevo = criarRelevo(dados.niveis, dados.sistema.cota_referencia);
   cena.userData.fundo = luz.fundo; // [topo, base] em sRGB
@@ -29,8 +29,9 @@ export function montarCondominio(cena, dados, { tema, luz }) {
     montarAcessos(dados, relevo, m), montarLazer(dados, relevo, m)];
   const [, garagens, , torres] = partes;
   // interiores da Administração e da base da zeladora (destinos das chegadas) e a peça da bancada (Manutenções → Obras)
-  const salas = montarSalas(dados, planoDoChao(dados, relevo), m, { tema, cores: coresFachada(), ancoras: garagens.ancoras });
-  const bancada = dados.salas?.zeladoria ? montarBancada({ piso: dados.salas.zeladoria.piso_y, m, ambiente: luz.ambiente, tema }) : null;
+  // interativo (3D em alta): luzes das salas no shader do interior, sem PointLights com sombra (ver salas.mjs)
+  const salas = montarSalas(dados, planoDoChao(dados, relevo), m, { tema, cores: coresFachada(), ancoras: garagens.ancoras, luzesReais: !interativo });
+  const bancada = dados.salas?.zeladoria ? montarBancada({ piso: dados.salas.zeladoria.piso_y, m, ambiente: luz.ambiente, tema, interativo, gancho: salas?.gancho }) : null;
   if (salas) partes.push(salas);
   if (bancada) partes.push(bancada);
   for (const p of partes) cena.add(p.grupo);

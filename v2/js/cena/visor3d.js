@@ -42,7 +42,7 @@ import * as texturas from './modelo/texturas.mjs';
 import { montarLuz } from './modelo/luz.mjs';
 import { montarCondominio, CORES } from './modelo/condominio.mjs';
 import { biblioteca } from './modelo/materiais.mjs';
-import { pose as poseDaTomada, configurarTomadas, definirAncoras } from './tomadas.mjs';
+import { pose as poseDaTomada, configurarTomadas, definirAncoras, chegadaSalaDesde, poseAproximacao, SETOR_SALA } from './tomadas.mjs';
 import { regioesDasUnidades, facesVisiveis } from './unidades.mjs';
 
 /* global __ALTA_ID__ */
@@ -66,7 +66,9 @@ const CEU = { claro: 0.9, escuro: 0.9, estudio: 0.85 };
 const REFLEXO = 1;
 // Parâmetros ajustáveis em tempo de execução (diagnóstico e calibração contra o pré-render).
 export const AJUSTE = { ceu: { ...CEU }, reflexo: REFLEXO, vies: 1.6 };
-const ESTUDIOS = new Set(['administrativo', 'financeiro', 'manutencoes']);
+// Setores que chegam a um estúdio (peça isolada). Administrativo e Manutenções chegam às salas de verdade do condomínio
+// (salas.mjs, chegadas.mjs): a câmera parte da pose atual, entra pela porta e pousa dentro.
+const ESTUDIOS = new Set(['financeiro']);
 const DESTAQUE = { claro: '#7357B8', escuro: '#AE96EC' }; // --s-juridico de v2/css/app.css
 
 const temaDoDocumento = () => (document.documentElement.dataset.tema === 'escuro' ? 'escuro' : 'claro');
@@ -361,7 +363,7 @@ export async function criarVisor(container, o = {}) {
   } else avancar(0.05);
   await new Promise((r) => setTimeout(r, 0));
   marcar('dados');
-  s.modelo = montarCondominio(s.cena, dados, { tema: s.tema, luz: s.luz, renderer });
+  s.modelo = montarCondominio(s.cena, dados, { tema: s.tema, luz: s.luz, renderer, interativo: true });
   marcar('montagem');
   if (assado.contadas) console.info(`[visor3d] ${assado.contadas} textura(s) geradas no navegador (fora do pré-assado)`);
   definirAncoras(s.modelo.ancoras);
@@ -441,10 +443,19 @@ export async function criarVisor(container, o = {}) {
     if (mudou) renderer.shadowMap.needsUpdate = true;
   }
   /** Calcula e aplica a pose do estado atual (base + ajuste do usuário, ou a mistura de uma animação). */
+  /** Portas das salas e luz de trabalho da bancada (p.portas, p.luzTrabalho): só quando mudam (e então as sombras). */
+  function aplicarSalas(p) {
+    const chave = `${Object.entries(p.portas ?? {}).map(([k, v]) => `${k}:${(+v).toFixed(2)}`).join(',')}|${(+(p.luzTrabalho ?? 0)).toFixed(2)}`;
+    if (chave === s.chaveSalas) return;
+    s.chaveSalas = chave;
+    try { s.modelo.antesDoQuadro?.({}, { portas: p.portas, luzTrabalho: p.luzTrabalho ?? 0 }); } catch (erro) { console.warn('[visor3d] salas:', erro); }
+    renderer.shadowMap.needsUpdate = true;
+  }
   function atualizarCamera(p) {
     p ??= comAjuste(poseBase());
     aplicarCamera(p);
     if (s.ativa === 'condominio') {
+      aplicarSalas(p);
       aplicarOcultos(p.ocultar);
       if (ajustarSombra(s.luz, p.sombra ?? s.modelo.sombraPadrao)) renderer.shadowMap.needsUpdate = true;
     } else if (s.estudio) {
@@ -599,13 +610,19 @@ export async function criarVisor(container, o = {}) {
 
   // ---------------------------------------------------------------------------------------------------------------
   // tomadas
-  const duracaoDe = (nome) => (nome === 'explorar' ? DURACAO.explorar : nome === 'obras-revelar' ? DURACAO['obras-revelar']
+  const duracaoDe = (nome) => (nome === 'explorar' ? DURACAO.explorar : nome === 'obras-revelar' ? DURACAO['obras-revelar'] : nome === 'fecho-bancada' ? DURACAO.fecho
     : nome.startsWith('juridico-ir-') ? DURACAO.ir : nome.startsWith('juridico') ? DURACAO.vista : DURACAO.chegada);
-  const ehAnimada = (nome) => nome === 'explorar' || nome === 'obras-revelar' || nome.startsWith('chegada-') || nome.startsWith('juridico-ir-');
+  const ehAnimada = (nome) => nome === 'explorar' || nome === 'obras-revelar' || nome === 'fecho-bancada' || nome.startsWith('chegada-') || nome.startsWith('juridico-ir-');
 
-  async function tomadaCondominio(nome, { sinal, direto, duracao } = {}) {
+  async function tomadaCondominio(nome, { sinal, direto, duracao, corte = false } = {}) {
     try { poseDaTomada(nome, 1, s.formato, aspectoImagem()); } catch { return 'sem-tomada'; }
-    const vindoDoEstudio = s.ativa !== 'condominio';
+    // dentro de uma sala (ou a caminho dela): sai pela porta antes de ir a outro lugar; o fecho na bancada é ali mesmo
+    if (s.lugarSala && nome !== 'fecho-bancada' && !corte && !direto && !movimentoReduzido() && s.ativa === 'condominio') {
+      const r = await sairDaSala(sinal);
+      if (r === 'cancelado') return 'cancelado';
+    }
+    if (nome !== 'fecho-bancada') s.lugarSala = null;
+    const vindoDoEstudio = s.ativa !== 'condominio' || corte; // corte seco: sem mistura com a pose anterior
     mostrarCena('condominio');
     s.ajuste.zoom = 1; s.ajuste.pan.set(0, 0, 0);
     const animada = ehAnimada(nome);
@@ -621,6 +638,66 @@ export async function criarVisor(container, o = {}) {
       duracao: duracao ?? duracaoDe(nome), sinal, de,
       base: animada ? (t) => ({ tipo: 'tomada', nome, t }) : () => ({ tipo: 'tomada', nome, t: 0 }),
       peso: animada ? undefined : (t) => suave(t),
+    });
+  }
+
+  /**
+   * Chegada à sala do setor (Administrativo → Administração; Manutenções → base da zeladora) a partir da pose ATUAL,
+   * qualquer que seja: arco por fora do conjunto (ou subida acima dos telhados, se a câmera estiver baixa), aproximação
+   * pela circulação, porta abrindo, vão e pouso — chegadas.mjs, a mesma conta do pré-render. Vindo de um estúdio
+   * (Financeiro), parte da órbita no ângulo em que a pessoa a deixou. Uma mistura curta absorve o zoom/deslocamento da
+   * pessoa sobre a pose de repouso.
+   * `s.lugarSala` = { setor, u }: a câmera está no caminho de aproximação daquela sala (u: 0 revelação … 1 pouso).
+   *   – pedido de novo da MESMA sala no meio do caminho (toque duplo): continua de onde está, sem refazer o arco;
+   *   – pedido de OUTRA sala ou de qualquer outro lugar: primeiro sai de ré pelo mesmo caminho (porta, corredor) até a
+   *     revelação — nunca atravessa parede, forro nem telhado — e então segue.
+   */
+  async function tomadaSala(setor, nome, { sinal, direto } = {}) {
+    if (!SETOR_SALA[setor]) return 'sem-tomada';
+    const vindoDoEstudio = s.ativa !== 'condominio';
+    mostrarCena('condominio');
+    s.ajuste.zoom = 1; s.ajuste.pan.set(0, 0, 0);
+    if (direto || movimentoReduzido()) {
+      cancelarAnimacao();
+      s.base = { tipo: 'tomada', nome, t: 1 }; s.lugarSala = { setor, u: 1 };
+      atualizarCamera();
+      return direto ? 'direto' : 'reduzido';
+    }
+    const aqui = s.lugarSala;
+    if (aqui?.setor === setor) { // já está nela (ou a caminho): completa a aproximação
+      const u0 = aqui.u;
+      if (u0 >= 0.999) { cancelarAnimacao(); s.base = { tipo: 'tomada', nome, t: 1 }; atualizarCamera(); return 'fim'; }
+      return animar({
+        duracao: Math.max(300, 1400 * (1 - u0)), sinal, de: { ...s.poseAtual }, peso: (t) => suave(Math.min(1, t / 0.15)),
+        base: (t) => { const u = u0 + (1 - u0) * t; s.lugarSala = { setor, u }; return { tipo: 'fixa', pose: comoQuadro(poseAproximacao(setor, u, s.formato)) }; },
+        fim: () => { s.base = { tipo: 'tomada', nome, t: 1 }; s.lugarSala = { setor, u: 1 }; },
+      });
+    }
+    let livre = false;
+    if (aqui) { // na outra sala: sai pela porta até a revelação dela
+      const r = await sairDaSala(sinal);
+      if (r === 'cancelado') return 'cancelado';
+      livre = true;
+    }
+    const de = vindoDoEstudio || !s.poseAtual ? tomadaComoQuadro('orbita', s.orbitaT ?? 0) : { ...s.poseAtual };
+    const traj = chegadaSalaDesde(setor, de, s.formato, { quadro: comoQuadro, livre });
+    s.lugarSala = null;
+    return animar({
+      duracao: traj.duracao * 1000, sinal, de: vindoDoEstudio || livre ? null : de, peso: (t) => suave(Math.min(1, t / 0.12)),
+      base: (t) => { const u = traj.aproximacaoEm(t); s.lugarSala = u === null ? null : { setor, u }; return { tipo: 'fixa', pose: traj.pose(t) }; },
+      fim: () => { s.base = { tipo: 'tomada', nome, t: 1 }; s.lugarSala = { setor, u: 1 }; },
+    });
+  }
+  /** Sai da sala de ré pelo caminho de aproximação, até a revelação (ponto aberto, por fora). Sem sala: nada. */
+  function sairDaSala(sinal) {
+    const aqui = s.lugarSala;
+    if (!aqui || s.ativa !== 'condominio') { s.lugarSala = null; return Promise.resolve('fim'); }
+    if (movimentoReduzido()) { s.lugarSala = null; return Promise.resolve('reduzido'); }
+    const u0 = aqui.u;
+    return animar({
+      duracao: Math.max(250, 800 * u0), sinal, de: { ...s.poseAtual }, peso: (t) => suave(Math.min(1, t / 0.15)),
+      base: (t) => { const u = u0 * (1 - suave(t)); s.lugarSala = u > 0.001 ? { setor: aqui.setor, u } : null; return { tipo: 'fixa', pose: comoQuadro(poseAproximacao(aqui.setor, u, s.formato)) }; },
+      fim: () => { s.lugarSala = null; },
     });
   }
 
@@ -647,13 +724,17 @@ export async function criarVisor(container, o = {}) {
     const pedido = s.pedidoTomada;
     const sinal = cancelar;
     if (nome === 'manutencoes-obras') {
-      let r = 'fim';
-      if (s.ativa === 'estudio' && s.estudio?.setor === 'manutencoes' && !direto && !movimentoReduzido()) {
-        r = await tomadaEstudio('manutencoes', 'fecho', { sinal });
+      // da sala da zeladora: fecho na ponta do retalho do perfil sobre a bancada e corte seco para a viga da cobertura
+      // (mesma seção, tamanho, posição na tela e lado da luz)
+      if (s.ativa === 'condominio' && s.lugarSala?.setor === 'manutencoes' && s.lugarSala.u > 0.999 && !s.anim && !direto && !movimentoReduzido()) {
+        const r = await tomadaCondominio('fecho-bancada', { sinal });
         if (r === 'cancelado' || pedido !== s.pedidoTomada) return 'cancelado';
+        return tomadaCondominio('obras-revelar', { sinal, corte: true });
       }
-      return tomadaCondominio('obras-revelar', { sinal, direto }); // corte seco para a cena do condomínio
+      return tomadaCondominio('obras-revelar', { sinal, direto });
     }
+    const sala = /^chegada-(administrativo|manutencoes)$/.exec(nome);
+    if (sala) return tomadaSala(sala[1], nome, { sinal, direto });
     const m = /^chegada-(\w+)$/.exec(nome);
     if (m && ESTUDIOS.has(m[1])) return tomadaEstudio(m[1], undefined, { sinal, direto });
     if (ESTUDIOS.has(setor) && !nome.startsWith('juridico') && nome !== 'explorar' && !nome.startsWith('chegada-') && !nome.startsWith('obras')) return tomadaEstudio(setor, undefined, { sinal, direto });
@@ -837,8 +918,13 @@ export async function criarVisor(container, o = {}) {
 
   // ---------------------------------------------------------------------------------------------------------------
   // órbita
-  function girarPara(t, { duracao = 360 } = {}) {
+  function girarPara(t, opcoes = {}) {
     if (s.destruido) return Promise.resolve('cancelado');
+    if (s.lugarSala && s.ativa === 'condominio' && !movimentoReduzido()) return sairDaSala().then((r) => (r === 'cancelado' ? r : girarParaJa(t, opcoes)));
+    return girarParaJa(t, opcoes);
+  }
+  function girarParaJa(t, { duracao = 360 } = {}) {
+    s.lugarSala = null;
     const naOrbita = s.base.tipo === 'orbita' && s.ativa === 'condominio' && !s.anim;
     const t0 = naOrbita ? s.base.t : s.orbitaT;
     let d = mod1(t) - mod1(t0); if (d > 0.5) d -= 1; if (d < -0.5) d += 1;
@@ -853,13 +939,19 @@ export async function criarVisor(container, o = {}) {
   function mostrar(i) {
     if (s.destruido) return;
     cancelarAnimacao();
+    s.lugarSala = null;
     if (s.ativa !== 'condominio') mostrarCena('condominio');
     const t = mod1(i / PASSOS);
     s.base = { tipo: 'orbita', t }; s.orbitaT = t;
     atualizarCamera();
   }
-  function irParaInicio({ duracao = DURACAO.inicio } = {}) {
+  function irParaInicio(opcoes = {}) {
     if (s.destruido) return Promise.resolve('cancelado');
+    if (s.lugarSala && s.ativa === 'condominio' && !movimentoReduzido() && (opcoes.duracao ?? 1)) return sairDaSala().then((r) => (r === 'cancelado' ? r : irParaInicioJa(opcoes)));
+    return irParaInicioJa(opcoes);
+  }
+  function irParaInicioJa({ duracao = DURACAO.inicio } = {}) {
+    s.lugarSala = null;
     const vindo = s.ativa !== 'condominio';
     mostrarCena('condominio');
     const de = vindo ? null : comAjuste(s.poseAtual ?? poseBase());
@@ -881,7 +973,8 @@ export async function criarVisor(container, o = {}) {
   let gesto = null, toque = null;
   const limitarAjuste = () => {
     s.ajuste.zoom = lim(s.ajuste.zoom, 0.22, 1.12);
-    const p = poseBase(), dist = V(p.pos).distanceTo(V(p.alvo)), max = 0.5 * dist;
+    const p = poseBase(), dist = V(p.pos).distanceTo(V(p.alvo)), max = s.lugarSala ? Math.min(0.25, 0.5 * dist) : 0.5 * dist; // na sala: pouco (paredes perto)
+    if (s.lugarSala) s.ajuste.zoom = Math.min(s.ajuste.zoom, 1.05);
     if (s.ajuste.pan.length() > max) s.ajuste.pan.setLength(max);
     const yCam = p.pos[1] + s.ajuste.pan.y; if (yCam < 2) s.ajuste.pan.y += 2 - yCam;
   };
@@ -925,6 +1018,7 @@ export async function criarVisor(container, o = {}) {
     if (!gesto.moveu) { gesto.moveu = true; s.arrastando = true; canvas.setPointerCapture?.(e.pointerId); }
     if (gesto.tipo === 'giro') {
       if (!(s.base.tipo === 'orbita' || s.base.tipo === 'fixa') && s.ativa !== 'condominio') return;
+      if (s.lugarSala) return; // dentro de uma sala o arrasto não pula para a órbita (sairia atravessando a parede)
       const t = gesto.t0 - (dx / Math.max(320, canvas.clientWidth)) * 0.6;
       if (s.anim) cancelarAnimacao();
       s.base = { tipo: 'orbita', t: mod1(t) }; s.orbitaT = mod1(t); atualizarCamera();

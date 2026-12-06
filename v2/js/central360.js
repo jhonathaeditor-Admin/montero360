@@ -16,6 +16,7 @@ export const NOMES = {
 };
 export const CURTOS = { administrativo: 'Administrativo', financeiro: 'Financeiro', juridico: 'Jurídico', manutencoes: 'Manutenções', obras: 'Obras' };
 export const PASSOS = 60; // vistas da órbita no modo leve (6° cada)
+const PASSO_ARCO = 5;   // arcos pré-renderizados até as salas: um a cada 5 vistas (30°), de 00 a 55
 const RAIZ = 'cena/';
 const CHAVE_Q = 'm360.qualidade';
 const CHAVE_VOLTA = 'm360.exploracao';
@@ -64,7 +65,10 @@ class VistaLeve {
     this.sobre = h('img', { class: 'vista-quadro sobre', alt: '', decoding: 'async', draggable: 'false' });
     this.video = h('video', { class: 'vista-video', muted: true, playsInline: true, preload: 'auto', 'aria-hidden': 'true', tabindex: '-1', disablepictureinpicture: '' });
     this.video.setAttribute('muted', ''); this.video.setAttribute('playsinline', '');
-    caixa.append(this.img, this.sobre, this.video);
+    // segundo vídeo (buffer duplo): o trecho seguinte de uma sequência já carregado e parado no 1º quadro
+    this.video2 = h('video', { class: 'vista-video', muted: true, playsInline: true, preload: 'auto', 'aria-hidden': 'true', tabindex: '-1', disablepictureinpicture: '' });
+    this.video2.setAttribute('muted', ''); this.video2.setAttribute('playsinline', '');
+    caixa.append(this.img, this.sobre, this.video, this.video2);
     this.cache = new Map(); this.i = 0; this.base = ''; this.atual = null; this.encerrar = null;
     this.atualizarBase();
   }
@@ -150,12 +154,84 @@ class VistaLeve {
       v.onended = () => encerrar('fim'); v.onerror = () => encerrar('sem-video');
       v.poster = `${this.base}${nome}-inicio.webp`;
       v.src = `${this.base}${nome}.mp4`;
-      v.classList.add('tocando');
+      v.classList.add('tocando'); this.caixa.dataset.clip = nome;
       v.play().catch(() => encerrar('sem-video'));
     });
   }
-  repouso() { this.atual = null; this.sobre.classList.remove('pronto'); this.sobre.removeAttribute('src'); this.caixa.style.translate = ''; this.caixa.style.scale = ''; }
-  destruir() { this.encerrar?.('destruida'); this.video.pause(); this.caixa.replaceChildren(); }
+  /**
+   * Toca uma sequência de tomadas sem emenda visível (buffer duplo): enquanto a primeira toca, a segunda já está
+   * carregada e parada no 1º quadro — que é o último da anterior. A troca acontece no primeiro quadro pintado do vídeo
+   * seguinte, sem transição (nada do quadro final por baixo aparece). Resolve como tocar().
+   */
+  tocarSequencia(nomes, { cancelar } = {}) {
+    const [n1, n2] = nomes;
+    return new Promise((ok) => {
+      const a = ativosAtuais();
+      if (a && (!a.tomadas?.[n1]?.video || !a.tomadas?.[n2]?.video)) { this.tocar(n2, { cancelar }).then(ok); return; }
+      this.atual = n2;
+      this.sobre.src = `${this.base}${n2}-final.webp`; this.sobre.classList.add('pronto');
+      const v1 = this.video, v2 = this.video2;
+      let feito = false;
+      const limpar = (v) => { v.onended = v.onerror = null; v.pause(); v.classList.remove('tocando', 'emenda'); v.removeAttribute('src'); v.removeAttribute('poster'); v.load(); };
+      const encerrar = (motivo) => { if (feito) return; feito = true; this.encerrar = null; clearTimeout(teto); limpar(v1); limpar(v2); delete this.caixa.dataset.clip; ok(motivo); };
+      this.encerrar?.('substituido'); this.encerrar = encerrar;
+      const teto = setTimeout(() => encerrar('tempo'), 25000);
+      cancelar?.addEventListener('abort', () => encerrar('cancelado'), { once: true });
+      v1.onerror = () => encerrar('sem-video'); v2.onerror = () => encerrar('sem-video');
+      v2.src = `${this.base}${n2}.mp4`; v2.load();
+      v1.onended = () => {
+        if (feito) return;
+        v2.play().then(() => {
+          const trocar = () => { if (feito) return; v1.classList.add('emenda'); v2.classList.add('emenda', 'tocando'); v1.classList.remove('tocando'); this.caixa.dataset.clip = n2; };
+          if (v2.requestVideoFrameCallback) v2.requestVideoFrameCallback(trocar); else trocar();
+        }).catch(() => encerrar('sem-video'));
+      };
+      v2.onended = () => encerrar('fim');
+      v1.poster = `${this.base}${n1}-inicio.webp`; v1.src = `${this.base}${n1}.mp4`;
+      v1.classList.add('tocando'); this.caixa.dataset.clip = n1;
+      v1.play().catch(() => encerrar('sem-video'));
+    });
+  }
+  /** Sai do quadro final de um setor de volta à vista da órbita por baixo (dissolve curto). */
+  async voltarAOrbita() {
+    if (!this.atual) return;
+    this.atual = null;
+    this.sobre.classList.remove('pronto');
+    await new Promise((r) => setTimeout(r, movimentoReduzido() ? 0 : 200));
+  }
+  /**
+   * Chegada a uma sala (Administrativo, Manutenções) no modo leve: parte da vista da órbita que está na tela. Gira até
+   * o início de arco pré-renderizado mais próximo (no máximo 12°, ~0,15 s), toca o arco desse início e, emendado, o
+   * trecho comum até a porta e o pouso. Vindo de outro setor, dissolve antes para a vista da órbita de onde a pessoa
+   * saiu. Sem os arcos (ainda não renderizados): o trecho comum, como antes.
+   */
+  async chegarSala(setor, { cancelar } = {}) {
+    const comum = `chegada-${setor}`;
+    if (movimentoReduzido()) return this.tocar(comum, { cancelar });
+    await this.voltarAOrbita();
+    if (cancelar?.aborted) return 'cancelado';
+    const k = (Math.round(this.i / PASSO_ARCO) * PASSO_ARCO) % PASSOS, arco = `${comum}-de-${String(k).padStart(2, '0')}`;
+    const a = ativosAtuais();
+    if (a && !a.tomadas?.[arco]?.video) return this.tocar(comum, { cancelar });
+    await this.girarPara(k / PASSOS, { duracao: 160 });
+    if (cancelar?.aborted) return 'cancelado';
+    return this.tocarSequencia([arco, comum], { cancelar });
+  }
+  /**
+   * Tomadas que começam na vista aérea do ângulo 0 (Jurídico, Obras): gira até lá passando pelas vistas intermediárias
+   * (sem pular para a câmera padrão) e então toca. Vindo de outro setor, dissolve antes para a órbita.
+   */
+  async chegarDaOrbita(nome, { cancelar } = {}) {
+    if (movimentoReduzido()) return this.tocar(nome, { cancelar });
+    await this.voltarAOrbita();
+    if (cancelar?.aborted) return 'cancelado';
+    let d = ((0 - this.i) % PASSOS + PASSOS) % PASSOS; if (d > PASSOS / 2) d -= PASSOS;
+    if (d) await this.girarPara(0, { duracao: Math.min(520, 18 * Math.abs(d)) });
+    if (cancelar?.aborted) return 'cancelado';
+    return this.tocar(nome, { cancelar });
+  }
+  repouso() { this.encerrar?.('substituido'); this.atual = null; this.sobre.classList.remove('pronto'); this.sobre.removeAttribute('src'); this.caixa.style.translate = ''; this.caixa.style.scale = ''; }
+  destruir() { this.encerrar?.('destruida'); this.video.pause(); this.video2.pause(); delete this.caixa.dataset.clip; this.caixa.replaceChildren(); }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -584,7 +660,13 @@ export async function chegarAoSetor(setor, { titulo }) {
   const a = ativosAtuais();
   if (!p.vista.tocarTomada && a && !a.tomadas?.[nome]?.video && nome === 'manutencoes-obras') nome = 'chegada-obras'; // sem o vídeo da passagem
   p.anterior = setor;
-  const tomada = p.vista.tocarTomada ? p.vista.tocarTomada(nome, { cancelar: sinal, setor }) : p.vista.tocar(nome, { cancelar: sinal });
+  // 3D em alta: a chegada parte da pose atual (visor3d). Leve: salas pelo arco pré-renderizado do ângulo atual + trecho
+  // comum; Jurídico e Obras giram até o ângulo de partida das tomadas; Financeiro (estúdio) e a passagem
+  // Manutenções → Obras (começa na sala) tocam direto.
+  const tomada = p.vista.tocarTomada ? p.vista.tocarTomada(nome, { cancelar: sinal, setor })
+    : SALAS_SETOR.has(setor) && nome === `chegada-${setor}` ? p.vista.chegarSala(setor, { cancelar: sinal })
+      : DA_ORBITA.has(nome) ? p.vista.chegarDaOrbita(nome, { cancelar: sinal })
+        : p.vista.tocar(nome, { cancelar: sinal });
   // O foco de leitura vem só do pouso real — mesmo que chegue depois do teto abaixo — e nunca de uma conclusão
   // interrompida (sinal abortado: outro setor, Explorar, Central) nem de um vídeo substituído ou que não terminou.
   tomada.then((r) => { if (POUSO.has(r) && !sinal.aborted) { titulo?.classList.add('entrou'); focarLeitura(titulo, { sinal, setor, tomada: nome }); } }, () => {});
@@ -603,6 +685,8 @@ export async function chegarAoSetor(setor, { titulo }) {
 // e tocáveis. `navegacao: false` (equipe, que só tem Manutenções): sem a ordem dos cinco, sem troca de setor e sem a
 // escolha de qualidade.
 const CONTROLES_SEM_CENA = 2500;
+const SALAS_SETOR = new Set(['administrativo', 'manutencoes']);
+const DA_ORBITA = new Set(['chegada-juridico', 'chegada-obras']);
 export function heroiSetor(setor, { conteudo, dado, acoes, navegacao = true } = {}) {
   const p = obterPalco();
   const i = ORDEM.indexOf(setor);

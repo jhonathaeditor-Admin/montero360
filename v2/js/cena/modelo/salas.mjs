@@ -149,11 +149,17 @@ function ganchoInterior(u) {
         .replace('#include <common>', '#include <common>\nvarying vec3 vPosSala;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvPosSala = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vPosSala; uniform vec3 salaMin[2]; uniform vec3 salaMax[2]; uniform vec3 salaAmb;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPosSala; uniform vec3 salaMin[2]; uniform vec3 salaMax[2]; uniform vec3 salaAmb; uniform vec3 salaLuzPos[4]; uniform vec3 salaLuzCor; uniform float salaLuzLiga;')
         .replace('#include <lights_fragment_end>', `{ float dentroSala = 0.0, altSala = 0.0;
           for (int k = 0; k < 2; k++) { vec3 a = step(salaMin[k], vPosSala) * step(vPosSala, salaMax[k]); float d = a.x * a.y * a.z;
             altSala = max(altSala, d * clamp((vPosSala.y - salaMin[k].y) / max(0.1, salaMax[k].y - salaMin[k].y), 0.0, 1.0)); dentroSala = max(dentroSala, d); }
-          irradiance += salaAmb * dentroSala * (0.72 + 0.45 * altSala); }
+          irradiance += salaAmb * dentroSala * (0.72 + 0.45 * altSala);
+          // 3D em alta: os painéis como luzes locais sem sombra, só para quem está dentro da sala (sem custo no resto da cena)
+          if (salaLuzLiga > 0.5 && dentroSala > 0.0) {
+            vec3 nW = normalize(inverseTransformDirection(geometryNormal, viewMatrix));
+            for (int k = 0; k < 2; k++) { vec3 a = step(salaMin[k], vPosSala) * step(vPosSala, salaMax[k]); float d = a.x * a.y * a.z;
+              for (int j = 0; j < 2; j++) { vec3 L = salaLuzPos[k * 2 + j] - vPosSala; float d2 = max(dot(L, L), 0.05);
+                irradiance += d * salaLuzCor * max(dot(nW, L * inversesqrt(d2)), 0.0) / d2; } } } }
         #include <lights_fragment_end>`);
     };
     mat.customProgramCacheKey = function () { return `${chave ? chave.call(this) : ''}|sala-interior`; };
@@ -602,6 +608,7 @@ function montarComodo(nome, d, ctx) {
     paineis.push(pl);
     P.add('aluminioBranco', bx(lx - 0.31, lx + 0.31, ty - 0.008, ty, lz - 0.31, lz - 0.297), bx(lx - 0.31, lx + 0.31, ty - 0.008, ty, lz + 0.297, lz + 0.31),
       bx(lx - 0.31, lx - 0.297, ty - 0.008, ty, lz - 0.297, lz + 0.297), bx(lx + 0.297, lx + 0.31, ty - 0.008, ty, lz - 0.297, lz + 0.297));
+    if (!ctx.luzesReais) { luzes.push({ userData: { centro: [lx, ty - 0.06, lz] }, position: V(lx, ty - 0.06, lz), virtual: true }); continue; }
     const luz = new THREE.PointLight(COR_LED, cal.painel, 7, 2);
     luz.name = `sala-${nome}-luz-${luzes.length + 1}`;
     luz.position.set(lx, ty - 0.06, lz);
@@ -1014,12 +1021,17 @@ function quadroAdministracao(d) {
  * @param {object} m      biblioteca de materiais
  * @param {object} o      { tema, cores: { barra, bege } (lineares), ancoras (garagens.ancoras) }
  */
-export function montarSalas(dados, plano, m, { tema = 'claro', cores, ancoras = [] } = {}) {
+/*
+ * `luzesReais`: no pré-render (acumulador) os painéis são PointLights com sombra; no 3D em alta (false) viram luzes
+ * locais no shader dos materiais do interior — a cena inteira não paga 4 luzes com sombra em cada fragmento.
+ */
+export function montarSalas(dados, plano, m, { tema = 'claro', cores, ancoras = [], luzesReais = true } = {}) {
   const salas = dados.salas;
   if (!salas) return null;
   const grupo = new THREE.Group(); grupo.name = 'salas';
   const cal = LUZ[tema] ?? LUZ.claro;
-  const u = { salaMin: { value: [V(0, 0, 0), V(0, 0, 0)] }, salaMax: { value: [V(-1, -1, -1), V(-1, -1, -1)] }, salaAmb: { value: new THREE.Color(COR_LED).multiplyScalar(cal.rebatida) } };
+  const u = { salaMin: { value: [V(0, 0, 0), V(0, 0, 0)] }, salaMax: { value: [V(-1, -1, -1), V(-1, -1, -1)] }, salaAmb: { value: new THREE.Color(COR_LED).multiplyScalar(cal.rebatida) },
+    salaLuzPos: { value: [V(0, -99, 0), V(0, -99, 0), V(0, -99, 0), V(0, -99, 0)] }, salaLuzCor: { value: new THREE.Color(COR_LED).multiplyScalar(cal.painel) }, salaLuzLiga: { value: luzesReais ? 0 : 1 } };
   const gancho = ganchoInterior(u);
   const I = materiaisInterior(m, gancho);
   // vidro das janelas das salas: transparente (vê-se o interior e, de dentro, o corredor), reflexo do céu com Fresnel
@@ -1028,7 +1040,7 @@ export function montarSalas(dados, plano, m, { tema = 'claro', cores, ancoras = 
   // vidro impresso (Telecom, FOT 07 e 122841): translúcido, deixa passar a luz e borra a vista
   I.vidroImpresso = new THREE.MeshPhysicalMaterial({ name: 'sala-vidro-impresso', color: '#e3e8e6', roughness: 0.42, metalness: 0, envMap: m.aco.envMap, envMapIntensity: 1.4,
     ior: 1.52, specularIntensity: 0.8, transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide });
-  const ctx = { I, plano, cores, cal, tema, env: m.aco.envMap, gancho, rotulo: (t, o) => gancho(rotulo(t, o)) };
+  const ctx = { I, plano, cores, cal, tema, env: m.aco.envMap, gancho, luzesReais, rotulo: (t, o) => gancho(rotulo(t, o)) };
   const info = {}, portas = new Map(), luzes = [], cobertura = [];
   let k = 0;
   for (const [nome, d] of Object.entries(salas)) {
@@ -1043,7 +1055,8 @@ export function montarSalas(dados, plano, m, { tema = 'claro', cores, ancoras = 
     c.grupo.traverse((o) => { if (o.isMesh && o.castShadow) o.layers.enable(CAMADA_SALAS); });
     grupo.add(c.grupo);
     portas.set(d.porta.id, c.pivo);
-    luzes.push(...c.luzes);
+    luzes.push(...c.luzes.filter((l) => !l.virtual));
+    c.luzes.filter((l) => l.virtual).slice(0, 2).forEach((l, j) => u.salaLuzPos.value[k * 2 + j].copy(l.position));
     // paredes (colisão das câmeras: as malhas já entram no raycast de colisoes.mjs; aqui as caixas para quem precisar)
     const paredes = [
       { nome: 'parede-Z-', min: [x0 - d.espessura_parede, py, z0 - d.espessura_parede], max: [x1 + d.espessura_parede, ty, z0] },
@@ -1099,7 +1112,7 @@ export function montarSalas(dados, plano, m, { tema = 'claro', cores, ancoras = 
       l.position.set(x + (a - 0.5) * 0.56, y, z + (b - 0.5) * 0.56);
     });
   }
-  return { grupo, cobertura, salas: info, portas, luzes, antesDoQuadro, antesDaPassada };
+  return { grupo, cobertura, salas: info, portas, luzes, gancho, antesDoQuadro, antesDaPassada };
 }
 
 function coberturaDaSala(nome, d, quadro) {

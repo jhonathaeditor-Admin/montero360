@@ -148,17 +148,20 @@ export const poseRevelacao = (sala) => ({ pos: sala.caminho[0].pos, alvo: sala.c
  * pelo mesmo caminho por onde entrou (porta, corredor) antes do arco — nunca atravessa parede nem forro.
  * Devolve { duracao (s), pose(t) }.
  */
-export function chegadaDesde(sala, de, { durAprox = 1.4, quadro = (p) => p, origem = null } = {}) {
+export function chegadaDesde(sala, de, { durAprox = 1.4, quadro = (p) => p, origem = null, livre = false } = {}) {
   const A = quadro(poseRevelacao(sala));
   const durSaida = origem ? 0.8 : 0;
   const inicioArco = origem ? quadro(poseRevelacao(origem)) : de;
-  const dArco = duracaoArco(inicioArco, A, { livre: !!origem }), total = durSaida + dArco + durAprox;
+  const semSubir = !!origem || livre; // `livre`: `de` é um ponto conferido (a revelação de outra sala)
+  const dArco = duracaoArco(inicioArco, A, { livre: semSubir }), total = durSaida + dArco + durAprox;
   const c1 = durSaida / total, c2 = (durSaida + dArco) / total;
   return {
-    duracao: total,
+    duracao: total, cortes: [c1, c2],
+    /** Parâmetro da aproximação (0 = revelação, 1 = pouso) no instante t, ou null antes dela (no arco, por fora). */
+    aproximacaoEm: (t) => (t >= c2 ? (t - c2) / (1 - c2) : null),
     pose: (t) => {
       if (t < c1) return quadro(aproximacao(origem, 1 - t / c1, { vIni: 0 })); // sai de ré pela porta, ganhando velocidade
-      if (t < c2) return arco(inicioArco, A, (t - c1) / (c2 - c1), origem ? { vIni: 1.2, livre: true } : {});
+      if (t < c2) return arco(inicioArco, A, (t - c1) / (c2 - c1), origem ? { vIni: 1.2, livre: true } : { livre });
       return quadro(aproximacao(sala, (t - c2) / (1 - c2)));
     },
   };

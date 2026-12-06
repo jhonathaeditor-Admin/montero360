@@ -22,6 +22,7 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .vista-quadro.sobre, .vista-video { opacity: 0; transition: opacity .18s ease; pointer-events: none; }
 .vista-quadro.sobre.pronto { opacity: 1; }
 .vista-video.tocando { opacity: 1; }
+.vista-video.emenda { transition: none; } /* troca entre trechos de uma sequência: mesmo quadro, sem dissolver */
 /* cor de ambientação do setor (muda com a escolha) — separada das cores de alerta */
 .palco::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
   background: linear-gradient(to bottom, color-mix(in srgb, var(--fundo) 62%, transparent) 0, transparent 15%); }

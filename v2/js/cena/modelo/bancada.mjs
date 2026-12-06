@@ -48,23 +48,28 @@ export function direcaoLuz(piso, tema) {
 }
 
 /** Monta o retalho, os parafusos, a chave e as duas luzes de trabalho. `m` = biblioteca de materiais. */
-export function montarBancada({ piso, m, ambiente, tema }) {
+/**
+ * `interativo` (3D em alta): só a luz do tema, sem sombra própria (o sol e o céu já fazem sombra). `gancho`: o
+ * preenchimento do interior das salas (salas.mjs), para a peça receber a mesma luz rebatida e os painéis da sala.
+ */
+export function montarBancada({ piso, m, ambiente, tema, interativo = false, gancho = (x) => x }) {
   const grupo = new THREE.Group(); grupo.name = 'bancada-peca';
   const R = referencial(piso);
   const base = new THREE.Matrix4().makeBasis(R.u, R.v, R.w).setPosition(R.E);
   const peca = new THREE.Group(); peca.name = 'retalho-perfil';
   peca.matrixAutoUpdate = false; peca.matrix.copy(base);
   grupo.add(peca);
-  const cromo = new THREE.MeshStandardMaterial({ name: 'cromo-chave', color: '#dfe2e6', roughness: 0.12, metalness: 1, envMap: ambiente, envMapIntensity: tema === 'escuro' ? 1.5 : 0.9 });
-  const zinco = new THREE.MeshStandardMaterial({ name: 'zinco', color: '#c7cdd3', roughness: 0.3, metalness: 1, envMap: ambiente });
+  const aco = gancho(m.aco.clone()); aco.name = 'bancada-aco';
+  const cromo = new THREE.MeshStandardMaterial({ name: 'cromo-chave', color: '#dfe2e6', roughness: 0.12, metalness: 1, envMap: ambiente, envMapIntensity: tema === 'escuro' ? 1.5 : 0.9 }); gancho(cromo);
+  const zinco = gancho(new THREE.MeshStandardMaterial({ name: 'zinco', color: '#c7cdd3', roughness: 0.3, metalness: 1, envMap: ambiente }));
   const malha = (g, mat, nome) => { const o = new THREE.Mesh(g, mat); o.name = nome; o.castShadow = o.receiveShadow = true; return o; };
   // perfil: extrusão em +Z vira o eixo a (≤ 0: corpo atrás da ponta); largura das abas em c (lado w), altura em b
   const g = new THREE.ExtrudeGeometry(perfilI(PERFIL.altura, PERFIL.largura, PERFIL.aba, PERFIL.alma, PERFIL.chanfro), { depth: COMPRIMENTO, bevelEnabled: false, steps: 1 });
   g.rotateY(Math.PI / 2); // +Z → +X (eixo a); largura → −Z (eixo c)
   g.translate(-COMPRIMENTO, 0, 0);
-  peca.add(malha(g, m.aco, 'retalho-perfil-I'));
+  peca.add(malha(g, aco, 'retalho-perfil-I'));
   // calço de madeira sob a cauda (a ponta cai ALFA como a viga real)
-  const calco = malha(new THREE.BoxGeometry(0.06, 0.035, 0.12), m.madeira ?? m.deck, 'calco');
+  const calco = malha(new THREE.BoxGeometry(0.06, 0.035, 0.12), gancho((m.madeira ?? m.deck).clone()), 'calco');
   calco.position.set(-COMPRIMENTO + 0.08, -PERFIL.altura / 2 - 0.018, 0); peca.add(calco);
   // parafusos (a do primeiro com a chave), como no estúdio: no lado −w da alma
   const parafusos = PARAFUSOS.map((p, k) => {
@@ -89,11 +94,11 @@ export function montarBancada({ piso, m, ambiente, tema }) {
 
   // luzes de trabalho: a do tema ilumina a ponta da direção do sol relativa à viga
   const luzes = {};
-  for (const [qual, dist] of [['claro', 0.75], ['escuro', 0.5]]) {
+  for (const [qual, dist] of [['claro', 0.75], ['escuro', 0.5]].filter(([q]) => !interativo || q === tema)) {
     const d = direcaoLuz(piso, qual), pos = R.E.clone().addScaledVector(d, dist);
     const spot = new THREE.SpotLight(qual === 'claro' ? '#fff4e6' : '#ffe3c4', 0, 4, rad(34), 0.55, 2);
     spot.name = `luz-trabalho-${qual}`; spot.position.copy(pos); spot.target.position.copy(R.E);
-    spot.castShadow = true; spot.shadow.mapSize.set(512, 512); spot.shadow.bias = -0.0004; spot.shadow.camera.near = 0.05;
+    spot.castShadow = !interativo; spot.shadow.mapSize.set(512, 512); spot.shadow.bias = -0.0004; spot.shadow.camera.near = 0.05;
     grupo.add(spot, spot.target);
     // corpo da luminária (cabeça com face emissiva voltada para a peça)
     const cabeca = new THREE.Group(); cabeca.name = `luminaria-${qual}`;
