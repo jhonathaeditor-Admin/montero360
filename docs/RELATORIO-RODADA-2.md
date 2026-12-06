@@ -103,14 +103,18 @@ do mesmo lado do sol daquele close (refletor de tripé no claro, luminária de b
 e recuo até a fileira coberta, como antes.
 
 **Colisões** (`node scripts/cena360/colisoes.mjs`; esfera de folga em 26 direções, trecho entre quadros sem
-atravessar nada, câmera sempre acima do piso; portas abrindo como na tomada): **44 trajetórias, 0 problema**.
+atravessar nada, câmera sempre acima do piso; portas abrindo como na tomada): **45 trajetórias, 0 problema**. As 12
+que passam pela base da zeladora foram refeitas depois da troca do pouso (`saida/cena360/colisoes-zeladoria.json`; o
+restante em `saida/cena360/colisoes-completo.json`).
 
 | Trajetórias | Folga mínima (exigida) | Menor altura sobre o piso |
 |---|---|---|
-| Chegada à Administração / à base da zeladora (trecho comum) | 0,32 m (0,20) | 1,57 / 1,51 m |
+| Chegada à Administração / à base da zeladora (trecho comum) | 0,32 / 0,22 m (0,20) | 1,57 / 1,50 m |
 | 24 arcos do modo leve (12 por sala) | > 2 m (0,20) | 7,5 m |
-| 14 chegadas do 3D em alta: do fim do Explorar, da órbita em 3 ângulos, de dentro da outra sala (sai pela porta) e de duas vistas do Jurídico | 0,32 m (0,20) | 1,51 m |
-| Fecho na bancada (Manutenções → Obras) | 0,19 m (0,06) | 0,78 m |
+| 2 clipes sala → sala (sai de ré pela porta, arco por cima, entra na outra) | 0,22 m (0,20) | 1,50 m |
+| 14 chegadas do 3D em alta: do fim do Explorar, da órbita em 3 ângulos, de dentro da outra sala e de duas vistas do Jurídico | 0,21 m (0,20) | 1,50 m |
+| Fecho na bancada (Manutenções → Obras) | 0,18 m (0,06) | 0,78 m |
+| Percurso a pé e Explorar (rodada 1, conferidos de novo) | 0,49 m (corpo) | olhos a 1,43–2,52 m |
 
 
 ## 3. Foco de leitura no pouso e Central
