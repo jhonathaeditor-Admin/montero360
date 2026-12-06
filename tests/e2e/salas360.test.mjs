@@ -190,7 +190,7 @@ test('3D em alta: a chegada parte da pose atual, abre a porta e pousa; entre as 
   const dentroDosApoios = (p) => p[0] > 58.48 && p[0] < 65.84 && p[2] > -94.05 && p[2] < -87.36 && p[1] < 3.1;
   for (const a of volta) assert.ok(!dentroDosApoios(a.pos) || naSala(a.pos) || noVao(a.pos), `amostra ${a.pos.map((v) => v.toFixed(2))} atravessaria a parede dos Apoios`);
   const fimZ = volta.at(-1)?.pos ?? [0, 0, 0];
-  assert.ok(Math.abs(fimZ[0] - 63.6) < 0.6 && Math.abs(fimZ[2] + 97.55) < 0.6, `pouso na base da zeladora (${fimZ.map((v) => v.toFixed(2))})`);
+  assert.ok(Math.abs(fimZ[0] - 63.75) < 0.5 && Math.abs(fimZ[2] + 97.45) < 0.5, `pouso na base da zeladora (${fimZ.map((v) => v.toFixed(2))})`);
   // troca de destino no meio do caminho (da zeladora para a Administração, interrompida na saída): retoma da pose
   // visível e nenhuma amostra atravessa paredes dos dois prédios
   await pg.evaluate(() => { window.__poses = []; });

@@ -62,6 +62,15 @@ bancada) fica fora da área do título e dos dados: no computador no terço dire
 faixa de cima, com o texto e as ações embaixo. Isso é feito com deslocamento da lente (como um "shift" de câmera, sem
 inclinar as verticais) que entra aos poucos depois do vão, e um pouco de inclinação do olhar.
 
+Na base da zeladora, a folha da porta (que abre para dentro, com a dobradiça do lado +Z, como na foto) fica encostada
+na mesma parede da bancada, entre a bancada e a porta: de qualquer ponto do lado da porta ela aparece à esquerda da
+bancada — o lado do texto. A primeira versão do pouso (lente grande-angular) punha a veneziana listrada atrás do
+título. O pouso foi refeito com lente mais fechada (40° no computador, 50° no iPhone; ~30 mm equivalente), olho a
+1,50–1,60 m do piso e a ~1,2 m da ponta do retalho: a folha e o tripé do refletor ficam fora do quadro, e atrás do
+texto sobram a parede lisa e a base da bancada (computador) ou o piso (iPhone). A escolha saiu de uma busca por
+projeção (folha, tripé e luminária fora da área do texto; assunto no ponto pedido) conferida com quadros renderizados
+nos dois temas e formatos.
+
 | Duração | Administração | Base da zeladora |
 |---|---|---|
 | Arco (do início mais próximo ao oposto) | 0,4–1,1 s | 0,4–1,1 s |

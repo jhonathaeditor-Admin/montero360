@@ -168,9 +168,14 @@ const CAMINHOS = {
       { pos: [65.7, 1.15, -97.0], alvo: [61.0, 0.95, -97.0] },
       { pos: [64.3, 1.12, -96.99], alvo: [61.5, 0.9, -96.9] },
     ],
-    // pouso: o retalho do perfil com a chave na ponta da bancada, na zona livre (como na Administração)
-    pouso: { retrato: { pos: [63.7, 1.45, -97.6], alvo: [61.8, -0.05, -96.7], desvio: [-0.021, 0.381], fov: 72 },
-      paisagem: { pos: [63.6, 1.32, -97.55], alvo: [61.6, 0.05, -96.6], desvio: [-0.141, 0.247], fov: 62 } },
+    // pouso: o retalho do perfil com a chave na ponta da bancada, na zona livre (como na Administração). A folha da
+    // porta abre para dentro encostada na parede +Z, entre a bancada e a porta: de qualquer ponto do lado da porta ela
+    // fica à ESQUERDA da bancada — justamente o lado do texto. Por isso a lente é mais fechada (40° / 50°, ~30 mm), o
+    // olho a 1,50–1,60 m do piso a ~1,2 m da ponta, e a folha (e o tripé do refletor) ficam fora do quadro; atrás do
+    // texto sobram a parede lisa e a base da bancada (computador) ou o piso (iPhone). Busca por projeção + provas
+    // renderizadas (relatório, §2).
+    pouso: { retrato: { pos: [63.85, 1.1, -97.6], alvo: [62.315, -0.018, -96.972], desvio: [0, 0.217], fov: 50 },
+      paisagem: { pos: [63.75, 1.0, -97.45], alvo: [62.162, 0.155, -96.576], desvio: [0, 0.159], fov: 40 } },
     fov: { retrato: [46, 74], paisagem: [42, 64] }, exposicao: [1, 1.45],
   },
 };
