@@ -2,8 +2,9 @@
 //  • ZIP para a administradora: originais organizados por lançamento + índice.
 //  • PDF para o conselho: identificação, período, resumo, pagamentos e pendências com justificativa.
 // Módulo puro (sem acesso ao Supabase) para poder ser testado fora do navegador.
-import JSZip from '../../vendor/jszip.js';
-import { PageSizes, PDFDocument, rgb, StandardFonts } from '../../vendor/pdf-lib.js';
+// JSZip e pdf-lib (≈ 520 KB) só são baixados quando uma entrega é gerada, não na abertura do app.
+const carregarZip = () => import('../../vendor/jszip.js').then((m) => m.default);
+const carregarPdf = () => import('../../vendor/pdf-lib.js');
 
 const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 export const brl = (c) => fmtBRL.format(Number(c) / 100).replace(/ /g, ' ');
@@ -49,6 +50,7 @@ export function planoZip(retrato) {
 }
 
 export async function gerarZip(retrato, baixar, aoProgredir) {
+  const JSZip = await carregarZip();
   const zip = new JSZip();
   const { itens, indiceCsv } = planoZip(retrato);
   const t = retrato.totais;
@@ -80,6 +82,7 @@ export function textoPdf(t) {
 }
 
 export async function gerarPdf(retrato) {
+  const { PageSizes, PDFDocument, rgb, StandardFonts } = await carregarPdf();
   const pdf = await PDFDocument.create();
   pdf.setTitle(textoPdf(`Prestação de contas — ${retrato.periodo.rotulo}`));
   pdf.setAuthor(textoPdf(retrato.condominio?.nome ?? 'Condomínio'));

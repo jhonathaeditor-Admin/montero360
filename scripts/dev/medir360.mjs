@@ -36,8 +36,9 @@ async function medir(navegador, nome, aparelho, rede, cpu) {
   if (rede) await cdp.send('Network.emulateNetworkConditions', { offline: false, ...REDES[rede] });
   if (cpu) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
   let bytes = 0; const porTipo = {};
-  cdp.on('Network.loadingFinished', (e) => { bytes += e.encodedDataLength; });
-  cdp.on('Network.responseReceived', (e) => { const t = e.type; porTipo[t] = (porTipo[t] ?? 0) + 1; });
+  let bytesAlta = 0; const urlDe = new Map();
+  cdp.on('Network.loadingFinished', (e) => { bytes += e.encodedDataLength; if (/\/cena\/(alta|dados)\//.test(urlDe.get(e.requestId) ?? '')) bytesAlta += e.encodedDataLength; });
+  cdp.on('Network.responseReceived', (e) => { const t = e.type; porTipo[t] = (porTipo[t] ?? 0) + 1; urlDe.set(e.requestId, e.response.url); });
   // recarrega a Central (sessão já aberta): conta do início da navegação até o primeiro quadro da cena decodificado
   const t0 = Date.now();
   await pg.reload();
@@ -67,8 +68,16 @@ async function medir(navegador, nome, aparelho, rede, cpu) {
     const r = await Promise.race([new Promise((ok) => v.addEventListener('playing', () => ok('video'), { once: true })), new Promise((ok) => setTimeout(() => ok('sem-video'), 20000))]);
     return { resultado: r, ms: Math.round(performance.now() - t) };
   });
+  // 3D em alta: do toque em "Baixar" até a cena interativa na tela (bytes baixados nesse intervalo)
+  await pg.waitForTimeout(7000); // fim do Explorar
+  const tA = Date.now(); bytesAlta = 0;
+  await pg.click('[data-teste="qualidade-alta"]');
+  await pg.click('[data-teste="baixar-alta"]');
+  await pg.waitForFunction(() => !document.querySelector('[data-teste="carregando-alta"]'), null, { timeout: 300000 }).catch(() => {});
+  const modo = await pg.evaluate(() => document.querySelector('.palco').dataset.qualidade);
+  const alta = { resultado: modo === 'alta' ? 'carregado' : 'falhou (ficou no leve)', ms: Date.now() - tA, bytes: bytesAlta }; // só o pacote do 3D e os dados da cena
   await ctx.close();
-  return { nome, rede: rede ?? 'sem limite', cpu: cpu ? `${cpu}× mais lenta` : 'sem limite', primeiro_quadro_ms: primeiroQuadro, bytes_ate_primeiro_quadro: bytesPrimeiro, bytes_total_central: bytes, toque_ms: Math.round(toque), giro, explorar };
+  return { nome, rede: rede ?? 'sem limite', cpu: cpu ? `${cpu}× mais lenta` : 'sem limite', primeiro_quadro_ms: primeiroQuadro, bytes_ate_primeiro_quadro: bytesPrimeiro, bytes_total_central: bytes, toque_ms: Math.round(toque), giro, explorar, alta };
 }
 
 const navegador = await chromium.launch();
@@ -79,8 +88,9 @@ resultados.push(await medir(navegador, 'Computador 1440×900', { viewport: { wid
 await navegador.close();
 const kb = (b) => `${(b / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} KB`;
 const md = ['# Medições da Central 360° (Chromium/Playwright, sem GPU)', '', `Gerado em ${new Date().toISOString()}. Não equivale a um iPhone físico.`, '',
-  '| Aparelho | Rede | CPU | 1º quadro | Bytes até o 1º quadro | Toque → nova vista | Giro: qps / maior intervalo / vistas | Explorar (toque → 1º quadro do vídeo) |', '|---|---|---|---|---|---|---|---|',
-  ...resultados.map((r) => `| ${r.nome} | ${r.rede} | ${r.cpu} | ${(r.primeiro_quadro_ms / 1000).toFixed(2)} s | ${kb(r.bytes_ate_primeiro_quadro)} | ${r.toque_ms} ms | ${r.giro.qps} qps / ${r.giro.maior_intervalo_ms} ms / ${r.giro.vistas_distintas} | ${r.explorar.resultado === 'video' ? `${r.explorar.ms} ms` : 'vídeo indisponível'} |`)].join('\n');
+  '| Aparelho | Rede | CPU | 1º quadro | Bytes até o 1º quadro | Toque → nova vista | Giro: qps / maior intervalo / vistas | Explorar (toque → 1º quadro do vídeo) | 3D em alta (Baixar → cena) |', '|---|---|---|---|---|---|---|---|---|',
+  ...resultados.map((r) => `| ${r.nome} | ${r.rede} | ${r.cpu} | ${(r.primeiro_quadro_ms / 1000).toFixed(2)} s | ${kb(r.bytes_ate_primeiro_quadro)} | ${r.toque_ms} ms | ${r.giro.qps} qps / ${r.giro.maior_intervalo_ms} ms / ${r.giro.vistas_distintas} | ${r.explorar.resultado === 'video' ? `${r.explorar.ms} ms` : 'vídeo indisponível'} | ${r.alta.resultado === 'carregado' ? `${(r.alta.ms / 1000).toFixed(1)} s, ${kb(r.alta.bytes)}` : r.alta.resultado} |`),
+  '', 'Servidor de desenvolvimento sem compressão (gzip/brotli): numa hospedagem com compressão os scripts chegam menores.'].join('\n');
 writeFileSync(new URL('../../saida/medicoes-360.json', import.meta.url), JSON.stringify(resultados, null, 1));
 writeFileSync(new URL('../../saida/medicoes-360.md', import.meta.url), md + '\n');
 console.log(md);
