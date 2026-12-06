@@ -70,7 +70,9 @@ function linhaSetor(c, i) {
         c.decisao ? h('span', { class: 'setor-decisao', 'data-teste': `decisao-${c.setor}` }, c.decisao) : null,
         c.extra ? h('span', { class: 'setor-extra' }, c.extra) : null),
       icone('avancar', { tamanho: 18, classe: 'seta' })),
-    pend.length ? h('div', { class: 'setor-pendencias' }, pend.map((p) => h('a', { class: `pendencia ${p.tom ?? ''}`, href: p.href, 'data-teste': p.teste }, p.texto))) : null);
+    // pendência com forma curta (celular estreito): o texto inteiro continua no nome acessível
+    pend.length ? h('div', { class: 'setor-pendencias' }, pend.map((p) => h('a', { class: `pendencia ${p.tom ?? ''}`, href: p.href, 'data-teste': p.teste, 'aria-label': p.curto ? p.texto : null },
+      p.curto ? [h('span', { class: 'pend-longo' }, p.texto), h('span', { class: 'pend-curto', 'aria-hidden': 'true' }, p.curto)] : p.texto))) : null);
 }
 
 // ---------------------------------------------------------------------------------------

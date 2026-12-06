@@ -120,6 +120,8 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   .setor-linha.com-pendencia .setor-nome { padding-bottom: 22px; }
 }
 @media (min-width: 760px) { .central360 .so-estreito { display: none !important; } }
+.pendencia .pend-curto { display: none; }
+@media (max-width: 413px) { .pendencia .pend-longo { display: none; } .pendencia .pend-curto { display: inline; } }
 
 /* ---------- portaria e zeladoria: a mesma cena, compacta, acima das ações do perfil ---------- */
 .equipe360 { --palco-h: min(30svh, 250px); }
@@ -154,7 +156,30 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .palco-leitura[data-ativa="true"] { opacity: 1; visibility: visible; transition: opacity .25s ease; }
 /* reforço local: o mesmo véu, mais denso, só atrás de uma linha que o véu da elipse não deixa legível (o JS calibra) */
 .leitura-reforco { position: absolute; pointer-events: none; --reforco-cor: color-mix(in srgb, var(--fundo) var(--reforco-veu, 0%), transparent);
-  background: radial-gradient(closest-side, var(--reforco-cor) 0, var(--reforco-cor) 72%, transparent 100%); }
+  background: var(--reforco-cor);
+  -webkit-mask-image: radial-gradient(closest-side, #000 0, #000 50%, rgba(0, 0, 0, .62) 68%, rgba(0, 0, 0, .28) 84%, rgba(0, 0, 0, .08) 94%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 0, #000 50%, rgba(0, 0, 0, .62) 68%, rgba(0, 0, 0, .28) 84%, rgba(0, 0, 0, .08) 94%, transparent 100%); }
+/* Polaridade invertida (o JS escolhe pelo fundo do pouso): no tema claro, texto claro sobre um véu escuro leve; no
+   escuro, texto escuro sobre véu claro. Evita lavar a cena com um véu forte quando o fundo é do mesmo lado do texto.
+   Os atalhos (.chegada-acao) têm cor e fundo próprios e não mudam. */
+:root, [data-tema="claro"] { --leitura-texto-inv: #F8F5EF; --leitura-texto2-inv: #E6E1D7; --leitura-fundo-inv: #121318; --leitura-verm-inv: #FFA295; }
+[data-tema="escuro"] { --leitura-texto-inv: #16171B; --leitura-texto2-inv: #33353C; --leitura-fundo-inv: #F6F2E9; --leitura-verm-inv: #A3231A; }
+.chegada, .central-titulo { transition: color .25s ease; }
+.chegada[data-polaridade="invertida"], .central-titulo[data-polaridade="invertida"] { color: var(--leitura-texto-inv); --chegada-texto2: var(--leitura-texto2-inv); --chegada-verm: var(--leitura-verm-inv); }
+.central-titulo[data-polaridade="invertida"] :is(.sobre, .operacoes-rotulo) { color: var(--leitura-texto2-inv); }
+.palco-leitura[data-polaridade="invertida"] { --leitura-cor: color-mix(in srgb, var(--leitura-fundo-inv) var(--leitura-veu, 24%), transparent); }
+/* halo das letras: a cor do véu colada ao traço (1 e 3 px) e suave em volta (8 e 16 px) — legível sobre fundo misto sem
+   manchar a cena; entra e sai com o foco */
+.chegada, .central-titulo { --halo: color-mix(in srgb, var(--fundo) 90%, transparent); --halo-suave: color-mix(in srgb, var(--fundo) 50%, transparent); }
+.chegada[data-polaridade="invertida"], .central-titulo[data-polaridade="invertida"] { --halo: color-mix(in srgb, var(--leitura-fundo-inv) 86%, transparent); --halo-suave: color-mix(in srgb, var(--leitura-fundo-inv) 46%, transparent); }
+.chegada *, .central-titulo * { transition: text-shadow .25s ease; }
+/* na linha com halo, o texto secundário usa a cor principal (a hierarquia fica pelo tamanho) e um contorno contínuo
+   de ~1,5 px da cor do véu é pintado POR TRÁS das letras (paint-order), mais as sombras suaves em volta */
+.leitura-halo, .leitura-halo * { color: var(--leitura-halo-texto, var(--texto)) !important; -webkit-text-stroke: 3px var(--halo); paint-order: stroke fill;
+  text-shadow: 0 0 2px var(--halo), 0 0 4px var(--halo), 0 0 8px var(--halo-suave), 0 0 14px var(--halo-suave); }
+.chegada[data-polaridade="invertida"], .central-titulo[data-polaridade="invertida"] { --leitura-halo-texto: var(--leitura-texto-inv); }
+.leitura-halo .verm, .leitura-halo.verm, .leitura-halo .verm b { color: var(--chegada-verm) !important; }
+.palco-leitura[data-polaridade="invertida"] .leitura-reforco { --reforco-cor: color-mix(in srgb, var(--leitura-fundo-inv) var(--reforco-veu, 0%), transparent); }
 /* atalhos do setor no quadro de chegada: nítidos, com alvo de 44 px e escuta própria (a .chegada não recebe toques) */
 .chegada-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; pointer-events: auto; }
 .chegada-acao { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border-radius: 999px;
@@ -174,7 +199,9 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .chegada-dado { display: flex; flex-direction: column; gap: 2px; font-size: .9375rem; }
 .chegada-dado .dado-principal { font-size: 1.5rem; }
 .chegada-dado .dado-rotulo { color: var(--chegada-texto2); font-size: .875rem; }
-.tres-valores { display: grid; grid-template-columns: repeat(3, auto); gap: 4px 18px; justify-content: start; margin-top: 4px; }
+.tres-valores { display: flex; flex-wrap: wrap; gap: 4px 18px; justify-content: flex-start; margin-top: 4px; } /* quebra entre valores, nunca dentro */
+.tres-valores > * { flex: 0 0 auto; }
+.tres-valores b { white-space: nowrap; }
 .tres-valores small { display: block; font-size: .75rem; color: var(--chegada-texto2); }
 .tres-valores b { font-size: 1.125rem; font-variant-numeric: tabular-nums; }
 /* alerta sobre a cena: o vermelho puxado para a cor do texto (mais escuro no claro, mais claro no escuro), legível
@@ -301,7 +328,10 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   .setor-link { grid-template-columns: minmax(0, 1fr); }
   .setor-ordem { margin-bottom: 2px; }
   .setor-nome { overflow-wrap: break-word; hyphens: auto; }
-  /* pendências do cartão: o texto quebra dentro do cartão (o valor, com espaço inseparável, fica inteiro) */
+}
+/* pendências do cartão (cinco cartões lado a lado, até ~1100 px elas não cabem numa linha): o texto quebra dentro do
+   cartão; o valor, com espaço inseparável, fica inteiro */
+@media (min-width: 760px) {
   .setor-linha .pendencia { white-space: normal; max-width: 100%; border-radius: 12px; padding: 4px 8px; line-height: 1.25; }
 }
 @media (min-width: 1280px) { .palco { --leitura-desfoque: 5px; } }

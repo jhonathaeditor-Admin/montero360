@@ -139,6 +139,12 @@
   .juridico-aviso { position: absolute; left: 0; top: calc(100% + 6px); width: max-content; max-width: min(520px, 70vw); }
 }
 
+/* deitado e estreito (até ~660 px, ex. 568 × 320 e 640 × 360): a busca e a navegação não cabem numa linha ao lado do
+   seletor de qualidade — a navegação desce para uma segunda linha, sem cobrir o seletor */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 659px) {
+  .juridico-barra, .palco.com-unidade .juridico-barra { flex-wrap: wrap; row-gap: 6px; max-width: calc(100% - 190px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .juridico-selecao *, .juridico-selecao.adquirindo ~ .etiqueta-unidade, .juridico-busca, .juridico-aviso { animation: none !important; transition: none !important; }
 }

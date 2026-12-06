@@ -436,15 +436,16 @@ export function montarJuridico(palco, ctx) {
     if (sinal.aborted || r === 'cancelado') return false;
     await desenhar();
     redesenharSelecao();
+    ctx.pousou?.(sinal, est.vista); // a câmera pousou no bloco: o título volta a ter o foco de leitura (sem unidade escolhida)
     return true;
   }
   function voltarVisao() {
-    ctx.novaTrajetoria(); pararZoom(); zoom(null);
+    const sinal = ctx.novaTrajetoria(); pararZoom(); zoom(null);
     est.vista = 'chegada-juridico'; est.bloco = null; est.face = null;
     todos.hidden = true; virar.hidden = true;
-    if (palco.vista.tocarTomada) palco.vista.tocarTomada('chegada-juridico', { setor: 'juridico', direto: true });
-    else palco.vista.mostrarFinal?.('chegada-juridico');
+    const r = palco.vista.tocarTomada ? palco.vista.tocarTomada('chegada-juridico', { setor: 'juridico', direto: true }) : palco.vista.mostrarFinal?.('chegada-juridico');
     fechar();
+    Promise.resolve(r).then(() => ctx.pousou?.(sinal, 'chegada-juridico'));
   }
   function virarFace() { if (est.bloco) irParaBloco(est.bloco, est.face === 'frente' ? 'fundos' : 'frente'); }
 

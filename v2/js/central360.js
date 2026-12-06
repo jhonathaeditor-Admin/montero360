@@ -303,7 +303,12 @@ export function novaTrajetoria() {
 // Girar, mover a câmera, trocar de setor, Explorar ou voltar à Central retiram o efeito suavemente (≈250 ms); o arrasto
 // lateral que só desloca a cena o suspende e ele volta no fim do gesto.
 const POUSO = new Set(['fim', 'direto', 'reduzido', 'sem-video']);
-const VEU = { claro: [0.08, 0.64], escuro: [0.12, 0.6] }; // fração mínima e máxima do véu da cor de fundo, por tema
+// fração mínima e máxima do véu da cor de fundo, por tema: o véu da elipse é só uma correção leve de luminância (os
+// contornos da cena continuam reconhecíveis); o que ele não resolve fica com o halo junto das letras (HALO)
+const VEU = { claro: [0.08, 0.4], escuro: [0.1, 0.42] };
+// Halo das letras (text-shadow da cor do véu, nítido junto do traço e suave em volta) numa linha que o véu da elipse
+// não deixa legível: no contorno das letras equivale a ~80% de véu. Só se nem isso bastar entra o reforço local.
+const HALO = 0.8;
 const VEU_LOCAL = 0.92; // teto do véu somado (elipse + reforço) atrás de uma linha que o véu máximo não deixa legível
 
 /** Onde o endereço está: o setor (#/s/…), 'central' (#/) ou null (outra tela). */
@@ -347,6 +352,9 @@ function soltarFoco(p) {
   const f = p.foco; if (!f) return;
   f.obs?.disconnect(); f.mut?.disconnect(); clearTimeout(f.tCal);
   f.titulo.removeEventListener('animationend', f.reposicionar);
+  delete f.titulo.dataset.polaridade; // sem o véu, o texto volta à polaridade do tema (transição de cor no CSS)
+  for (const l of f.linhas ?? []) l.el.classList.remove('leitura-halo');
+  p.leitura.dataset.polaridade = 'normal';
   p.foco = null;
 }
 /** Retira o foco de leitura (a transição de saída fica no CSS). */
@@ -425,8 +433,9 @@ function desenharReforcos(f) {
   for (const r of f.reforcos) {
     const l = f.linhas.find((x) => x.el === r.el);
     if (!l) continue;
-    // os cantos da linha ficam dentro da parte cheia do gradiente (72% do raio), a borda se dissolve até 100%
-    const rx = l.w / 2 / 0.6 + 6, ry = l.h / 2 / 0.4 + 4, cx = l.x + l.w / 2, cy = l.y + l.h / 2;
+    // os cantos da linha ficam dentro da parte cheia (até 50% do raio); a borda se dissolve devagar até 100% (máscara
+    // em degraus suaves no CSS): nada de contorno nítido atrás da linha
+    const rx = l.w / 2 / 0.5 + 14, ry = l.h / 2 / 0.3 + 10, cx = l.x + l.w / 2, cy = l.y + l.h / 2;
     const d = h('div', { class: 'leitura-reforco', 'data-teste': 'leitura-reforco' });
     Object.assign(d.style, { left: `${Math.round(cx - rx - f.caixa.x)}px`, top: `${Math.round(cy - ry - f.caixa.y)}px`, width: `${Math.round(2 * rx)}px`, height: `${Math.round(2 * ry)}px` });
     d.style.setProperty('--reforco-veu', `${Math.round(r.v * 100)}%`);
@@ -540,33 +549,61 @@ async function calibrarLeitura() {
   }
   if (p.foco !== f || n !== f.calibragem || tema() !== tm) return;
   posicionarLeitura(); // a geometria de agora (o texto pode ter mudado durante a decodificação)
-  const fundo = corRGBA(getComputedStyle(document.body).backgroundColor);
+  // Polaridade: o texto da chegada pode trocar de polaridade (claro sobre véu escuro no tema claro; escuro sobre véu
+  // claro no escuro) quando o fundo atrás dele pede isso — um véu leve basta e a cena não é "lavada" (manchas leitosas
+  // sobre fachadas escuras). As cores de cada linha nas duas polaridades vêm do próprio CSS.
+  const raizCss = getComputedStyle(document.documentElement);
+  const fundos = { normal: corRGBA(getComputedStyle(document.body).backgroundColor), invertida: corRGBA(raizCss.getPropertyValue('--leitura-fundo-inv').trim()) };
+  const antes = f.titulo.dataset.polaridade ?? 'normal';
+  const coresEm = (pol) => { f.titulo.dataset.polaridade = pol; return f.linhas.map((l) => corRGBA(getComputedStyle(l.el).color)); };
+  const cores = { normal: coresEm('normal'), invertida: coresEm('invertida') };
+  f.titulo.dataset.polaridade = antes;
   const margem = p.vista.modo === 'alta' && !real ? 0.4 : 0;
-  const linhas = f.linhas.map((l) => {
-    const cor = corRGBA(getComputedStyle(l.el).color);
+  const linhasEm = (pol) => f.linhas.map((l, i) => {
+    const cor = cores[pol][i];
     return cor && { ...l, L: luminancia(cor), alvo: (l.el.closest('h1') ? 3.3 : 4.8) + margem };
   }).filter(Boolean);
-  if (!linhas.length || !fundo) return;
+  if (!f.linhas.length || !fundos.normal) return;
   const passo = Math.max(3, 1.5 * (parseFloat(getComputedStyle(p.el).getPropertyValue('--leitura-desfoque')) || 3));
   const { dados, cw, ch } = fundoDoPalco(p, fonte, passo);
-  for (const l of linhas) {
-    const amostras = [];
+  const amostrasDe = (l) => {
+    const a = [];
     for (let y = Math.max(0, Math.floor(l.y / passo)); y < Math.min(ch, Math.ceil((l.y + l.h) / passo)); y++) {
       for (let x = Math.max(0, Math.floor(l.x / passo)); x < Math.min(cw, Math.ceil((l.x + l.w) / passo)); x++) {
-        const i = (y * cw + x) * 4; amostras.push([dados[i], dados[i + 1], dados[i + 2]]);
+        const i = (y * cw + x) * 4; a.push([dados[i], dados[i + 1], dados[i + 2]]);
       }
     }
-    l.precisa = Infinity;
-    for (let v = 0; v <= VEU_LOCAL + 1e-6; v += 0.02) {
-      let falhas = 0;
-      for (const c of amostras) if (contraste(l.L, luminancia([0, 1, 2].map((k) => v * fundo[k] + (1 - v) * c[k]))) < l.alvo) falhas++;
-      if (falhas <= 0.04 * amostras.length) { l.precisa = v; break; }
+    return a;
+  };
+  const amostras = new Map(f.linhas.map((l) => [l.el, amostrasDe(l)]));
+  const medir = (pol) => {
+    const linhas = linhasEm(pol), fundo = fundos[pol];
+    if (!fundo || !linhas.length) return null;
+    for (const l of linhas) {
+      const am = amostras.get(l.el) ?? [];
+      l.precisa = Infinity;
+      for (let v = 0; v <= VEU_LOCAL + 1e-6; v += 0.02) {
+        let falhas = 0;
+        for (const c of am) if (contraste(l.L, luminancia([0, 1, 2].map((k) => v * fundo[k] + (1 - v) * c[k]))) < l.alvo) falhas++;
+        if (falhas <= 0.04 * am.length) { l.precisa = v; break; }
+      }
     }
-  }
-  const veu = Math.max(vmin, Math.min(vmax, Math.max(...linhas.map((l) => l.precisa))));
-  // reforço: o véu somado atrás da linha (1 − (1 − véu)(1 − reforço)) chega ao que ela pediu, até VEU_LOCAL
-  const reforcos = linhas.filter((l) => l.precisa > veu + 1e-6)
+    // o que cada polaridade pede: o maior véu das linhas (para escolher), e o que sobra para os reforços locais
+    return { pol, linhas, pede: Math.max(...linhas.map((l) => l.precisa)) };
+  };
+  const normal = medir('normal'), invertida = medir('invertida');
+  // a polaridade do tema é a preferida: só inverte quando poupa véu de verdade (fundo do lado oposto do texto)
+  const m = invertida && normal && invertida.pede + 0.12 < normal.pede ? invertida : normal;
+  if (!m) return;
+  f.titulo.dataset.polaridade = m.pol; p.leitura.dataset.polaridade = m.pol;
+  const veu = Math.max(vmin, Math.min(vmax, m.pede));
+  // linhas que o véu não resolve: halo nas letras; e, se nem o halo (≈ 1 − (1 − véu)(1 − HALO)) bastar, um reforço
+  // local suave que soma o que falta, até VEU_LOCAL
+  const comHalo = 1 - (1 - veu) * (1 - HALO);
+  for (const l of f.linhas) l.el.classList.toggle('leitura-halo', m.linhas.some((x) => x.el === l.el && x.precisa > veu + 1e-6));
+  const reforcos = m.linhas.filter((l) => l.precisa > comHalo + 1e-6)
     .map((l) => ({ el: l.el, v: 1 - (1 - Math.min(l.precisa, VEU_LOCAL)) / (1 - veu) }));
+  p.leitura.dataset.halos = String(m.linhas.filter((l) => l.precisa > veu + 1e-6).length);
   aplicar(veu, reforcos);
 }
 

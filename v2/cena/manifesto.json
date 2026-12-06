@@ -29,7 +29,7 @@
   }
  },
  "leve": {
-  "gerado_em": "2026-12-06T20:13:31.973Z",
+  "gerado_em": "2026-12-06T20:35:47.167Z",
   "claro": {
    "retrato": {
     "orbita": [
@@ -387,7 +387,7 @@
     "tomadas": {
      "chegada-administrativo": {
       "final": 35820,
-      "video": 1623131
+      "video": 1564249
      },
      "chegada-financeiro": {
       "final": 35384,
@@ -447,51 +447,51 @@
      },
      "chegada-administrativo-de-00": {
       "final": 0,
-      "video": 567877
+      "video": 589386
      },
      "chegada-administrativo-de-05": {
       "final": 0,
-      "video": 710949
+      "video": 735699
      },
      "chegada-administrativo-de-10": {
       "final": 0,
-      "video": 737334
+      "video": 756895
      },
      "chegada-administrativo-de-15": {
       "final": 0,
-      "video": 820308
+      "video": 871184
      },
      "chegada-administrativo-de-20": {
       "final": 0,
-      "video": 959483
+      "video": 1036934
      },
      "chegada-administrativo-de-25": {
       "final": 0,
-      "video": 1171580
+      "video": 1253482
      },
      "chegada-administrativo-de-30": {
       "final": 0,
-      "video": 1111184
+      "video": 1217985
      },
      "chegada-administrativo-de-35": {
       "final": 0,
-      "video": 1035620
+      "video": 1103234
      },
      "chegada-administrativo-de-40": {
       "final": 0,
-      "video": 717049
+      "video": 775446
      },
      "chegada-administrativo-de-45": {
       "final": 0,
-      "video": 587268
+      "video": 629565
      },
      "chegada-administrativo-de-50": {
       "final": 0,
-      "video": 547461
+      "video": 591868
      },
      "chegada-administrativo-de-55": {
       "final": 0,
-      "video": 428445
+      "video": 445277
      },
      "chegada-manutencoes-de-00": {
       "final": 0,

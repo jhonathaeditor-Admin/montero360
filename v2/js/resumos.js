@@ -81,9 +81,9 @@ export async function resumosSetores() {
   if (contrato && contrato.alerta !== 'em_dia') {
     adm = vencimento;
   } else if (fila) {
-    adm = { principal: String(fila), rotulo: fila === 1 ? 'documento na fila para classificar' : 'documentos na fila para classificar' };
+    adm = { principal: String(fila), rotulo: fila === 1 ? 'documento a classificar' : 'documentos a classificar', rotuloInteiro: true };
   } else if (contrato) {
-    adm = { principal: dataBR(contrato.vencimento), rotulo: `próximo vencimento · ${contrato.objeto} · ${contrato.fornecedor_nome}` };
+    adm = { principal: dataBR(contrato.vencimento), rotulo: `próximo vencimento · ${contrato.objeto}`, rotuloInteiro: true };
   } else if (contratoR.status === 'rejected') {
     adm = { principal: indisponivel('Vencimentos indisponíveis agora') };
   } else {
@@ -118,9 +118,9 @@ export async function resumosSetores() {
   const juridico = cartao('juridico', 'Jurídico', j.ocorrencias_abertas ? {
     principal: String(j.ocorrencias_abertas), rotulo: j.ocorrencias_abertas === 1 ? 'ocorrência em aberto' : 'ocorrências em aberto',
     extra: porBloco ? h('div', { class: 'blocos-juridico' }, porBloco.map(([b, n]) => h('span', {}, `Bloco ${b} · `, h('b', {}, String(n))))) : indisponivel('Divisão por bloco indisponível agora'),
-    pendencias: [j.notificacoes_acompanhar ? { texto: plural(j.notificacoes_acompanhar, 'notificação a acompanhar', 'notificações a acompanhar'), href: '#/s/juridico?aba=notificacoes' } : null],
+    pendencias: [j.notificacoes_acompanhar ? { texto: plural(j.notificacoes_acompanhar, 'notificação a acompanhar', 'notificações a acompanhar'), curto: plural(j.notificacoes_acompanhar, 'notificação', 'notificações'), href: '#/s/juridico?aba=notificacoes' } : null],
   } : { principal: 'Nenhuma ocorrência em aberto', texto: true, rotulo: 'Histórico por bloco e unidade.',
-    pendencias: [j.notificacoes_acompanhar ? { texto: plural(j.notificacoes_acompanhar, 'notificação a acompanhar', 'notificações a acompanhar'), href: '#/s/juridico?aba=notificacoes' } : null] });
+    pendencias: [j.notificacoes_acompanhar ? { texto: plural(j.notificacoes_acompanhar, 'notificação a acompanhar', 'notificações a acompanhar'), curto: plural(j.notificacoes_acompanhar, 'notificação', 'notificações'), href: '#/s/juridico?aba=notificacoes' } : null] });
 
   // ---- Obras: o avanço financeiro de uma obra ativa (a que pede atenção primeiro); a decisão: pago de aprovado.
   const ativa = obrasAcima[0] ?? [...o.lista].sort((x, y) => (y.pago_centavos / (y.aprovado_centavos || 1)) - (x.pago_centavos / (x.aprovado_centavos || 1)))[0];

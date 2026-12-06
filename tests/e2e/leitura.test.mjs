@@ -30,8 +30,8 @@ const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 const razao = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
 /**
- * Contraste real de cada linha de texto sobre a cena: o texto é escondido (visibility), a tela é fotografada e cada
- * pixel do retângulo da linha é comparado com a cor do texto. Devolve o 5º percentil (p05) e o alvo WCAG da linha.
+ * Contraste real de cada linha de texto sobre a cena, junto das letras: ver o comentário dentro (duas fotos, traço +
+ * faixa de 2 px). Devolve o 5º percentil (p05) e o alvo WCAG da linha.
  */
 async function contrastes(pg, raiz, esconder) {
   const linhas = await pg.evaluate((raiz) => {
@@ -47,22 +47,36 @@ async function contrastes(pg, raiz, esconder) {
     }
     return out;
   }, raiz);
-  const tag = await pg.addStyleTag({ content: `${esconder} { visibility: hidden !important; }` });
+  // Duas fotos: com as letras e com a cor delas transparente (o halo, se houver, continua desenhado). Os pixels que
+  // mudam entre as duas são o traço das letras; o contraste é medido no traço e numa faixa de 2 px em volta dele —
+  // o fundo que de fato fica atrás e junto das letras (cena desfocada + véu + halo), não a entrelinha nem os espaços.
+  const comLetras = await pg.screenshot();
+  const tag = await pg.addStyleTag({ content: `${esconder}, ${esconder} * { color: transparent !important; -webkit-text-fill-color: transparent !important; } ${esconder} .chegada-acoes { visibility: hidden !important; }` });
   await pg.waitForTimeout(150);
   const foto = await pg.screenshot();
   await tag.evaluate((t) => t.remove());
   const { data, info } = await sharp(foto).raw().toBuffer({ resolveWithObject: true });
+  const { data: dl } = await sharp(comLetras).raw().toBuffer({ resolveWithObject: true });
   const k = info.width / (await pg.evaluate(() => innerWidth));
+  const anel = Math.max(1, Math.round(2 * k));
   return linhas.map((l) => {
     const Lt = lum(l.cor), v = [];
     for (const q of l.rects) {
-      for (let y = Math.max(0, Math.floor(q.y * k)); y < Math.min(info.height, (q.y + q.h) * k); y++) {
-        for (let x = Math.max(0, Math.floor(q.x * k)); x < Math.min(info.width, (q.x + q.w) * k); x++) {
-          const i = (y * info.width + x) * info.channels; v.push(razao(Lt, lum([data[i], data[i + 1], data[i + 2]])));
-        }
+      const x0 = Math.max(0, Math.floor(q.x * k)), x1 = Math.min(info.width, Math.ceil((q.x + q.w) * k)), y0 = Math.max(0, Math.floor(q.y * k)), y1 = Math.min(info.height, Math.ceil((q.y + q.h) * k));
+      const W = x1 - x0, H = y1 - y0, traco = new Uint8Array(W * H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = ((y + y0) * info.width + x + x0) * info.channels;
+        traco[y * W + x] = Math.abs(dl[i] - data[i]) + Math.abs(dl[i + 1] - data[i + 1]) + Math.abs(dl[i + 2] - data[i + 2]) > 60 ? 1 : 0;
+      }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        let perto = false;
+        for (let dy = -anel; dy <= anel && !perto; dy++) for (let dx = -anel; dx <= anel; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < H && xx >= 0 && xx < W && traco[yy * W + xx]) { perto = true; break; } }
+        if (!perto) continue;
+        const i = ((y + y0) * info.width + x + x0) * info.channels; v.push(razao(Lt, lum([data[i], data[i + 1], data[i + 2]])));
       }
     }
     v.sort((a, b) => a - b);
+    if (!v.length) return { texto: l.texto, p05: 0, alvo: l.titulo ? 3 : 4.5 };
     return { texto: l.texto, p05: +v[Math.floor(v.length * 0.05)].toFixed(2), alvo: l.titulo ? 3 : 4.5 };
   });
 }
