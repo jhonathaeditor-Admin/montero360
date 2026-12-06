@@ -556,6 +556,8 @@ export async function criarVisor(container, o = {}) {
     if (a.de) p = misturarPose(a.de, p, a.peso ? a.peso(t) : suave(Math.min(1, t / 0.6)));
     a.antes?.(t, p);
     atualizarCamera(p);
+    // título e dado entram na desaceleração: o app ouve 'desacelerando' no palco (faltando ~0,8 s da trajetória)
+    if (!a.desacelerou && a.duracao - (agora - a.inicio) <= 800) { a.desacelerou = true; avisarDesaceleracao(); }
     if (t >= 1) {
       s.anim = null; s.emMovimento = false;
       a.fim?.();
@@ -563,6 +565,7 @@ export async function criarVisor(container, o = {}) {
       pedir();
     }
   }
+  function avisarDesaceleracao() { container.dispatchEvent(new CustomEvent('desacelerando', { bubbles: true })); }
   /** Pose inicial da mistura: nenhuma se a câmera já está (quase) no começo do caminho. */
   function deOnde(p0) {
     const atual = s.poseAtual;
@@ -630,7 +633,7 @@ export async function criarVisor(container, o = {}) {
     if (direto || movimentoReduzido()) {
       cancelarAnimacao();
       s.base = animada ? { tipo: 'tomada', nome, t: 1 } : { tipo: 'tomada', nome, t: 0 };
-      atualizarCamera();
+      atualizarCamera(); avisarDesaceleracao();
       return direto ? 'direto' : 'reduzido';
     }
     const p0 = tomadaComoQuadro(nome, 0);
@@ -661,7 +664,7 @@ export async function criarVisor(container, o = {}) {
     if (direto || movimentoReduzido()) {
       cancelarAnimacao();
       s.base = { tipo: 'tomada', nome, t: 1 }; s.lugarSala = { setor, u: 1 };
-      atualizarCamera();
+      atualizarCamera(); avisarDesaceleracao();
       return direto ? 'direto' : 'reduzido';
     }
     const aqui = s.lugarSala;
@@ -674,18 +677,25 @@ export async function criarVisor(container, o = {}) {
         fim: () => { s.base = { tipo: 'tomada', nome, t: 1 }; s.lugarSala = { setor, u: 1 }; },
       });
     }
-    let livre = false;
-    if (aqui) { // na outra sala: sai pela porta até a revelação dela
+    let livre = false, origem = null;
+    if (aqui && aqui.u >= 0.999) origem = aqui.setor; // repousando na outra sala: trajeto contínuo (porta → arco → porta)
+    else if (aqui) { // a caminho da outra sala: volta de ré pelo mesmo caminho até a revelação dela
       const r = await sairDaSala(sinal);
       if (r === 'cancelado') return 'cancelado';
       livre = true;
     }
     const de = vindoDoEstudio || !s.poseAtual ? tomadaComoQuadro('orbita', s.orbitaT ?? 0) : { ...s.poseAtual };
-    const traj = chegadaSalaDesde(setor, de, s.formato, { quadro: comoQuadro, livre });
+    const traj = chegadaSalaDesde(setor, de, s.formato, { quadro: comoQuadro, livre, origem });
     s.lugarSala = null;
     return animar({
       duracao: traj.duracao * 1000, sinal, de: vindoDoEstudio || livre ? null : de, peso: (t) => suave(Math.min(1, t / 0.12)),
-      base: (t) => { const u = traj.aproximacaoEm(t); s.lugarSala = u === null ? null : { setor, u }; return { tipo: 'fixa', pose: traj.pose(t) }; },
+      base: (t) => {
+        // onde a câmera está (para um novo pedido no meio do caminho): saindo da sala de origem, no arco (por fora) ou
+        // na aproximação do destino
+        const c1 = traj.cortes[0], u = traj.aproximacaoEm(t);
+        s.lugarSala = origem && t < c1 ? { setor: origem, u: 1 - t / c1 } : u === null ? null : { setor, u };
+        return { tipo: 'fixa', pose: traj.pose(t) };
+      },
       fim: () => { s.base = { tipo: 'tomada', nome, t: 1 }; s.lugarSala = { setor, u: 1 }; },
     });
   }

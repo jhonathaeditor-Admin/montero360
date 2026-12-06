@@ -1,11 +1,13 @@
 // Chegadas às salas (Administrativo → Administração nos Apoios; Manutenções → antiga TELECOM, base da zeladora), com
 // dados FICTÍCIOS e sem apagar nada do banco (usa as contas e os dados de teste já presentes):
-//   • Leve: a partir de 4 ângulos da órbita, gira até o início de arco mais próximo e emenda arco + trecho comum;
+//   • Leve: a partir de 4 ângulos da órbita, gira até o início de arco mais próximo e emenda arco + trecho comum (nas
+//     duas salas); troca de destino no meio do arco sem mostrar nada do destino abandonado; sala → sala sem órbita;
 //   • toque duplo no mesmo destino; volta à Central no meio do caminho (nada do setor fica na tela, sem foco de leitura);
 //   • movimento reduzido: pose final e estado legível imediatos, sem vídeo;
 //   • ações do quadro de chegada por perfil, respondendo mesmo com a cena ainda em movimento;
-//   • 3D em alta: a chegada parte da pose atual (sem salto), a porta abre, o pouso é o da sala; da Administração para
-//     a base da zeladora a câmera sai pela porta (nenhuma amostra atravessa a parede dos Apoios).
+//   • 3D em alta: de 4 ângulos, a chegada parte da pose atual (sem salto), a porta abre, o pouso é o da sala; da
+//     Administração para a base da zeladora a câmera sai pela porta; troca no meio do caminho sem atravessar paredes;
+//   • velocidade contínua na emenda arco → aproximação (sem parada brusca), pela própria conta das câmeras.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DESKTOP, entrarNoApp, fecharNavegador, IPHONE, ir, pronto, subirApp } from './apoio-e2e.mjs';
@@ -32,28 +34,57 @@ const ativos = (pg) => pg.evaluate(async () => {
 });
 const vista = (pg, fn, arg) => pg.evaluate(async ([f, a]) => { const m = await import('/v2/js/central360.js'); return new Function('p', 'a', f)(m.obterPalco(), a); }, [fn, arg]);
 
-test('Leve: de 4 ângulos da órbita, o arco pré-renderizado mais próximo emenda no trecho comum até a Administração', async () => {
+for (const [setor, titulo] of [['administrativo', /Administrativo/], ['manutencoes', /Manutenções/]]) {
+  test(`Leve (${setor}): de 4 ângulos da órbita, o arco pré-renderizado mais próximo emenda no trecho comum`, async () => {
+    const pg = await entrarNoApp('sindico', DESKTOP, { tema: 'claro' });
+    const a = await ativos(pg);
+    for (const i of [3, 17, 31, 46]) {
+      await ir(pg, '#/'); await pg.waitForSelector('[data-teste="palco-360"]');
+      await vista(pg, 'p.vista.mostrar(a, true); return p.vista.i;', i);
+      await pg.waitForFunction((k) => document.querySelector('.vista-quadro')?.src?.includes(`orbita-${String(k).padStart(2, '0')}`), i, { timeout: 5000 }).catch(() => {});
+      await gravarClipes(pg);
+      await pg.click(`[data-teste="entrar-${setor}"]`);
+      await chegou(pg);
+      // pouso real: o foco de leitura só acende quando a sequência termina (e nenhum trecho está tocando)
+      await pg.waitForFunction(() => document.querySelector('[data-teste="leitura"]')?.dataset.ativa === 'true' && !document.querySelector('.palco-cena')?.dataset.clip, null, { timeout: 20000 });
+      const seq = await clipes(pg), k = (Math.round(i / 5) * 5) % 60, arco = `chegada-${setor}-de-${String(k).padStart(2, '0')}`;
+      if (a[arco]?.video && a[`chegada-${setor}`]?.video) {
+        assert.deepEqual(seq, [arco, `chegada-${setor}`], `ângulo ${i}: arco do início ${k} e trecho comum, nessa ordem`);
+        assert.equal(await vista(pg, 'return p.vista.i;'), k, `girou só até o início mais próximo (${k}), sem voltar à vista padrão`);
+      } else {
+        assert.ok(seq.length <= 1 && (!seq.length || seq[0] === `chegada-${setor}`), `sem o arco ${arco}: o trecho comum direto (${seq})`);
+      }
+      assert.match(await pg.textContent('[data-teste="chegada-setor"] h1'), titulo);
+      assert.match(await vista(pg, 'return p.vista.sobre.getAttribute("src") ?? "";'), new RegExp(`chegada-${setor}-final\\.webp$`), 'quadro de repouso da sala por baixo');
+    }
+    assert.deepEqual(pg.erros, []);
+    await pg.context().close();
+  });
+}
+
+test('Leve: troca de destino no meio do arco — nada do destino abandonado aparece, e de uma sala para a outra não passa pela órbita', async () => {
   const pg = await entrarNoApp('sindico', DESKTOP, { tema: 'claro' });
   const a = await ativos(pg);
-  for (const i of [3, 17, 31, 46]) {
-    await ir(pg, '#/'); await pg.waitForSelector('[data-teste="palco-360"]');
-    await vista(pg, 'p.vista.mostrar(a, true); return p.vista.i;', i);
-    await pg.waitForFunction((k) => document.querySelector('.vista-quadro')?.src?.includes(`orbita-${String(k).padStart(2, '0')}`), i, { timeout: 5000 }).catch(() => {});
-    await gravarClipes(pg);
-    await pg.click('[data-teste="entrar-administrativo"]');
-    await chegou(pg);
-    // pouso real: o foco de leitura só acende quando a sequência termina (e nenhum trecho está tocando)
-    await pg.waitForFunction(() => document.querySelector('[data-teste="leitura"]')?.dataset.ativa === 'true' && !document.querySelector('.palco-cena')?.dataset.clip, null, { timeout: 20000 });
-    const seq = await clipes(pg), k = (Math.round(i / 5) * 5) % 60, arco = `chegada-administrativo-de-${String(k).padStart(2, '0')}`;
-    if (a[arco]?.video && a['chegada-administrativo']?.video) {
-      assert.deepEqual(seq, [arco, 'chegada-administrativo'], `ângulo ${i}: arco do início ${k} e trecho comum, nessa ordem`);
-      assert.equal(await vista(pg, 'return p.vista.i;'), k, `girou só até o início mais próximo (${k}), sem voltar à vista padrão`);
-    } else {
-      assert.ok(seq.length <= 1 && (!seq.length || seq[0] === 'chegada-administrativo'), `sem o arco ${arco}: o trecho comum direto (${seq})`);
-    }
-    assert.match(await pg.textContent('[data-teste="chegada-setor"] h1'), /Administrativo/);
-    assert.match(await vista(pg, 'return p.vista.sobre.getAttribute("src") ?? "";'), /chegada-administrativo-final\.webp$/, 'quadro de repouso da sala por baixo');
-  }
+  await pg.waitForSelector('[data-teste="entrar-administrativo"]');
+  // registra todo quadro final que acender por baixo da cena
+  await pg.evaluate(() => {
+    window.__finais = [];
+    const sobre = document.querySelector('.vista-quadro.sobre');
+    new MutationObserver(() => { if (sobre.classList.contains('pronto')) window.__finais.push(sobre.getAttribute('src')); }).observe(sobre, { attributes: true, attributeFilter: ['class', 'src'] });
+  });
+  await gravarClipes(pg);
+  await pg.click('[data-teste="entrar-administrativo"]');
+  await pg.waitForTimeout(450);
+  await ir(pg, '#/s/manutencoes');
+  await pg.waitForFunction(() => document.querySelector('[data-teste="leitura"]')?.dataset.ativa === 'true' && !document.querySelector('.palco-cena')?.dataset.clip, null, { timeout: 25000 });
+  const finais = await pg.evaluate(() => window.__finais);
+  assert.ok(!finais.some((f) => /chegada-administrativo-final/.test(f ?? '')), `o repouso da Administração (abandonada) não acendeu: ${finais}`);
+  // agora, da base da zeladora direto para a Administração (clipe sala → sala, se já renderizado)
+  await gravarClipes(pg);
+  await ir(pg, '#/s/administrativo');
+  await pg.waitForFunction(() => document.querySelector('[data-teste="leitura"]')?.dataset.ativa === 'true' && !document.querySelector('.palco-cena')?.dataset.clip, null, { timeout: 25000 });
+  const seq = await clipes(pg);
+  if (a['chegada-administrativo-de-manutencoes']?.video) assert.deepEqual(seq, ['chegada-administrativo-de-manutencoes'], `sala → sala sem órbita (${seq})`);
   assert.deepEqual(pg.erros, []);
   await pg.context().close();
 });
@@ -128,19 +159,24 @@ test('3D em alta: a chegada parte da pose atual, abre a porta e pousa; entre as 
   if (await pg.evaluate(() => document.querySelector('.palco').dataset.qualidade) !== 'alta' || !(await vista(pg, 'return !!p.vista._interno;'))) {
     t.skip('3D em alta indisponível neste navegador'); await pg.context().close(); return;
   }
-  // gira a órbita para o outro lado do conjunto e guarda a pose
-  await vista(pg, 'p.vista.mostrar(31); return true;');
-  await pg.waitForTimeout(400);
-  const p0 = await vista(pg, 'return p.vista._interno.s.poseAtual.pos;');
-  await vista(pg, 'window.__poses = []; p.vista.aoQuadro(() => { const s = p.vista._interno.s; window.__poses.push({ pos: s.poseAtual.pos.slice(), portas: s.chaveSalas ?? "", t: performance.now() }); }); return true;');
-  await pg.click('[data-teste="entrar-administrativo"]');
-  await chegou(pg);
-  await pg.waitForFunction(() => { const v = window.__poses; return v.length > 2 && performance.now() - v.at(-1).t > 600; }, null, { timeout: 30000 }).catch(() => {});
-  await pg.waitForTimeout(1500);
-  const ida = await pg.evaluate(() => window.__poses);
-  assert.ok(ida.length >= 3, `amostras: ${ida.length}`);
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-  assert.ok(dist(ida[0].pos, p0) < 6, `o 1º quadro do movimento está junto da pose de partida (${dist(ida[0].pos, p0).toFixed(2)} m), sem salto para a vista padrão`);
+  await vista(pg, 'window.__poses = []; p.vista.aoQuadro(() => { const s = p.vista._interno.s; window.__poses.push({ pos: s.poseAtual.pos.slice(), portas: s.chaveSalas ?? "", t: performance.now() }); }); return true;');
+  // 4 ângulos da órbita em volta do conjunto: o 1º quadro do movimento parte da pose em que a pessoa deixou a vista
+  let ida = [];
+  for (const i of [7, 22, 38, 53]) {
+    await ir(pg, '#/'); await pg.waitForSelector('[data-teste="entrar-administrativo"]');
+    await vista(pg, 'p.vista.mostrar(a); return true;', i);
+    await pg.waitForTimeout(400);
+    const p0 = await vista(pg, 'return p.vista._interno.s.poseAtual.pos;');
+    await pg.evaluate(() => { window.__poses = []; });
+    await pg.click('[data-teste="entrar-administrativo"]');
+    await chegou(pg);
+    await pg.waitForFunction(() => { const v = window.__poses; return v.length > 2 && performance.now() - v.at(-1).t > 700; }, null, { timeout: 30000 }).catch(() => {});
+    await pg.waitForTimeout(1200);
+    ida = await pg.evaluate(() => window.__poses);
+    assert.ok(ida.length >= 3, `ângulo ${i}: amostras ${ida.length}`);
+    assert.ok(dist(ida[0].pos, p0) < 2, `ângulo ${i}: o 1º quadro do movimento está junto da pose de partida (${dist(ida[0].pos, p0).toFixed(2)} m), sem salto para a vista padrão`);
+  }
   const fim = ida.at(-1);
   assert.ok(Math.abs(fim.pos[0] - 61.7) < 0.6 && Math.abs(fim.pos[2] + 93.35) < 0.6 && fim.pos[1] < 2, `pouso dentro da Administração (${fim.pos.map((v) => v.toFixed(2))})`);
   assert.match(fim.portas, /porta-administracao:1\.00/, 'porta aberta no pouso');
@@ -154,7 +190,38 @@ test('3D em alta: a chegada parte da pose atual, abre a porta e pousa; entre as 
   const dentroDosApoios = (p) => p[0] > 58.48 && p[0] < 65.84 && p[2] > -94.05 && p[2] < -87.36 && p[1] < 3.1;
   for (const a of volta) assert.ok(!dentroDosApoios(a.pos) || naSala(a.pos) || noVao(a.pos), `amostra ${a.pos.map((v) => v.toFixed(2))} atravessaria a parede dos Apoios`);
   const fimZ = volta.at(-1)?.pos ?? [0, 0, 0];
-  assert.ok(Math.abs(fimZ[0] - 63.45) < 0.6 && Math.abs(fimZ[2] + 97.35) < 0.6, `pouso na base da zeladora (${fimZ.map((v) => v.toFixed(2))})`);
+  assert.ok(Math.abs(fimZ[0] - 63.6) < 0.6 && Math.abs(fimZ[2] + 97.55) < 0.6, `pouso na base da zeladora (${fimZ.map((v) => v.toFixed(2))})`);
+  // troca de destino no meio do caminho (da zeladora para a Administração, interrompida na saída): retoma da pose
+  // visível e nenhuma amostra atravessa paredes dos dois prédios
+  await pg.evaluate(() => { window.__poses = []; });
+  await ir(pg, '#/s/administrativo');
+  await pg.waitForTimeout(700);
+  await ir(pg, '#/s/obras');
+  await pg.waitForTimeout(4500);
+  const troca = await pg.evaluate(() => window.__poses);
+  const naZel = (p) => p[0] > 60.63 && p[0] < 64.13 && p[2] > -98.49 && p[2] < -96.39, vaoZel = (p) => p[0] > 64.0 && p[0] < 64.45 && p[2] > -97.39 && p[2] < -96.59;
+  const dentroDaTelecom = (p) => p[0] > 60.48 && p[0] < 64.28 && p[2] > -98.64 && p[2] < -96.24 && p[1] < 3.0;
+  for (const a of troca) {
+    assert.ok(!dentroDosApoios(a.pos) || naSala(a.pos) || noVao(a.pos), `troca: amostra ${a.pos.map((v) => v.toFixed(2))} atravessaria os Apoios`);
+    assert.ok(!dentroDaTelecom(a.pos) || naZel(a.pos) || vaoZel(a.pos), `troca: amostra ${a.pos.map((v) => v.toFixed(2))} atravessaria a Telecom`);
+  }
   assert.deepEqual(pg.erros, []);
   await pg.context().close();
+});
+
+test('Câmeras: a velocidade é contínua na emenda arco → aproximação e o vão é atravessado devagar', async () => {
+  const T = await import('../../v2/js/cena/tomadas.mjs');
+  const { readFileSync } = await import('node:fs');
+  T.configurarTomadas(JSON.parse(readFileSync(new URL('../../v2/cena/dados/condominio.json', import.meta.url), 'utf8')));
+  const v = (a, b, dt) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / dt, e = 1e-4;
+  for (const setor of ['administrativo', 'manutencoes']) for (const formato of ['paisagem', 'retrato']) {
+    const asp = formato === 'retrato' ? 3 / 4 : 16 / 9, P = (n, t) => T.pose(n, t, formato, asp).pos, dP = T.duracaoChegadaSala(setor, formato);
+    const v0 = v(P(`chegada-${setor}`, 0), P(`chegada-${setor}`, e), e * dP);
+    for (const i of [0, 15, 30, 45]) {
+      const n = `chegada-${setor}-de-${String(i).padStart(2, '0')}`, dA = T.duracaoArcoSala(setor, i, formato, asp);
+      const v1 = v(P(n, 1 - e), P(n, 1), e * dA);
+      assert.ok(Math.abs(v1 - v0) / v0 < 0.05, `${setor}/${formato}/${i}: fim do arco ${v1.toFixed(1)} m/s × início da aproximação ${v0.toFixed(1)} m/s`);
+    }
+    assert.ok(dP < 2.4, `${setor}/${formato}: aproximação de ${dP.toFixed(2)} s`);
+  }
 });

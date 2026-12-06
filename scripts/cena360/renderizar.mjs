@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { abrirEstudio, RAIZ } from './estudio.mjs';
-import { configurarTomadas, duracaoArcoSala as duracaoArcoSalaTomadas } from '../../v2/js/cena/tomadas.mjs';
+import { configurarTomadas, duracaoArcoSala as duracaoArcoSalaTomadas, duracaoChegadaSala, salaParaSala } from '../../v2/js/cena/tomadas.mjs';
 
 const require = createRequire(import.meta.url);
 const sharp = require('sharp');
@@ -38,7 +38,8 @@ const ESTUDIO = ['financeiro'];
 const SALAS = ['administrativo', 'manutencoes'];
 const INICIOS = Array.from({ length: 12 }, (_, k) => k * 5); // índices da órbita (60 vistas): 0, 5, …, 55
 const dois = (i) => String(i).padStart(2, '0');
-const QUADROS_SALA = 36; // trecho comum: 1,5 s a 24 q/s
+// trecho comum (revelação → porta → pouso) e sala → sala: a duração vem do plano de velocidades (chegadas.mjs)
+const quadrosDe = (seg) => Math.max(9, Math.round(24 * seg));
 const DADOS_CENA = JSON.parse(readFileSync(new URL('../../v2/cena/dados/condominio.json', import.meta.url), 'utf8'));
 configurarTomadas(DADOS_CENA);
 /** Duração (s) do arco de um início da órbita até a revelação da sala — a mesma conta do 3D em alta (tomadas.mjs). */
@@ -68,10 +69,13 @@ function lotesDe(tema, formato) {
   // 3b. salas (Administrativo, Manutenções): trecho comum (revelação → porta → pouso) e um arco por início da órbita.
   // O arco não tem quadro final próprio (o último quadro é o primeiro do trecho comum).
   for (const s of SALAS) {
-    video('salas', `chegada-${s}`, seg(`chegada-${s}`, rapido ? 16 : QUADROS_SALA));
+    video('salas', `chegada-${s}`, seg(`chegada-${s}`, rapido ? 16 : quadrosDe(duracaoChegadaSala(s, formato))));
+    // de dentro da outra sala, saindo pela porta (o leve toca direto, sem passar pela órbita)
+    const outra = SALAS.find((x) => x !== s), ss = `chegada-${s}-de-${outra}`;
+    video('salas', ss, seg(ss, rapido ? 20 : quadrosDe(salaParaSala(outra, s, formato).duracao)));
     for (const i of INICIOS) {
       const nome = `chegada-${s}-de-${dois(i)}`, n = Math.max(rapido ? 5 : 9, Math.round((rapido ? 12 : 24) * duracaoArcoSala(s, i, formato)));
-      video('salas', nome, seg(nome, n), { semFinal: true, n: rapido ? 3 : 6 }); // em movimento: menos passadas bastam
+      video('salas', nome, seg(nome, n), { semFinal: true, n: rapido ? 3 : 5 }); // em movimento: menos passadas bastam
     }
   }
   // 4. Manutenções → Obras: da bancada da sala da zeladora (fecho no retalho do perfil I com a chave) e, em corte seco,
@@ -147,7 +151,7 @@ async function principal() {
   const relatorio = [];
   const poses = {};
   const existe = (t) => disponiveis.includes(t) || /^juridico(-ir)?-B\d-(frente|fundos)$/.test(t) || (t.startsWith('estudio-') && disponiveis.includes(t.split('-').slice(0, 2).join('-')))
-    || (/^chegada-(administrativo|manutencoes)(-de-\d\d)?$|^fecho-bancada$/.test(t) && disponiveis.includes('salas'));
+    || (/^chegada-(administrativo|manutencoes)(-de-(\d\d|administrativo|manutencoes))?$|^fecho-bancada$/.test(t) && disponiveis.includes('salas'));
   for (const job of todos) {
     const faltam = [...new Set([...job.quadros.map((q) => q.tomada), job.final?.tomada].filter(Boolean))].filter((t) => !existe(t));
     if (faltam.length) { console.log(`(pulado ${job.saida}: tomada ${faltam.join(', ')} ainda não existe)`); continue; }

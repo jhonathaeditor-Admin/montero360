@@ -10,7 +10,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { abrirEstudio, RAIZ } from './estudio.mjs';
 
-const SALAS = ['administrativo', 'manutencoes'].flatMap((s) => [`chegada-${s}`, ...Array.from({ length: 12 }, (_, k) => `chegada-${s}-de-${String(k * 5).padStart(2, '0')}`)]);
+const SALAS = ['administrativo', 'manutencoes'].flatMap((s) => [`chegada-${s}`, ...Array.from({ length: 12 }, (_, k) => `chegada-${s}-de-${String(k * 5).padStart(2, '0')}`)])
+  .concat(['chegada-manutencoes-de-administrativo', 'chegada-administrativo-de-manutencoes']);
 // 3D em alta: chegadas a partir de poses que a pessoa pode ter na tela (fim do Explorar, órbita em vários ângulos, de
 // dentro da outra sala, diante de uma fachada do Jurídico): alta-<destino>-de-<origem>
 const ORIGENS_ALTA = ['explorar', 'orbita-10', 'orbita-35', 'orbita-50', 'administrativo', 'manutencoes', 'juridico-B3-frente', 'juridico-B1-fundos'];
@@ -47,7 +48,7 @@ const resultado = await e.pagina.evaluate(async (lista) => {
   // telhados, paredes), câmera sempre acima do piso; as portas abrem como na tomada (p.portas → modelo.antesDoQuadro).
   const modelo = window.cena._estado.modelo;
   const DIRS = []; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) DIRS.push(new THREE.Vector3(x, y, z).normalize());
-  const voo = (tomada) => /^chegada-(administrativo|manutencoes)(-de-\d\d)?$|^fecho-bancada$|^alta-/.test(tomada);
+  const voo = (tomada) => /^chegada-(administrativo|manutencoes)(-de-(\d\d|administrativo|manutencoes))?$|^fecho-bancada$|^alta-/.test(tomada);
   for (const tomada of lista.filter(voo)) {
     const N = 300, problemas = [], R = tomada === 'fecho-bancada' ? 0.06 : 0.2;
     let ant = null, minFolga = Infinity, minPiso = Infinity, comp = 0;

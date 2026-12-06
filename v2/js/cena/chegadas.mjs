@@ -92,12 +92,12 @@ export const Y_LIVRE = 40;
  * O olhar passa do alvo de origem ao alvo de A; fov e descentramento acompanham. Velocidades inicial `vIni` e final
  * `vFim` (Hermite) para emendar sem parar.
  */
-export function arco(de, A, u, { elevMin = 24, raioMin = 62, vIni = 0, vFim = 1.6, yLivre = Y_LIVRE, livre = false } = {}) {
+export function arco(de, A, u, { elevMin = 24, raioMin = 62, vIni = 0, vFim = 1.6, yLivre = Y_LIVRE, livre = false, _geo = false } = {}) {
   const s0 = esfericas(de.pos), sA = esfericas(A.pos);
   // `livre`: a origem já é um ponto conferido (a revelação de outra sala): arco direto
   const precisaSubir = !livre && (s0.elev < elevMin || s0.R < raioMin);
   const dPhi = difAng(s0.phi, sA.phi);
-  const e = hermite(lim(u), vIni, vFim);
+  const e = _geo ? lim(u) : hermite(lim(u), vIni, vFim); // _geo: o próprio parâmetro geométrico (medir a rapidez)
   let pos;
   if (precisaSubir) {
     const corte = 0.28; // subida vertical
@@ -119,7 +119,34 @@ export function arco(de, A, u, { elevMin = 24, raioMin = 62, vIni = 0, vFim = 1.
     pos, alvo: lerp3(de.alvo, A.alvo, w), fov: lerp(de.fov, A.fov, suave(e)), desvio: [lerp(d0[0], dA[0], suave(e)), lerp(d0[1], dA[1], suave(e))],
     perto: Math.min(de.perto ?? 5, A.perto ?? 5, 0.3), longe: 2500, exposicao: lerp(de.exposicao ?? 1, A.exposicao ?? 1, e), vinheta: lerp(de.vinheta ?? 0.1, A.vinheta ?? 0.1, e),
     sombra: sombraEntre(de.sombra ?? SOMBRA_PADRAO, A.sombra ?? SOMBRA_PADRAO, suave(e)),
+    // vista do Jurídico (outros blocos fora de cena): continuam fora enquanto a câmera sobe; reaparecem já do alto
+    ...(precisaSubir && de.ocultar && e < 0.28 ? { ocultar: de.ocultar } : {}),
   };
+}
+
+/** |d posição / d parâmetro| (m por unidade de parâmetro) de uma função e ↦ pose, por diferença central. */
+function rapidez(f, e, h = 2e-3) {
+  const e0 = Math.max(0, e - h), e1 = Math.min(1, e + h), a = f(e0).pos, b = f(e1).pos;
+  return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / Math.max(1e-9, e1 - e0);
+}
+
+/**
+ * Velocidades físicas (m/s) nas emendas, as mesmas no pré-render e no 3D em alta: o arco termina na revelação a
+ * V_REVELACAO e a aproximação começa nela à mesma velocidade (sem a parada brusca de antes — os dois trechos usavam
+ * velocidades "por trecho", e o arco tem centenas de metros); a câmera chega a ANTES_DA_PORTA m do vão a V_PORTA e
+ * desacelera dali até parar dentro.
+ */
+export const V_REVELACAO = 34, V_PORTA = 6, ANTES_DA_PORTA = 1.0;
+
+/**
+ * Arco com duração e velocidades físicas: { duracao (s), pose(u) }. `vIni`/`vFim` em m/s (0 = parado).
+ * O parâmetro de Hermite de cada ponta é a velocidade física × duração ÷ |d pos / d e| naquela ponta.
+ */
+export function planoArco(de, A, { livre = false, vIni = 0, vFim = V_REVELACAO } = {}) {
+  const duracao = duracaoArco(de, A, { livre });
+  const geo = (e) => arco(de, A, e, { livre, vIni: 1, vFim: 1, _geo: true });
+  const k0 = vIni ? (vIni * duracao) / Math.max(1e-6, rapidez(geo, 0)) : 0, k1 = vFim ? (vFim * duracao) / Math.max(1e-6, rapidez(geo, 1)) : 0;
+  return { duracao, pose: (u) => arco(de, A, u, { livre, vIni: k0, vFim: k1 }) };
 }
 /** Duração (s) do arco no modo leve e no 3D em alta: mais longo para giros maiores, nunca lento. */
 export const duracaoArco = (de, A, { livre = false } = {}) => 0.38 + 0.72 * Math.abs(difAng(esfericas(de.pos).phi, esfericas(A.pos).phi)) / 180 + (!livre && (esfericas(de.pos).elev < 24 || esfericas(de.pos).R < 62) ? 0.35 : 0);
@@ -131,20 +158,58 @@ export const duracaoArco = (de, A, { livre = false } = {}) => 0.38 + 0.72 * Math
  *   fov: [externo, interno]; exposicao: [externa, interna]; sombra: { centro, raio }
  * `u` ∈ [0, 1]; começa em movimento (vIni, para emendar no arco) e pousa com acomodação curta.
  */
-export function aproximacao(sala, u, { vIni = 1.6 } = {}) {
-  const P = curva(sala.caminho.map((c) => c.pos)), alvos = sala.caminho.map((c) => c.alvo);
-  // aceleração herdada do arco, desaceleração ao atravessar o vão e acomodação curta no fim
-  const e = hermite(lim(u), vIni, 0);
-  const pos = P.em(e), alvo = catmull(alvos, P.param(e)); // o olhar acompanha os pontos do caminho
+const planos = new WeakMap();
+/**
+ * Plano da aproximação de uma sala (em cache por sala): o caminho por comprimento de arco, o ponto a ANTES_DA_PORTA m
+ * do vão e as durações dos dois trechos — (a) da revelação até a frente da porta, começando a V_REVELACAO e chegando a
+ * V_PORTA; (b) da frente da porta, pelo vão, até o pouso, desacelerando de V_PORTA até parar (acomodação curta).
+ */
+export function planoAproximacao(sala) {
+  if (planos.has(sala)) return planos.get(sala);
+  const P = curva(sala.caminho.map((c) => c.pos)), n = sala.porta.normal, c = sala.porta.centro;
+  const dentroDe = (q) => -((q[0] - c[0]) * n[0] + (q[2] - c[2]) * n[2]);
+  let sA = 0.5; // fração (comprimento) em que a câmera está a ANTES_DA_PORTA m do plano da porta, do lado de fora
+  for (let i = 0; i <= 400; i++) { const sx = i / 400; if (dentroDe(P.em(sx)) >= -ANTES_DA_PORTA) { sA = sx; break; } }
+  const La = P.L * sA, Lb = P.L * (1 - sA);
+  const kB = 1.5; // trecho (b): Hermite (1,5; 0) — desaceleração monotônica, sem ultrapassar a velocidade de entrada
+  const Tb = (kB * Lb) / V_PORTA;
+  const Ta = Math.max(0.6, (2 * La) / (V_REVELACAO + V_PORTA)); // ~velocidade média entre as pontas
+  const dentroFim = dentroDe(sala.caminho.at(-1).pos); // o pouso: quanto entra além do plano da porta
+  const plano = { P, sA, La, Lb, Ta, Tb, duracao: Ta + Tb, alvos: sala.caminho.map((q) => q.alvo), dentroDe, dentroFim };
+  planos.set(sala, plano);
+  return plano;
+}
+/** Duração (s) da aproximação de uma sala (trecho comum do modo leve e do 3D em alta). */
+export const duracaoAproximacao = (sala) => planoAproximacao(sala).duracao;
+
+/**
+ * Trechos 2+3 de uma sala. `sala` (dados.salas[nome], ver fontes/implantacao.py, + caminho/fov/exposição de tomadas.mjs):
+ *   caminho: [{ pos, alvo }...]  de A (primeiro) até o pouso (último), já conferidos contra colisão
+ *   porta: { id, centro: [x, y, z], normal: [nx, 0, nz] (para fora) }
+ *   fov: [externo, interno]; exposicao: [externa, interna]; sombra: { centro, raio }; desvioPouso: [dx, dy]
+ * `u` ∈ [0, 1] (tempo): começa a V_REVELACAO (emenda no arco sem tranco), passa a V_PORTA antes do vão, desacelera
+ * atravessando a porta e pousa parado.
+ */
+export function aproximacao(sala, u) {
+  const pl = planoAproximacao(sala), t = lim(u) * pl.duracao;
+  let sx;
+  if (t <= pl.Ta) {
+    const v0 = (V_REVELACAO * pl.Ta) / pl.La, v1 = (V_PORTA * pl.Ta) / pl.La;
+    sx = pl.sA * hermite(t / pl.Ta, v0, v1);
+  } else {
+    sx = pl.sA + (1 - pl.sA) * hermite((t - pl.Ta) / pl.Tb, 1.5, 0);
+  }
+  const pos = pl.P.em(sx), alvo = catmull(pl.alvos, pl.P.param(sx)); // o olhar acompanha os pontos do caminho
   // posição relativa ao plano da porta: < 0 fora, > 0 dentro (metros ao longo da normal para dentro)
-  const n = sala.porta.normal, c = sala.porta.centro;
-  const dentro = -((pos[0] - c[0]) * n[0] + (pos[2] - c[2]) * n[2]);
+  const c = sala.porta.centro, dentro = pl.dentroDe(pos);
   const k = suave(lim((dentro + 1.5) / 2.2)); // de 1,5 m antes a 0,7 m depois do vão: dentro, valores do interior
   // a porta abre enquanto a câmera se aproxima dela (pela distância horizontal ao meio do vão) e fica aberta depois
   const dh = Math.hypot(pos[0] - c[0], pos[2] - c[2]);
   const abertura = dentro > 0 ? 1 : suave(lim((4.2 - dh) / 2.4));
+  // composição do pouso: o descentramento (zona livre para o texto) entra depois do vão
+  const kd = suave(lim((dentro - 0.05) / Math.max(0.1, pl.dentroFim - 0.05))), dp = sala.desvioPouso ?? [0, 0]; // 100% no pouso
   return {
-    pos, alvo, fov: lerp(sala.fov[0], sala.fov[1], k), desvio: [0, 0], perto: lerp(1, 0.05, suave(lim((dentro + 6) / 5))), longe: 1500,
+    pos, alvo, fov: lerp(sala.fov[0], sala.fov[1], k), desvio: [dp[0] * kd, dp[1] * kd], perto: lerp(1, 0.05, suave(lim((dentro + 6) / 5))), longe: 1500,
     exposicao: lerp(sala.exposicao[0], sala.exposicao[1], k), vinheta: lerp(0.1, 0.16, k),
     sombra: sombraDaSala(sala, pos), portas: { [sala.porta.id]: abertura },
   };
@@ -159,20 +224,22 @@ export const poseRevelacao = (sala) => ({ pos: sala.caminho[0].pos, alvo: sala.c
  * pelo mesmo caminho por onde entrou (porta, corredor) antes do arco — nunca atravessa parede nem forro.
  * Devolve { duracao (s), pose(t) }.
  */
-export function chegadaDesde(sala, de, { durAprox = 1.4, quadro = (p) => p, origem = null, livre = false } = {}) {
-  const A = quadro(poseRevelacao(sala));
-  const durSaida = origem ? 0.8 : 0;
+export function chegadaDesde(sala, de, { quadro = (p) => p, origem = null, livre = false } = {}) {
+  const A = quadro(poseRevelacao(sala)), aprox = planoAproximacao(sala);
+  // saída pela porta da sala de origem: a aproximação dela ao contrário, mais rápida (65% do tempo), que chega à
+  // revelação dela a V_REVELACAO / 0,65 — e o arco entre as duas revelações começa nessa velocidade
+  const saida = origem ? planoAproximacao(origem) : null, durSaida = saida ? 0.65 * saida.duracao : 0;
   const inicioArco = origem ? quadro(poseRevelacao(origem)) : de;
-  const semSubir = !!origem || livre; // `livre`: `de` é um ponto conferido (a revelação de outra sala)
-  const dArco = duracaoArco(inicioArco, A, { livre: semSubir }), total = durSaida + dArco + durAprox;
+  const pa = planoArco(inicioArco, A, { livre: !!origem || livre, vIni: origem ? V_REVELACAO / 0.65 : 0 });
+  const dArco = pa.duracao, total = durSaida + dArco + aprox.duracao;
   const c1 = durSaida / total, c2 = (durSaida + dArco) / total;
   return {
     duracao: total, cortes: [c1, c2],
     /** Parâmetro da aproximação (0 = revelação, 1 = pouso) no instante t, ou null antes dela (no arco, por fora). */
     aproximacaoEm: (t) => (t >= c2 ? (t - c2) / (1 - c2) : null),
     pose: (t) => {
-      if (t < c1) return quadro(aproximacao(origem, 1 - t / c1, { vIni: 0 })); // sai de ré pela porta, ganhando velocidade
-      if (t < c2) return arco(inicioArco, A, (t - c1) / (c2 - c1), origem ? { vIni: 1.2, livre: true } : { livre });
+      if (t < c1) return quadro(aproximacao(origem, 1 - t / c1)); // sai de ré pela porta, ganhando velocidade
+      if (t < c2) return pa.pose((t - c1) / (c2 - c1));
       return quadro(aproximacao(sala, (t - c2) / (1 - c2)));
     },
   };
