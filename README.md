@@ -44,6 +44,8 @@ Rodam contra o Supabase local, um de cada vez (compartilham o banco). Os scripts
 
 ## Documentação
 
+- [docs/CENTRAL-360.md](docs/CENTRAL-360.md) — Central 360°: cena do condomínio, câmeras, modos Leve e 3D em alta, Jurídico, reprodução dos renders.
+
 - [docs/RELATORIO-ENTREGA.md](docs/RELATORIO-ENTREGA.md) — o que foi feito, onde abrir, o que foi testado, o que falta
 - [docs/REDESENHO.md](docs/REDESENHO.md) — redesenho visual: o que mudou, arte 3D, testes, capturas e prévia
 - [docs/MAPA-FUNCOES.md](docs/MAPA-FUNCOES.md) — cada função do app antigo e onde ela está na versão nova

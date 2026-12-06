@@ -6,3 +6,4 @@ supabase/.branches/
 saida/
 test-results/
 *.log
+__pycache__/

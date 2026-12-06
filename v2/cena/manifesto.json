@@ -1,0 +1,28 @@
+{
+  "alta": {
+    "bytes": 4267818,
+    "bytes_celular": 1896112,
+    "bytes_estudio": 38128,
+    "gerado_em": "2026-12-06T13:16:08.204Z",
+    "id": "b15f35c1fd0d",
+    "partes": {
+      "pacote": 726942,
+      "dados": 258781,
+      "texturas": 3273266,
+      "texturas_celular": 901560,
+      "indice": 8829
+    },
+    "arquivos": {
+      "principal": [
+        "visor3d.min.js",
+        "pedaco-ABNIQ5GU.js",
+        "pedaco-HP52CZBX.js"
+      ],
+      "estudio": [
+        "pedaco-RYQL2BFJ.js",
+        "pedaco-WXSFHZKM.js"
+      ],
+      "texturas_pre_assadas": true
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { ehSindico, estado, ROTULO_PAPEL } from './estado.js';
 import { atual, iniciar, ir, resolver, rota } from './rotas.js';
 import { aviso, carregando, entrada, h, limpar, modal, toast, toastErro } from './ui.js';
 import { telaCentral, telaEquipe } from './central.js';
+import { encaixarPalco, exploracao, retornoExploracao } from './central360.js';
 import { telaConferencia, telaEnviar } from './enviar.js';
 import { telaChamado, telaNovoChamado } from './chamados.js';
 import { telaAdministrativo } from './setores/administrativo.js';
@@ -214,7 +215,8 @@ function montarMoldura() {
 }
 
 // A peça do cartão viaja até o cabeçalho do setor (e volta) quando o navegador sabe fazer a transição.
-const comPeca = (a, b) => (a === '/' && /^\/s\//.test(b)) || (b === '/' && /^\/s\//.test(a));
+// Central ↔ setores: a coreografia do palco 360° (câmera, título, dado e lista) substitui a transição de tela antiga.
+const comPeca = () => false;
 
 async function mostrarRota() {
   if (!estado.perfil || !telaEl) return;
@@ -242,9 +244,12 @@ async function mostrarRota() {
     const el = await r.tela({ ...r.args, params });
     if (minha !== geracao) return; // a pessoa já navegou para outra tela
     fim();
-    const trocar = () => { limpar(telaEl, el); window.scrollTo(0, caminho === '/' && caminhoAnterior && caminhoAnterior !== '/' ? rolagemInicio : 0); pronta(); };
+    const trocar = () => { comRetorno(caminho, el); limpar(telaEl, el); encaixarPalco(el); window.scrollTo(0, caminho === '/' && caminhoAnterior && caminhoAnterior !== '/' ? rolagemInicio : 0); pronta(); };
     if (temAnterior && document.startViewTransition && !movimentoReduzido() && comPeca(caminhoAnterior, caminho)) {
-      await document.startViewTransition(trocar).updateCallbackDone.catch(() => {});
+      // a transição pode ser abortada (ex.: a tela girou no meio): as promessas dela não podem virar erro solto
+      const vt = document.startViewTransition(trocar);
+      vt.ready.catch(() => {}); vt.finished.catch(() => {});
+      await vt.updateCallbackDone.catch(() => {});
     } else trocar();
     caminhoAnterior = caminho;
   } catch (e) {
@@ -257,6 +262,13 @@ async function mostrarRota() {
     pronta();
   }
 }
+// Registros abertos a partir da exploração ganham os dois destinos combinados (além do voltar normal do topo).
+const REGISTRO = /^\/(chamado\/(?!novo)|pagamento\/|documento\/|ocorrencia\/|obra\/|preventiva\/)/;
+function comRetorno(caminho, el) {
+  if (!ehSindico() || !REGISTRO.test(caminho) || !exploracao.ler() || el.querySelector?.('.retorno-exploracao')) return;
+  el.prepend(retornoExploracao(exploracao.ler().setor));
+}
+
 // Telas podem pedir para recarregar (após salvar algo).
 export const recarregar = () => mostrarRota();
 

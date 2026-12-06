@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { CONTAS_TESTE, entrar, limpar, ok } from '../apoio.mjs';
 import { abrirNavegador, BASE, DESKTOP, entrarNoApp, fecharNavegador, IPHONE, ir, pronto, semRolagemLateral, subirApp } from './apoio-e2e.mjs';
 
-const SETORES = ['financeiro', 'administrativo', 'manutencoes', 'juridico', 'obras'];
+// ordem da Central 360° (briefing do síndico): Administrativo, Financeiro e Prestação de Contas, Jurídico, Manutenções, Obras e Melhorias
+const SETORES = ['administrativo', 'financeiro', 'juridico', 'manutencoes', 'obras'];
 let portaria, sindico;
 
 before(async () => {
@@ -96,8 +97,9 @@ test('Central no iPhone: pede atenção e o primeiro setor na primeira tela; 3 a
   const pg = await entrarNoApp('sindico', IPHONE);
   const altura = IPHONE.viewport.height;
   const barra = await pg.locator('.atalhos').boundingBox();
-  const atencao = await pg.locator('[data-teste="atencao"]').boundingBox();
-  assert.ok(atencao && atencao.y < barra.y, 'o que pede atenção aparece na primeira tela');
+  // Central 360°: o que pede atenção aparece na linha do próprio setor, na primeira tela (o resumo completo vem logo abaixo)
+  const urg = await pg.locator('[data-teste="cartao-manutencoes"] .pendencia').first().boundingBox();
+  assert.ok(urg && urg.y + urg.height <= barra.y, 'o que pede atenção aparece na primeira tela');
   assert.match(await pg.textContent('[data-teste="atencao"]'), /1 chamado urgente/);
   const fin = await pg.locator('[data-teste="cartao-financeiro"] .dado-principal').boundingBox();
   assert.ok(fin.y + fin.height <= barra.y, 'o valor do Financeiro aparece na primeira tela, acima da barra');
@@ -233,30 +235,29 @@ async function sessaoCom(movimento) {
   return pg;
 }
 
-test('"reduzir movimento": sem vídeo de abertura nem transição; o quadro final da maquete aparece parado', async () => {
+test('"reduzir movimento": sem vídeo nem transição; a cena aparece parada no quadro final', async () => {
   const pg = await sessaoCom('reduce');
-  assert.equal(await pg.evaluate(() => window.__abertura), 0);
-  const img = pg.locator('.maquete img');
-  assert.ok(await img.evaluate((i) => i.complete && i.naturalWidth > 0), 'quadro final carregado');
+  const img = pg.locator('.palco .vista-quadro').first();
+  await pg.waitForFunction(() => { const i = document.querySelector('.palco .vista-quadro'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 });
+  assert.ok(await img.isVisible(), 'quadro da cena carregado');
   await pg.locator('[data-teste="entrar-manutencoes"]').tap();
   await pronto(pg);
+  await pg.waitForSelector('[data-teste="chegada-setor"]');
+  assert.equal(await pg.locator('.vista-video.tocando').count(), 0, 'nenhum vídeo tocando');
   assert.equal(await pg.evaluate(() => window.__transicoes), 0);
   await pg.context().close();
 });
 
-test('movimento normal: abertura só na primeira vez da sessão; a peça viaja do cartão ao cabeçalho e volta', async () => {
+test('movimento normal: título e dado compõem a chegada; voltar à Central reencontra o setor de onde saiu', async () => {
   const pg = await sessaoCom('no-preference');
-  assert.equal(await pg.evaluate(() => window.__abertura), 1, 'abertura na primeira vez');
   await pg.locator('[data-teste="entrar-manutencoes"]').tap();
   await pronto(pg);
-  assert.equal(await pg.locator('.setor-cab .detalhe').evaluate((e) => e.style.viewTransitionName), 'peca-manutencoes');
+  await pg.waitForSelector('[data-teste="chegada-setor"].entrou', { timeout: 15000 });
+  await pg.waitForSelector('.corpo-setor.pronto');
   await pg.click('[data-teste="voltar-central"]');
   await pronto(pg);
-  assert.equal(await pg.evaluate(() => window.__transicoes), 2, 'ida e volta com transição');
-  // De volta à Central no mesmo ponto: o cartão de onde a pessoa saiu está à vista (a peça volta para ele).
   const volta = await pg.locator('[data-teste="cartao-manutencoes"]').boundingBox();
-  assert.ok(volta.y >= 0 && volta.y < IPHONE.viewport.height - 100, `cartão de Manutenções à vista ao voltar (y=${volta.y})`);
-  assert.equal(await pg.evaluate(() => window.__abertura), 1, 'ao voltar à Central a abertura não se repete');
-  assert.equal(await pg.locator('[data-teste="cartao-manutencoes"] .peca').evaluate((e) => e.style.viewTransitionName), 'peca-manutencoes');
+  assert.ok(volta.y >= 0 && volta.y < IPHONE.viewport.height - 80, `linha de Manutenções à vista ao voltar (y=${volta.y})`);
+  assert.equal(await pg.locator('.palco').count(), 1, 'um palco só');
   await pg.context().close();
 });

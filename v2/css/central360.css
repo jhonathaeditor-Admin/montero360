@@ -1,0 +1,222 @@
+/* Central 360° — palco do condomínio, giro, Explorar, qualidade, setores, chegada aos setores e Jurídico.
+   Celular: o palco ocupa a área visível (entre o topo e a barra de atalhos) e fica preso atrás do conteúdo; a lista dos
+   setores e o conteúdo do setor sobem por cima da metade de baixo da cena (a câmera compõe o condomínio na metade de
+   cima). Computador: faixa larga com os cartões dos setores sobrepostos à base da cena. */
+.oculto-visual { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.central360, .tela-setor.com-palco {
+  --topo-h: calc(57px + env(safe-area-inset-top));
+  --atalhos-h: var(--altura-atalhos, calc(72px + env(safe-area-inset-bottom)));
+  --palco-h: max(420px, calc(100svh - var(--topo-h) - var(--atalhos-h)));
+}
+
+.palco-lugar { position: sticky; top: var(--topo-h); z-index: 0; margin: -16px -16px 0; height: var(--palco-h); overflow: hidden; background: var(--fundo); isolation: isolate; }
+.palco { position: absolute; inset: 0; }
+.palco-cena { position: absolute; inset: 0; overflow: hidden; }
+.palco-cena > img, .palco-cena > video, .palco-cena > canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0%; display: block; user-select: none; -webkit-user-drag: none; }
+.palco-cena > canvas { object-fit: fill; }
+.vista-quadro { transition: transform .5s cubic-bezier(.2, .7, .2, 1); transform-origin: 0 0; }
+.vista-quadro.sobre, .vista-video { opacity: 0; transition: opacity .18s ease; pointer-events: none; }
+.vista-quadro.sobre.pronto { opacity: 1; }
+.vista-video.tocando { opacity: 1; }
+/* cor de ambientação do setor (muda com a escolha) — separada das cores de alerta */
+.palco::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--fundo) 62%, transparent) 0, transparent 15%); }
+.palco[data-setor]::after { background: linear-gradient(to bottom, color-mix(in srgb, var(--fundo) 55%, transparent) 0, transparent 14%),
+  radial-gradient(120% 70% at 50% 100%, color-mix(in srgb, var(--cor-setor) 30%, transparent) 0, transparent 70%); transition: background .6s ease; }
+.palco[data-setor="administrativo"] { --cor-setor: var(--s-administrativo); } .palco[data-setor="financeiro"] { --cor-setor: var(--s-financeiro); }
+.palco[data-setor="juridico"] { --cor-setor: var(--s-juridico); } .palco[data-setor="manutencoes"] { --cor-setor: var(--s-manutencoes); }
+.palco[data-setor="obras"] { --cor-setor: var(--s-obras); }
+
+.palco-toque { position: absolute; inset: 0; z-index: 2; touch-action: pan-y; cursor: grab; outline-offset: -4px; }
+.palco-toque.arrastando { cursor: grabbing; }
+.palco-toque:focus-visible { outline: 3px solid var(--foco); }
+/* controles na área da cena, logo acima da lista no celular */
+.palco-ui { position: absolute; left: 12px; right: 12px; bottom: calc(53% + 8px); z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+.palco-ui > * { pointer-events: auto; }
+.giro { display: flex; gap: 6px; }
+.giro-btn { width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--borda2); background: color-mix(in srgb, var(--sup) 84%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: var(--texto); display: grid; place-items: center; cursor: pointer; flex: none; }
+.giro-btn:hover { background: var(--sup); }
+.palco-acoes { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.btn-explorar, .btn-aerea { height: 44px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--acao); color: var(--sobre-acao); font: inherit; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: var(--sombra-cartao); }
+.btn-aerea { display: none; background: color-mix(in srgb, var(--sup) 88%, transparent); color: var(--texto); border: 1px solid var(--borda2); }
+.palco.operacoes .btn-aerea { display: inline-flex; }
+.palco.operacoes .btn-explorar, .palco.explorando .btn-explorar { display: none; }
+.palco.explorando .giro, .palco.explorando .qualidade { opacity: 0; pointer-events: none; }
+.qualidade { display: inline-flex; border-radius: 999px; border: 1px solid var(--borda2); background: color-mix(in srgb, var(--sup) 84%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding: 3px; }
+.q-opcao { min-height: 44px; padding: 0 12px; border-radius: 999px; border: 0; background: transparent; color: var(--texto2); font: inherit; font-size: .8125rem; cursor: pointer; white-space: nowrap; }
+.q-opcao[aria-pressed="true"] { background: var(--acao); color: var(--sobre-acao); font-weight: 600; }
+.q-confirmar, .q-carregando { position: absolute; left: 12px; right: 12px; top: 56px; z-index: 6; background: var(--sup); border: 1px solid var(--borda); border-radius: 14px; padding: 14px; box-shadow: var(--sombra); max-width: 420px; margin-left: auto; }
+.q-confirmar p { margin: 0 0 10px; font-size: .9375rem; }
+.q-carregando { display: flex; align-items: center; gap: 10px; font-size: .875rem; }
+.giro-carga { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--borda2); border-top-color: var(--texto); animation: rodar .8s linear infinite; }
+@keyframes rodar { to { transform: rotate(360deg); } }
+
+.central-titulo { position: absolute; left: 16px; top: 10px; z-index: 3; pointer-events: none; }
+.central-titulo h1 { font-size: 1.5rem; line-height: 1.1; }
+.central-titulo .sobre { font-size: .8125rem; color: var(--texto2); margin-top: 2px; }
+.central-titulo .operacoes-rotulo { display: none; font-size: .8125rem; color: var(--texto2); }
+.central360:has(.palco.operacoes) .central-titulo .operacoes-rotulo { display: block; }
+
+/* ---------- setores na Central: nome e resumo legíveis desde o primeiro quadro, em área própria ---------- */
+.setores-360 { position: relative; z-index: 4; margin: calc(-0.53 * var(--palco-h)) -6px 0; transition: transform .45s cubic-bezier(.2, .7, .2, 1), opacity .3s ease; }
+.central360:has(.palco.explorando) .setores-360 { transform: translateY(calc(0.5 * var(--palco-h))); opacity: 0; pointer-events: none; }
+.setores-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.setor-linha { background: color-mix(in srgb, var(--sup) 90%, transparent); border: 1px solid var(--borda); border-radius: 14px; padding: 5px 8px 5px 6px; min-width: 0;
+  backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); box-shadow: var(--sombra-cartao); position: relative; border-left: 4px solid var(--cor-setor); }
+.setor-link { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 52%) auto; align-items: center; gap: 0 8px; color: inherit; text-decoration: none; min-height: 40px; }
+.setor-linha.com-pendencia .setor-link { min-height: 44px; align-items: start; }
+.setor-link::after { content: ''; position: absolute; top: -3px; bottom: -3px; left: 0; right: 0; border-radius: inherit; } /* alvo = linha inteira + 3 px */
+.setor-link:focus-visible { outline: 3px solid var(--foco); outline-offset: 3px; border-radius: 10px; }
+.setor-ordem { font: 600 .75rem/1 var(--fonte-mono, ui-monospace, monospace); color: var(--texto3); width: 1.1em; align-self: center; }
+.setor-nome { font-weight: 650; font-size: .9375rem; line-height: 1.15; }
+.setor-dado { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "num extra" "rot rot"; justify-items: end; align-items: baseline; text-align: right; min-width: 0; gap: 1px 6px; }
+.setor-dado .setor-numero { grid-area: num; } .setor-dado .setor-rotulo { grid-area: rot; } .setor-dado .setor-extra { grid-area: extra; }
+.setor-extra .blocos-juridico { display: flex; gap: 4px; font-size: .6875rem; }
+.setor-extra .blocos-juridico span { padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--texto) 7%, transparent); }
+.setor-extra .indisponivel, .setor-extra > span { font-size: .6875rem; color: var(--texto2); }
+.setor-extra .barra-obra { display: none; }
+.setor-numero { display: flex; gap: 6px; align-items: baseline; justify-content: flex-end; flex-wrap: wrap; max-width: 100%; }
+.setor-numero .dado-principal { font-size: 1rem; white-space: nowrap; line-height: 1.15; }
+.setor-numero .dado-principal.texto { font-size: .8125rem; font-weight: 600; white-space: normal; line-height: 1.15; }
+.setor-numero .blocos-juridico { display: flex; gap: 4px; font-size: .6875rem; }
+.setor-numero .blocos-juridico span { padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--texto) 7%, transparent); }
+.setor-numero .barra-obra { display: none; }
+.setor-rotulo { display: block; max-width: 100%; font-size: .6875rem; color: var(--texto2); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.setor-rotulo b { font-weight: 600; color: var(--texto); }
+.setor-linha .seta { color: var(--texto3); align-self: center; }
+/* pendências sob o nome: desenho pequeno, área tocável de 44 px (o ::after estende o alvo) */
+.setor-pendencias { position: absolute; left: calc(1.1em + 20px); bottom: 5px; z-index: 1; display: flex; gap: 4px; max-width: 44%; overflow: hidden; }
+.setor-linha .pendencia { position: relative; display: inline-flex; align-items: center; min-height: 18px; padding: 0 7px; margin: 0; border-radius: 999px; font-size: .6875rem; font-weight: 650;
+  text-decoration: none; background: color-mix(in srgb, var(--texto) 8%, transparent); color: var(--texto); white-space: nowrap; }
+.setor-linha .pendencia::after { content: ''; position: absolute; top: -13px; bottom: -13px; left: -2px; right: -2px; }
+.setor-linha .pendencia.verm { background: color-mix(in srgb, var(--verm) 14%, transparent); color: var(--verm); }
+.setor-linha .pendencia.ambar, .setor-linha .pendencia.ouro { background: color-mix(in srgb, #c98a12 18%, transparent); color: var(--ouro-texto, #8a5a00); }
+.central360 .atencao { position: relative; z-index: 4; margin-top: 12px; }
+
+/* ---------- portaria e zeladoria: a mesma cena, compacta, acima das ações do perfil ---------- */
+.equipe360 { --palco-h: min(30svh, 250px); }
+.equipe360 .palco-equipe { position: relative; margin: -16px -16px 12px; }
+.equipe360 .palco-lugar { position: relative; top: auto; margin: 0; }
+.equipe360 .palco-cena > img, .equipe360 .palco-cena > video { object-position: 50% 24%; }
+.equipe360 .palco-ui { bottom: 10px; top: auto; justify-content: flex-end; }
+.equipe360 .portaria-cab { position: absolute; left: 16px; top: 10px; z-index: 3; pointer-events: none; }
+@media (min-width: 760px) { .equipe360 { --palco-h: min(36vh, 320px); } .equipe360 .palco-equipe { margin: -16px 0 16px; } .equipe360 .palco-lugar { border-radius: 0 0 20px 20px; } }
+
+/* ---------- chegada ao setor ---------- */
+.heroi-setor { position: relative; }
+/* o palco do setor fica preso atrás de TODO o conteúdo do setor, não só do cabeçalho */
+.tela-setor.com-palco .heroi-setor { display: contents; }
+.chegada { position: absolute; left: 16px; right: 16px; bottom: calc(36% + 14px); z-index: 3; pointer-events: none; }
+.chegada::before { content: ''; position: absolute; inset: -24px -16px -18px; z-index: -1; pointer-events: none;
+  background: radial-gradient(90% 85% at 20% 60%, color-mix(in srgb, var(--fundo) 78%, transparent) 0, transparent 72%); }
+.chegada-ordem { font: 600 .75rem/1 var(--fonte-mono, ui-monospace, monospace); letter-spacing: .06em; color: var(--texto2); text-transform: uppercase; }
+.chegada-nome { font-size: clamp(1.75rem, 7.2vw, 3.25rem); line-height: 1.02; margin: 4px 0 6px; max-width: 15ch; }
+.chegada-dado { display: flex; flex-direction: column; gap: 2px; font-size: .9375rem; }
+.chegada-dado .dado-principal { font-size: 1.5rem; }
+.chegada-dado .dado-rotulo { color: var(--texto2); font-size: .875rem; }
+.tres-valores { display: grid; grid-template-columns: repeat(3, auto); gap: 4px 18px; justify-content: start; margin-top: 4px; }
+.tres-valores small { display: block; font-size: .75rem; color: var(--texto2); }
+.tres-valores b { font-size: 1.125rem; font-variant-numeric: tabular-nums; }
+.tres-valores .verm b { color: var(--verm); }
+.chegada-obra { font-size: .875rem; color: var(--texto2); }
+.chegada.entrando .chegada-nome { animation: chegar-nome .9s cubic-bezier(.2, .7, .2, 1) both; }
+.chegada.entrando .chegada-ordem { animation: chegar-nome .7s cubic-bezier(.2, .7, .2, 1) both; }
+.chegada.entrando .chegada-dado { animation: chegar-dado .8s cubic-bezier(.2, .7, .2, 1) .45s both; }
+/* Obras: aprovado, pago e saldo entram juntos durante o recuo da câmera */
+.chegada.entrando .tres-valores > * { animation: chegar-dado .7s cubic-bezier(.2, .7, .2, 1) .35s both; }
+@keyframes chegar-nome { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+@keyframes chegar-dado { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.palco-cena { transition: transform .25s ease; transform: translateX(calc(var(--arrasto, 0) * 6%)); }
+.palco-toque.exploracao { touch-action: pan-y; cursor: ew-resize; }
+
+/* conteúdo do setor: sobe por cima da base da cena quando a câmera estabiliza */
+.tela-setor.com-palco .setores-nav, .tela-setor.com-palco .corpo-setor { position: relative; z-index: 4; }
+.tela-setor.com-palco .setores-nav { margin: calc(-0.36 * var(--palco-h)) -16px 0; padding: 10px 12px 4px; background: var(--fundo); border-radius: 20px 20px 0 0;
+  box-shadow: 0 -10px 24px -18px rgba(0, 0, 0, .45); }
+.tela-setor.com-palco .corpo-setor { background: var(--fundo); margin: 0 -16px; padding: 0 16px 8px; min-height: 40svh; }
+.corpo-setor { transition: opacity .35s ease, transform .35s ease; }
+.corpo-setor.aguardando { opacity: 0; transform: translateY(18px); }
+.setor-sub { color: var(--texto2); margin: 4px 0 0; font-size: .9375rem; }
+.setores-nav { display: flex; align-items: center; gap: 8px; }
+.setores-nav ol { list-style: none; display: flex; flex: 1; gap: 4px; margin: 0; padding: 0; overflow-x: auto; scrollbar-width: none; justify-content: center; }
+.setores-nav a { display: flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; justify-content: center; padding: 0 10px; border-radius: 999px; color: var(--texto2); text-decoration: none; font-size: .8125rem; white-space: nowrap; }
+.setores-nav a[aria-current="page"] { background: var(--sup); color: var(--texto); font-weight: 650; border: 1px solid var(--borda); }
+.setores-nav .ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--cor-setor); flex: none; }
+.setores-nav a:not([aria-current]) .nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.setores-nav li a[data-setor="administrativo"] { --cor-setor: var(--s-administrativo); } .setores-nav li a[data-setor="financeiro"] { --cor-setor: var(--s-financeiro); }
+.setores-nav li a[data-setor="juridico"] { --cor-setor: var(--s-juridico); } .setores-nav li a[data-setor="manutencoes"] { --cor-setor: var(--s-manutencoes); }
+.setores-nav li a[data-setor="obras"] { --cor-setor: var(--s-obras); }
+.heroi-setor .palco-ui { bottom: auto; top: 10px; justify-content: flex-end; }
+
+.retorno-exploracao { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+
+/* ---------- Jurídico: blocos e unidades sobre a cena, busca e ficha ---------- */
+.juridico-camada { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.juridico-camada svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.juridico-camada .alvo { pointer-events: auto; cursor: pointer; fill: transparent; stroke: transparent; stroke-width: 1.5; transition: fill .15s, stroke .15s; }
+.juridico-camada .alvo:hover, .juridico-camada .alvo:focus-visible { fill: color-mix(in srgb, var(--s-juridico) 22%, transparent); stroke: var(--s-juridico); outline: none; }
+.juridico-camada .alvo.bloco { fill: color-mix(in srgb, var(--s-juridico) 8%, transparent); stroke: color-mix(in srgb, var(--s-juridico) 55%, transparent); stroke-dasharray: 4 4; }
+.juridico-camada .alvo.selecionada { fill: color-mix(in srgb, var(--s-juridico) 42%, transparent); stroke: #fff; stroke-width: 2.5; }
+.juridico-camada .rotulo-bloco { position: absolute; transform: translate(-50%, -100%); pointer-events: auto; min-height: 36px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--borda2); background: color-mix(in srgb, var(--sup) 88%, transparent); color: var(--texto); font: inherit; font-weight: 650; font-size: .875rem; cursor: pointer;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.juridico-barra { position: absolute; left: 12px; right: 12px; bottom: calc(36% + 12px); z-index: 5; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.juridico-busca { display: flex; gap: 6px; align-items: center; background: color-mix(in srgb, var(--sup) 92%, transparent); border: 1px solid var(--borda); border-radius: 14px; padding: 6px;
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: var(--sombra-cartao); }
+.juridico-busca select, .juridico-busca input { min-height: 40px; border-radius: 10px; border: 1px solid var(--borda2); background: var(--sup); padding: 0 8px; }
+.juridico-busca input { width: 6.5em; }
+.juridico-barra .giro-btn, .juridico-barra .btn { min-height: 44px; }
+.juridico-aviso { flex-basis: 100%; margin: 0; padding: 6px 10px; border-radius: 10px; background: var(--sup); border: 1px solid var(--borda); font-size: .875rem; }
+.ficha-unidade { position: fixed; left: 0; right: 0; bottom: var(--atalhos-h, 0px); z-index: 44; background: var(--sup); border-radius: 20px 20px 0 0; border: 1px solid var(--borda);
+  box-shadow: 0 -12px 32px -12px rgba(0, 0, 0, .4); height: min(78svh, calc(var(--palco-h, 70svh) * .92)); display: flex; flex-direction: column;
+  transition: transform .35s cubic-bezier(.2, .7, .2, 1); transform: translateY(100%); }
+.ficha-unidade.visivel { transform: translateY(calc(100% - min(36svh, 280px))); }
+.ficha-unidade.visivel.aberta { transform: none; }
+.ficha-unidade .alca { align-self: center; width: 64px; height: 28px; display: grid; place-items: center; border: 0; background: none; cursor: grab; touch-action: none; }
+.ficha-unidade .alca::before { content: ''; width: 38px; height: 5px; border-radius: 3px; background: var(--borda2); }
+.ficha-cab { display: flex; align-items: center; gap: 8px; padding: 0 16px 8px; }
+.ficha-cab h2 { font-size: 1.125rem; flex: 1; }
+.ficha-corpo { overflow-y: auto; padding: 0 16px 16px; overscroll-behavior: contain; touch-action: pan-y; }
+.ficha-resumo { color: var(--texto2); font-size: .875rem; margin: 0 0 10px; }
+
+@media (min-width: 760px) {
+  .central360, .tela-setor.com-palco { --palco-h: min(70vh, 680px); }
+  .palco-lugar { position: relative; top: auto; margin: -16px 0 0; border-radius: 0 0 20px 20px; }
+  .palco-cena > img, .palco-cena > video { object-position: 50% 40%; }
+  .central-titulo { left: 24px; top: 20px; } .central-titulo h1 { font-size: 2.5rem; }
+  .palco-ui { left: 20px; right: 20px; top: 20px; bottom: auto; justify-content: flex-end; }
+  .palco-ui .giro { position: absolute; left: 0; right: 0; top: calc(var(--palco-h) * .42); justify-content: space-between; pointer-events: none; }
+  .palco-ui .giro .giro-btn { pointer-events: auto; width: 48px; height: 48px; }
+  .setores-360 { margin: -150px 16px 0; }
+  .setores-lista { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+  .setor-linha { padding: 12px 14px; }
+  .setor-link { grid-template-columns: auto 1fr; align-items: start; }
+  .setor-link .seta { display: none; }
+  .setor-dado { grid-column: 1 / -1; justify-items: start; text-align: left; margin-top: 4px; grid-template-columns: auto 1fr; }
+  .setor-extra .barra-obra { display: block; width: 100%; }
+  .setor-dado .setor-extra { justify-self: end; }
+  .setor-numero { justify-content: flex-start; }
+  .setor-numero .dado-principal { font-size: 1.25rem; }
+  .setor-numero .dado-principal.texto { white-space: normal; font-size: .9375rem; }
+  .setor-numero .barra-obra { display: block; width: 100%; }
+  .setor-rotulo { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-size: .8125rem; }
+  .setor-pendencias { position: static; max-width: none; flex-wrap: wrap; margin-top: 8px; }
+  .setor-linha .pendencia { min-height: 26px; font-size: .75rem; }
+  .tela-setor.com-palco { --palco-h: min(58vh, 600px); }
+  .chegada { left: 28px; right: auto; width: min(46%, 560px); bottom: 36px; }
+  .tela-setor.com-palco .setores-nav { margin: 8px 0 0; background: none; box-shadow: none; padding: 0; border-radius: 0; }
+  .tela-setor.com-palco .corpo-setor { margin: 0; padding: 0; min-height: 0; }
+  .setores-nav ol { justify-content: flex-start; }
+  .setores-nav a:not([aria-current]) .nome { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  .juridico-barra { left: 28px; right: auto; bottom: 20px; }
+  .ficha-unidade { left: auto; right: 16px; top: calc(var(--topo-h) + 16px); bottom: 16px; height: auto; width: min(420px, 40vw); border-radius: 20px; transform: translateX(calc(100% + 24px)); }
+  .ficha-unidade.visivel, .ficha-unidade.visivel.aberta { transform: none; }
+  .ficha-unidade .alca { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chegada.entrando *, .corpo-setor, .palco-cena, .vista-quadro, .vista-quadro.sobre, .vista-video, .setores-360, .ficha-unidade { animation: none !important; transition: none !important; }
+}

@@ -5,7 +5,8 @@ import { entrar, limpar, ok } from '../apoio.mjs';
 import { BASE, DESKTOP, entrarNoApp, fecharNavegador, IPHONE, ir, pronto, subirApp } from './apoio-e2e.mjs';
 
 // Ordem da Central: o dinheiro primeiro, depois prazos, serviços, ocorrências e obras.
-const SETORES = ['financeiro', 'administrativo', 'manutencoes', 'juridico', 'obras'];
+// ordem da Central 360° (briefing do síndico): Administrativo, Financeiro e Prestação de Contas, Jurídico, Manutenções, Obras e Melhorias
+const SETORES = ['administrativo', 'financeiro', 'juridico', 'manutencoes', 'obras'];
 
 before(async () => {
   await subirApp();

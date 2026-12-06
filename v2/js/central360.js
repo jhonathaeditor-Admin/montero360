@@ -1,0 +1,465 @@
+// Central 360°: o condomínio inteiro como base visual e de navegação.
+//
+// Um único PALCO vive entre as telas (Central ↔ setores ↔ registros) para que a câmera continue de onde estava.
+// Duas qualidades, escolhidas pelo usuário e lembradas:
+//   leve   vistas pré-renderizadas da órbita (por zona, sob demanda) e vídeos das tomadas (Explorar, chegadas)
+//   alta   a cena 3D interativa em metros, carregada só quando pedida (js/cena/visor3d.js)
+// As duas usam as mesmas câmeras (js/cena/tomadas.mjs), então o mesmo lugar é reconhecível nas duas.
+import { h } from './ui.js';
+import { icone } from './icones.js';
+import { movimentoReduzido } from './arte.js';
+
+export const ORDEM = ['administrativo', 'financeiro', 'juridico', 'manutencoes', 'obras'];
+export const NOMES = {
+  administrativo: 'Administrativo', financeiro: 'Financeiro e Prestação de Contas', juridico: 'Jurídico',
+  manutencoes: 'Manutenções', obras: 'Obras e Melhorias',
+};
+export const CURTOS = { administrativo: 'Administrativo', financeiro: 'Financeiro', juridico: 'Jurídico', manutencoes: 'Manutenções', obras: 'Obras' };
+export const PASSOS = 60; // vistas da órbita no modo leve (6° cada)
+const RAIZ = 'cena/';
+const CHAVE_Q = 'm360.qualidade';
+const CHAVE_VOLTA = 'm360.exploracao';
+
+const tema = () => (document.documentElement.dataset.tema === 'escuro' ? 'escuro' : 'claro');
+export const formatoTela = () => (innerWidth >= 760 && innerWidth / innerHeight >= 1 ? 'paisagem' : 'retrato');
+export const temaTela = () => tema();
+export const qualidade = {
+  ler: () => (localStorage.getItem(CHAVE_Q) === 'alta' ? 'alta' : 'leve'),
+  gravar: (q) => localStorage.setItem(CHAVE_Q, q),
+};
+
+// Onde a exploração parou (setor e enquadramento), para "Voltar à exploração" depois de abrir um registro.
+export const exploracao = {
+  ler: () => { try { return JSON.parse(sessionStorage.getItem(CHAVE_VOLTA)) ?? null; } catch { return null; } },
+  gravar: (v) => sessionStorage.setItem(CHAVE_VOLTA, JSON.stringify(v)),
+};
+
+// Manifesto dos ativos realmente gerados (renderizar.mjs e alta.mjs): o modo leve só pede ao servidor o que existe.
+let manifesto = null, manifestoPronto = null;
+export async function lerManifesto() {
+  manifesto ??= fetch(`${RAIZ}manifesto.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((m) => (manifestoPronto = m));
+  return manifesto;
+}
+/** Pré-carga por intenção (toque, foco ou mouse sobre o setor): só os quadros de início e fim daquela chegada. */
+const antecipados = new Set();
+export function anteciparSetor(setor) {
+  const a = ativosAtuais(), nome = `chegada-${setor}`;
+  if (!a?.tomadas?.[nome]) return;
+  const base = `${RAIZ}leve/${tema()}/${formatoTela()}/${nome}`;
+  for (const u of [`${base}-inicio.webp`, `${base}-final.webp`]) if (!antecipados.has(u)) { antecipados.add(u); const i = new Image(); i.decoding = 'async'; i.src = u; }
+}
+/** O que existe para o tema e o formato atuais (null enquanto o manifesto não chegou: nesse caso tenta-se carregar). */
+function ativosAtuais() { return manifestoPronto ? (manifestoPronto.leve?.[tema()]?.[formatoTela()] ?? {}) : null; }
+const mb = (bytes) => `${(bytes / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} MB`;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Vista LEVE: quadros da órbita carregados por proximidade do ângulo atual; vídeos para as tomadas.
+class VistaLeve {
+  constructor(caixa) {
+    this.caixa = caixa; this.modo = 'leve';
+    this.img = h('img', { class: 'vista-quadro', alt: '', decoding: 'async', draggable: 'false', fetchpriority: 'high' });
+    this.sobre = h('img', { class: 'vista-quadro sobre', alt: '', decoding: 'async', draggable: 'false' });
+    this.video = h('video', { class: 'vista-video', muted: true, playsInline: true, preload: 'auto', 'aria-hidden': 'true', tabindex: '-1', disablepictureinpicture: '' });
+    this.video.setAttribute('muted', ''); this.video.setAttribute('playsinline', '');
+    caixa.append(this.img, this.sobre, this.video);
+    this.cache = new Map(); this.i = 0; this.base = '';
+    this.atualizarBase();
+  }
+  atualizarBase() {
+    const b = `${RAIZ}leve/${tema()}/${formatoTela()}/`;
+    if (b === this.base) return;
+    this.base = b; this.cache.clear();
+    this.mostrar(this.i, true);
+    this.carregarZona();
+  }
+  url(i) { return `${this.base}orbita-${String(((i % PASSOS) + PASSOS) % PASSOS).padStart(2, '0')}.webp`; }
+  garantir(i) {
+    const k = ((i % PASSOS) + PASSOS) % PASSOS;
+    if (!this.cache.has(k)) {
+      const im = new Image(); im.decoding = 'async'; im.src = this.url(k);
+      this.cache.set(k, im.decode().then(() => im).catch(() => null));
+    }
+    return this.cache.get(k);
+  }
+  /** Carrega as vistas em volta do ângulo atual primeiro (zona), depois o resto da volta em segundo plano. */
+  carregarZona() {
+    const ordem = [0]; for (let d = 1; d <= PASSOS / 2; d++) ordem.push(d, -d);
+    const base = this.i; let k = 0;
+    const passo = () => {
+      if (k >= ordem.length || base !== this.i && k > 8) return;
+      this.garantir(base + ordem[k++]).then(() => (window.requestIdleCallback ?? setTimeout)(passo));
+    };
+    passo();
+  }
+  get angulo() { return this.i / PASSOS; }
+  async mostrar(i, forcar = false) {
+    const k = ((Math.round(i) % PASSOS) + PASSOS) % PASSOS;
+    if (k === this.i && !forcar && this.img.src) return;
+    this.i = k;
+    const p = this.garantir(k);
+    const im = await p;
+    if (this.i !== k) return; // outro gesto já pediu outra vista
+    this.img.src = im?.src ?? this.url(k);
+  }
+  /** Vai ao ângulo `t` (0–1) passando pelas vistas intermediárias (giro curto pelos botões). */
+  async girarPara(t, { duracao = 360 } = {}) {
+    const alvo = Math.round(t * PASSOS), ini = this.i;
+    let d = ((alvo - ini) % PASSOS + PASSOS) % PASSOS; if (d > PASSOS / 2) d -= PASSOS;
+    if (!d) return;
+    if (movimentoReduzido() || !duracao) { await this.mostrar(alvo); return; }
+    const n = Math.abs(d), passo = Math.max(16, duracao / n), sinal = Math.sign(d);
+    for (let s = 1; s <= n; s++) { await this.mostrar(ini + s * sinal); await new Promise((r) => setTimeout(r, passo)); }
+    this.carregarZona();
+  }
+  /** Toca uma tomada pré-renderizada; resolve no fim (ou quando cancelada). O quadro final fica por baixo. */
+  /** Mostra o quadro final (repouso) de uma tomada, sem movimento. Devolve false se ele não existe. */
+  mostrarFinal(nome) {
+    const a = ativosAtuais();
+    if (a && !a.tomadas?.[nome]) return false;
+    this.sobre.src = `${this.base}${nome}-final.webp`; this.sobre.classList.add('pronto');
+    return true;
+  }
+  tocar(nome, { cancelar, direto } = {}) {
+    return new Promise((ok) => {
+      const a = ativosAtuais();
+      if (a && !a.tomadas?.[nome]) { ok('sem-video'); return; } // ainda não renderizada: fica onde está
+      const fim = `${this.base}${nome}-final.webp`;
+      this.sobre.src = fim; this.sobre.classList.add('pronto');
+      if (direto) { ok('direto'); return; }
+      if (movimentoReduzido()) { this.caixa.classList.add('em-repouso'); ok('reduzido'); return; }
+      const v = this.video;
+      const encerrar = (motivo) => { v.pause(); v.classList.remove('tocando'); v.removeAttribute('src'); v.load(); ok(motivo); };
+      cancelar?.addEventListener('abort', () => encerrar('cancelado'), { once: true });
+      v.onended = () => encerrar('fim'); v.onerror = () => encerrar('sem-video');
+      v.poster = `${this.base}${nome}-inicio.webp`;
+      v.src = `${this.base}${nome}.mp4`;
+      v.classList.add('tocando');
+      v.play().catch(() => encerrar('sem-video'));
+    });
+  }
+  repouso() { this.sobre.classList.remove('pronto'); this.sobre.removeAttribute('src'); this.caixa.style.translate = ''; this.caixa.style.scale = ''; }
+  destruir() { this.video.pause(); this.caixa.replaceChildren(); }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// PALCO (único): vista + controles de giro na área da cena + Explorar + qualidade.
+let palco = null;
+
+export function obterPalco() {
+  if (palco) return palco;
+  const cena = h('div', { class: 'palco-cena' });
+  const vivo = h('p', { class: 'oculto-visual', 'aria-live': 'polite' });
+  const el = h('div', { class: 'palco', 'data-teste': 'palco-360', 'data-qualidade': qualidade.ler() }, cena, vivo);
+  palco = { el, cena, vivo, vista: null, estado: 'central', setor: null, controle: null, extra: null };
+  lerManifesto();
+  palco.vista = new VistaLeve(cena);
+  if (qualidade.ler() === 'alta') ativarAlta({ silencioso: true });
+  // Troca de tema ou de orientação: outras vistas (mesmo ângulo).
+  new MutationObserver(() => palco.vista.atualizarBase?.()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] });
+  addEventListener('resize', () => { clearTimeout(palco.tRes); palco.tRes = setTimeout(() => palco.vista.atualizarBase?.(), 200); });
+  return palco;
+}
+
+export function anunciar(texto) { if (palco) palco.vivo.textContent = texto; }
+
+/** Remove o que a tela anterior pôs sobre o palco (controles, camada do Jurídico, ficha). */
+function limparPalco(p) {
+  p.el.querySelectorAll('.palco-ui, .palco-toque, .q-confirmar').forEach((n) => n.remove());
+  p.extra?.destruir?.(); p.extra = null;
+}
+// Saindo das telas com palco (ex.: para um registro), a ficha do Jurídico e afins não ficam por cima.
+addEventListener('hashchange', () => {
+  if (!palco?.extra) return;
+  queueMicrotask(() => { if (!document.contains(palco.el)) { palco.extra?.destruir?.(); palco.extra = null; } });
+});
+
+/** Cancela a trajetória em curso (um gesto seguido de outro vai para a última escolha, sem empilhar). */
+export function novaTrajetoria() {
+  palco.controle?.abort();
+  palco.controle = new AbortController();
+  return palco.controle.signal;
+}
+
+const nomeVista = (t) => {
+  const g = Math.round((((t % 1) + 1) % 1) * 360);
+  const faces = [[0, 'esquina da Avenida das Indústrias'], [90, 'Rua Almerinda'], [180, 'fundos'], [270, 'divisa lateral']];
+  const [, nome] = faces.reduce((m, f) => (Math.abs(((g - f[0] + 540) % 360) - 180) > Math.abs(((g - m[0] + 540) % 360) - 180) ? f : m), faces[0]);
+  return `Vista ${Math.round(g / 6) + 1} de 60, giro de ${g}° a partir da vista inicial, lado ${nome}`;
+};
+
+/** Controles de giro (na área da cena): arrastar, botões e setas do teclado. */
+function controlesGiro(alvo) {
+  const p = obterPalco();
+  const girar = (passos) => {
+    const t = p.vista.angulo + passos / PASSOS;
+    p.vista.girarPara(t, { duracao: 260 });
+    alvo.setAttribute('aria-valuenow', String(Math.round((((t % 1) + 1) % 1) * 360)));
+    alvo.setAttribute('aria-valuetext', nomeVista(t));
+  };
+  Object.assign(alvo, { tabIndex: 0 });
+  alvo.setAttribute('role', 'slider');
+  alvo.setAttribute('aria-label', 'Girar o condomínio');
+  alvo.setAttribute('aria-valuemin', '0'); alvo.setAttribute('aria-valuemax', '359'); alvo.setAttribute('aria-valuenow', '0');
+  alvo.setAttribute('aria-valuetext', nomeVista(p.vista.angulo));
+  alvo.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { girar(-1); e.preventDefault(); }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { girar(1); e.preventDefault(); }
+    else if (e.key === 'PageUp') { girar(-5); e.preventDefault(); } else if (e.key === 'PageDown') { girar(5); e.preventDefault(); }
+    else if (e.key === 'Home') { p.vista.girarPara(0); e.preventDefault(); }
+  });
+  // Arrasto horizontal = giro (a rolagem vertical da página continua livre: touch-action pan-y).
+  let ini = null;
+  alvo.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; ini = { x: e.clientX, t: p.vista.angulo, id: e.pointerId, moveu: false }; });
+  alvo.addEventListener('pointermove', (e) => {
+    if (!ini || e.pointerId !== ini.id) return;
+    const dx = e.clientX - ini.x;
+    if (!ini.moveu && Math.abs(dx) < 6) return;
+    if (!ini.moveu) { ini.moveu = true; alvo.setPointerCapture?.(e.pointerId); alvo.classList.add('arrastando'); }
+    const t = ini.t - dx / Math.max(320, alvo.clientWidth) * 0.6; // largura do palco ≈ 216°
+    p.vista.mostrar ? p.vista.mostrar(t * PASSOS) : p.vista.girarPara(t, { duracao: 0 });
+    alvo.setAttribute('aria-valuenow', String(Math.round((((t % 1) + 1) % 1) * 360)));
+  });
+  const soltar = (e) => {
+    if (!ini || e.pointerId !== ini.id) return;
+    if (ini.moveu) { alvo.classList.remove('arrastando'); p.vista.carregarZona?.(); alvo.setAttribute('aria-valuetext', nomeVista(p.vista.angulo)); }
+    ini = null;
+  };
+  alvo.addEventListener('pointerup', soltar); alvo.addEventListener('pointercancel', soltar);
+  return h('div', { class: 'giro', role: 'group', 'aria-label': 'Girar o condomínio' },
+    h('button', { class: 'giro-btn', type: 'button', 'aria-label': 'Girar para a esquerda', 'data-teste': 'girar-esquerda', onclick: () => girar(-3) }, icone('seta-esquerda', { tamanho: 20 })),
+    h('button', { class: 'giro-btn', type: 'button', 'aria-label': 'Girar para a direita', 'data-teste': 'girar-direita', onclick: () => girar(3) }, icone('avancar', { tamanho: 20 })));
+}
+
+/** Seletor de qualidade: mostra o tamanho do download ANTES de baixar a cena 3D. */
+function seletorQualidade() {
+  const p = obterPalco();
+  const botao = (q, texto) => h('button', { type: 'button', class: 'q-opcao', 'aria-pressed': String(qualidade.ler() === q), 'data-q': q, 'data-teste': `qualidade-${q}`,
+    onclick: () => (q === 'alta' ? confirmarAlta() : ativarLeve()) }, texto);
+  const grupo = h('div', { class: 'qualidade', role: 'group', 'aria-label': 'Qualidade da cena' }, botao('leve', 'Leve'), botao('alta', '3D em alta'));
+  p.el.addEventListener('qualidade', () => grupo.querySelectorAll('.q-opcao').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.q === qualidade.ler()))));
+  return grupo;
+}
+
+async function confirmarAlta() {
+  if (qualidade.ler() === 'alta' && palco.vista.modo === 'alta') return;
+  const m = await lerManifesto();
+  const tam = m.alta?.bytes ? mb(m.alta.bytes) : 'alguns megabytes';
+  const caixa = h('div', { class: 'q-confirmar', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'q-tit', 'data-teste': 'confirmar-alta' },
+    h('p', { id: 'q-tit' }, h('b', {}, '3D em alta'), ` baixa ${tam} uma vez e gira o condomínio livremente. O modo leve usa vistas prontas (${m.leve?.inicial ? mb(m.leve.inicial) : 'menos de 1 MB'} para começar).`),
+    h('div', { class: 'acoes' },
+      h('button', { class: 'btn primario', type: 'button', 'data-teste': 'baixar-alta', onclick: () => { caixa.remove(); ativarAlta(); } }, `Baixar ${tam}`),
+      h('button', { class: 'btn', type: 'button', onclick: () => caixa.remove() }, 'Continuar no leve')));
+  palco.el.querySelector('.q-confirmar')?.remove();
+  palco.el.append(caixa);
+  caixa.querySelector('.btn.primario').focus();
+}
+
+function ativarLeve() {
+  qualidade.gravar('leve');
+  if (palco.vista.modo === 'alta') {
+    const t = palco.vista.angulo; palco.vista.destruir();
+    palco.vista = new VistaLeve(palco.cena); palco.vista.mostrar(Math.round(t * PASSOS), true);
+  }
+  palco.el.dataset.qualidade = 'leve';
+  palco.el.dispatchEvent(new Event('qualidade'));
+  palco.el.dispatchEvent(new CustomEvent('vista-trocada'));
+}
+
+async function ativarAlta({ silencioso = false } = {}) {
+  const p = obterPalco();
+  qualidade.gravar('alta');
+  p.el.dataset.qualidade = 'alta';
+  p.el.dispatchEvent(new Event('qualidade'));
+  const aviso = h('div', { class: 'q-carregando', role: 'status', 'data-teste': 'carregando-alta' }, h('span', { class: 'giro-carga' }), 'Carregando o 3D em alta…');
+  p.el.append(aviso);
+  try {
+    const { criarVisor } = await import('../cena/alta/visor3d.min.js');
+    const anterior = p.vista;
+    const visor = await criarVisor(p.cena, { tema: tema(), formato: formatoTela(), angulo: anterior.angulo, setor: p.setor, estado: p.estado,
+      progresso: (f) => { aviso.lastChild.textContent = `Carregando o 3D em alta… ${Math.round(f * 100)}%`; } });
+    if (qualidade.ler() !== 'alta') { visor.destruir(); return; } // trocou de ideia durante o download
+    anterior.destruir?.();
+    p.vista = visor;
+    p.el.dispatchEvent(new CustomEvent('vista-trocada'));
+    aviso.remove();
+  } catch (erro) {
+    console.warn('3D em alta indisponível:', erro);
+    aviso.remove();
+    qualidade.gravar('leve'); p.el.dataset.qualidade = 'leve'; p.el.dispatchEvent(new Event('qualidade'));
+    if (!(p.vista instanceof VistaLeve)) { p.vista = new VistaLeve(p.cena); }
+    p.vista.mostrar?.(p.vista.i ?? 0, true);
+    if (silencioso) return;
+    const falha = h('div', { class: 'q-confirmar', role: 'alert', 'data-teste': 'falha-alta' },
+      h('p', {}, 'O 3D em alta não carregou neste aparelho. Você continua no modo leve, no mesmo lugar.'),
+      h('div', { class: 'acoes' },
+        h('button', { class: 'btn primario', type: 'button', onclick: () => falha.remove() }, 'Continuar no leve'),
+        p.setor ? h('a', { class: 'btn', href: `#/s/${p.setor}`, onclick: () => falha.remove() }, `Ir direto a ${CURTOS[p.setor]}`) : null));
+    p.el.append(falha);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+/**
+ * Monta o palco na Central: vista aérea em repouso, giro, Explorar, qualidade. `aoExplorar` recebe a promessa da
+ * tomada; ao fim, a Central entra no "ambiente de operações" (setores em destaque sobre a cena).
+ */
+export function palcoCentral({ aoFimExplorar } = {}) {
+  const p = obterPalco();
+  const area = h('div', { class: 'palco-toque', 'data-teste': 'area-giro' });
+  const explorar = h('button', { class: 'btn-explorar', type: 'button', 'data-teste': 'explorar', onclick: async () => {
+    const sinal = novaTrajetoria();
+    p.el.classList.add('explorando');
+    anunciar('Explorar: a câmera desce entre os quatro blocos.');
+    await p.vista.girarPara(0, { duracao: 300 });
+    if (sinal.aborted) return;
+    const r = p.vista.tocarTomada ? await p.vista.tocarTomada('explorar', { cancelar: sinal }) : await p.vista.tocar('explorar', { cancelar: sinal });
+    p.el.classList.remove('explorando');
+    if (r === 'cancelado') return;
+    p.estado = 'operacoes'; p.el.classList.add('operacoes');
+    anunciar('Você está entre os blocos. Escolha um setor.');
+    aoFimExplorar?.();
+  } }, icone('avancar', { tamanho: 18 }), 'Explorar');
+  const sair = h('button', { class: 'btn-aerea', type: 'button', 'data-teste': 'voltar-aerea', onclick: () => irCentral() }, 'Vista aérea');
+  const ui = h('div', { class: 'palco-ui' }, controlesGiro(area), h('div', { class: 'palco-acoes' }, explorar, sair, seletorQualidade()));
+  p.aoMontar = () => {
+    const vinhaDeSetor = p.estado === 'setor';
+    novaTrajetoria();
+    limparPalco(p);
+    p.el.append(area, ui);
+    p.el.classList.remove('operacoes', 'explorando'); delete p.el.dataset.setor;
+    p.estado = 'central'; p.setor = null; p.anterior = null;
+    p.vista.repouso?.();
+    if (vinhaDeSetor) p.vista.irParaInicio ? p.vista.irParaInicio() : p.vista.girarPara(0, { duracao: 0 });
+  };
+  return h('div', { class: 'palco-lugar', 'data-palco': '' });
+}
+
+/**
+ * Portaria e zeladoria: a mesma identidade de entrada (o condomínio em 360°, com giro), sem setores nem Explorar —
+ * só as ações e os dados permitidos ao perfil ficam abaixo da cena.
+ */
+export function palcoEquipe() {
+  const p = obterPalco();
+  const area = h('div', { class: 'palco-toque', 'data-teste': 'area-giro' });
+  const ui = h('div', { class: 'palco-ui' }, controlesGiro(area));
+  p.aoMontar = () => {
+    novaTrajetoria();
+    limparPalco(p);
+    p.el.append(area, ui);
+    p.el.classList.remove('operacoes', 'explorando'); delete p.el.dataset.setor;
+    p.estado = 'central'; p.setor = null;
+    p.vista.repouso?.();
+  };
+  return h('div', { class: 'palco-lugar', 'data-palco': '' });
+}
+
+/** Coloca o palco único no lugar reservado pela tela que acabou de entrar e inicia o que ela pediu. */
+export function encaixarPalco(raiz) {
+  const lugar = raiz?.querySelector?.('[data-palco]');
+  if (!lugar || !palco) return;
+  lugar.prepend(palco.el);
+  const f = palco.aoMontar; palco.aoMontar = null;
+  f?.();
+}
+
+/** Volta à vista aérea inicial (repouso da Central). */
+export function irCentral() {
+  const p = obterPalco();
+  novaTrajetoria();
+  p.estado = 'central'; p.setor = null;
+  p.el.classList.remove('operacoes', 'explorando');
+  p.vista.repouso?.();
+  p.vista.irParaInicio ? p.vista.irParaInicio() : p.vista.girarPara(0, { duracao: 0 });
+}
+
+/**
+ * Chegada a um setor a partir da Central: toca a tomada do setor (cancela a anterior), compõe título e dado com o
+ * movimento e resolve quando a câmera estabiliza.
+ */
+export async function chegarAoSetor(setor, { titulo }) {
+  const p = obterPalco();
+  const sinal = novaTrajetoria();
+  p.setor = setor; p.estado = 'setor';
+  p.el.dataset.setor = setor;
+  titulo?.classList.remove('entrou'); void titulo?.offsetWidth; titulo?.classList.add('entrando');
+  const nome = p.anterior === 'manutencoes' && setor === 'obras' ? 'manutencoes-obras' : `chegada-${setor}`;
+  p.anterior = setor;
+  const r = p.vista.tocarTomada ? await p.vista.tocarTomada(nome, { cancelar: sinal, setor }) : await p.vista.tocar(nome, { cancelar: sinal });
+  if (sinal.aborted) return 'cancelado';
+  titulo?.classList.add('entrou');
+  return r;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// CHEGADA A UM SETOR: o palco sobe ao cabeçalho do setor. Título e dado principal entram com o movimento; a lista
+// operacional entra quando a câmera estabiliza. Na área de exploração (só nela) o gesto lateral, as setas e os
+// botões ‹ › trazem o setor vizinho; a ordem dos cinco fica à vista.
+export function heroiSetor(setor, { conteudo, dado } = {}) {
+  const p = obterPalco();
+  const i = ORDEM.indexOf(setor);
+  const vizinho = (d) => ORDEM[(i + d + ORDEM.length) % ORDEM.length];
+  const ir = (d) => { location.hash = `#/s/${vizinho(d)}`; };
+  const titulo = h('div', { class: 'chegada', 'data-teste': 'chegada-setor' },
+    h('span', { class: 'chegada-ordem' }, `${i + 1} de 5`),
+    h('h1', { class: 'chegada-nome' }, NOMES[setor]),
+    h('div', { class: 'chegada-dado', 'data-teste': 'dado-setor' }, dado ?? ''));
+  const area = h('div', { class: 'palco-toque exploracao', 'data-teste': 'area-exploracao', tabindex: '0', role: 'group',
+    'aria-roledescription': 'área de exploração', 'aria-label': `${NOMES[setor]}, setor ${i + 1} de 5. Setas esquerda e direita trocam de setor.` });
+  area.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') { ir(-1); e.preventDefault(); } else if (e.key === 'ArrowRight') { ir(1); e.preventDefault(); }
+  });
+  // Gesto lateral (dedo ou mouse) restrito à área de exploração.
+  let ini = null;
+  area.addEventListener('pointerdown', (e) => { ini = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+  area.addEventListener('pointermove', (e) => {
+    if (!ini || e.pointerId !== ini.id) return;
+    const dx = e.clientX - ini.x;
+    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(e.clientY - ini.y)) { area.setPointerCapture?.(e.pointerId); p.cena.style.setProperty('--arrasto', `${Math.max(-1, Math.min(1, dx / area.clientWidth))}`); }
+  });
+  const soltar = (e) => {
+    if (!ini || e.pointerId !== ini.id) return;
+    const dx = e.clientX - ini.x; ini = null; p.cena.style.removeProperty('--arrasto');
+    if (Math.abs(dx) > Math.min(90, area.clientWidth * 0.18)) ir(dx < 0 ? 1 : -1);
+  };
+  area.addEventListener('pointerup', soltar); area.addEventListener('pointercancel', () => { ini = null; p.cena.style.removeProperty('--arrasto'); });
+  const nav = h('nav', { class: 'setores-nav', 'aria-label': 'Setores, em ordem' },
+    h('button', { class: 'giro-btn', type: 'button', 'aria-label': `Setor anterior: ${NOMES[vizinho(-1)]}`, 'data-teste': 'setor-anterior', onclick: () => ir(-1) }, icone('seta-esquerda', { tamanho: 20 })),
+    h('ol', {}, ORDEM.map((s, k) => h('li', {}, h('a', { href: `#/s/${s}`, 'aria-current': s === setor ? 'page' : null, 'data-setor': s, 'data-teste': `nav-${s}` },
+      h('span', { class: 'ponto', 'aria-hidden': 'true' }), h('span', { class: 'nome' }, `${k + 1}. ${CURTOS[s]}`))))),
+    h('button', { class: 'giro-btn', type: 'button', 'aria-label': `Próximo setor: ${NOMES[vizinho(1)]}`, 'data-teste': 'setor-proximo', onclick: () => ir(1) }, icone('avancar', { tamanho: 20 })));
+  const ui = h('div', { class: 'palco-ui' }, h('div', { class: 'palco-acoes' }, seletorQualidade()));
+  const heroi = h('div', { class: 'heroi-setor', 'data-setor': setor }, h('div', { class: 'palco-lugar', 'data-palco': '' }, titulo), nav);
+  // Já estava neste setor (volta de um registro): sem nova chegada, mesmo enquadramento.
+  const mesmo = p.setor === setor && p.estado === 'setor';
+  if (conteudo) conteudo.classList.add(mesmo ? 'pronto' : 'aguardando');
+  exploracao.gravar({ setor, qualidade: qualidade.ler() });
+  p.aoMontar = async () => {
+    limparPalco(p);
+    p.el.append(area, ui);
+    p.el.classList.remove('operacoes', 'explorando');
+    p.el.dataset.setor = setor;
+    if (mesmo) { titulo.classList.add('entrou'); p.vista.mostrarFinal?.(`chegada-${setor}`); }
+    else {
+      const r = await chegarAoSetor(setor, { titulo });
+      if (r === 'cancelado') return;
+    }
+    conteudo?.classList.replace('aguardando', 'pronto');
+    if (!mesmo) anunciar(`${NOMES[setor]}. ${titulo.querySelector('.chegada-dado')?.textContent ?? ''}`);
+    if (setor === 'juridico' && document.contains(p.el)) {
+      // Jurídico: seleção de unidades e busca por bloco/apartamento sobre a mesma cena (só depois da chegada)
+      const { montarJuridico } = await import('./juridico360.js');
+      if (p.setor !== 'juridico' || p.extra) return;
+      p.extra = montarJuridico(p, { manifesto: lerManifesto, formato: formatoTela, tema, novaTrajetoria, anunciar });
+    }
+  };
+  return heroi;
+}
+
+/** Barra dos registros: voltar à exploração (setor e enquadramento) ou ir à vista aérea da Central. */
+export function retornoExploracao(setor) {
+  const v = exploracao.ler();
+  const alvo = v?.setor ?? setor;
+  return h('nav', { class: 'retorno-exploracao', 'aria-label': 'Voltar', 'data-teste': 'retorno-exploracao' },
+    h('a', { class: 'btn', href: `#/s/${alvo}`, 'data-teste': 'voltar-exploracao' }, icone('seta-esquerda', { tamanho: 18 }), 'Voltar à exploração'),
+    h('a', { class: 'btn', href: '#/', 'data-teste': 'ir-central', onclick: () => irCentral() }, 'Ir à Central'));
+}

@@ -17,7 +17,10 @@
     "migracao": "node scripts/migracao/migrar.mjs",
     "mes-ficticio": "node scripts/dev/mes-ficticio.mjs",
     "vitrine-iphone": "node scripts/dev/vitrine-iphone.mjs",
-    "projeto-teste": "NODE_USE_ENV_PROXY=1 node scripts/teste/projeto-teste.mjs"
+    "projeto-teste": "NODE_USE_ENV_PROXY=1 node scripts/teste/projeto-teste.mjs",
+    "cena:dados": "python3 scripts/cena360/fontes/implantacao.py && node scripts/cena360/dados-web.mjs",
+    "cena:render": "node scripts/cena360/renderizar.mjs",
+    "cena:alta": "node scripts/cena360/alta.mjs"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -26,6 +29,8 @@
     "@supabase/supabase-js": "^2.49.0",
     "esbuild": "^0.25.0",
     "jszip": "^3.10.1",
-    "pdf-lib": "^1.17.1"
+    "pdf-lib": "^1.17.1",
+    "sharp": "^0.35.6",
+    "three": "^0.187.0"
   }
 }
