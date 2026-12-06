@@ -148,7 +148,7 @@ function suavizarOndas(mat, ondasPorRepeticao) {
   mat.onBeforeCompile = function (sh, r) {
     antes?.call(this, sh, r);
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;',
-      `mapN.xy *= normalScale * (1.0 - smoothstep(0.2, 0.5, max(length(dFdx(vNormalMapUv)), length(dFdy(vNormalMapUv))) * ${ondasPorRepeticao.toFixed(2)}));`));
+      `mapN.xy *= normalScale * (1.0 - smoothstep(0.28, 0.55, max(length(dFdx(vNormalMapUv)), length(dFdy(vNormalMapUv))) * ${ondasPorRepeticao.toFixed(2)}));`));
   };
   mat.customProgramCacheKey = function () { return `${chave ? chave.call(this) : ''}|ondas${ondasPorRepeticao}`; };
   mat.needsUpdate = true;
