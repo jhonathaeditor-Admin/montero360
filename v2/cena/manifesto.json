@@ -1,35 +1,6 @@
 {
- "alta": {
-  "bytes": 4554511,
-  "bytes_celular": 2061869,
-  "bytes_estudio": 14150,
-  "gerado_em": "2026-12-06T22:19:38.474Z",
-  "id": "6f376b591ec2",
-  "partes": {
-   "pacote": 842258,
-   "dados": 264234,
-   "texturas": 3441476,
-   "texturas_celular": 948834,
-   "indice": 6543
-  },
-  "arquivos": {
-   "principal": [
-    "pedaco-WI746FPS.js",
-    "pedaco-4MCA7UIG.js",
-    "pedaco-JMXRY5WA.js",
-    "pedaco-JCZ6MCKX.js",
-    "visor3d.min.js"
-   ],
-   "motor": "pedaco-WI746FPS.js",
-   "estudio": [
-    "pedaco-OGIWGC7H.js",
-    "pedaco-TSXYXOQH.js"
-   ],
-   "texturas_pre_assadas": true
-  }
- },
  "leve": {
-  "gerado_em": "2026-12-06T22:33:17.873Z",
+  "gerado_em": "2026-12-06T23:23:09.163Z",
   "claro": {
    "retrato": {
     "orbita": [
@@ -95,6 +66,10 @@
      59
     ],
     "tomadas": {
+     "chegada-administrativo-de-manutencoes": {
+      "final": 24278,
+      "video": 1638105
+     },
      "chegada-administrativo": {
       "final": 24278,
       "video": 695295
@@ -109,7 +84,7 @@
      },
      "chegada-manutencoes": {
       "final": 28526,
-      "video": 708890
+      "video": 948359
      },
      "chegada-obras": {
       "final": 91140,
@@ -157,51 +132,51 @@
      },
      "chegada-administrativo-de-00": {
       "final": 0,
-      "video": 284341
+      "video": 334935
      },
      "chegada-administrativo-de-05": {
       "final": 0,
-      "video": 236311
+      "video": 282808
      },
      "chegada-administrativo-de-10": {
       "final": 0,
-      "video": 307705
+      "video": 358503
      },
      "chegada-administrativo-de-15": {
       "final": 0,
-      "video": 365650
+      "video": 424562
      },
      "chegada-administrativo-de-20": {
       "final": 0,
-      "video": 390994
+      "video": 460704
      },
      "chegada-administrativo-de-25": {
       "final": 0,
-      "video": 453923
+      "video": 529638
      },
      "chegada-administrativo-de-30": {
       "final": 0,
-      "video": 527524
+      "video": 602394
      },
      "chegada-administrativo-de-35": {
       "final": 0,
-      "video": 595459
+      "video": 702374
      },
      "chegada-administrativo-de-40": {
       "final": 0,
-      "video": 573464
+      "video": 640370
      },
      "chegada-administrativo-de-45": {
       "final": 0,
-      "video": 507118
+      "video": 567262
      },
      "chegada-administrativo-de-50": {
       "final": 0,
-      "video": 352710
+      "video": 422910
      },
      "chegada-administrativo-de-55": {
       "final": 0,
-      "video": 282368
+      "video": 342259
      },
      "chegada-manutencoes-de-00": {
       "final": 0,
@@ -396,24 +371,6 @@
        0.22798507574209237
       ],
       "aspecto": 0.75
-     },
-     "juridico-ir-B4-fundos": {
-      "pos": [
-       142.4838266778022,
-       26.081805769270648,
-       5.110230409008892
-      ],
-      "alvo": [
-       83.27,
-       10.9,
-       -34.83
-      ],
-      "fov": 46,
-      "desvio": [
-       -0.1063176872157715,
-       0.22798507574209248
-      ],
-      "aspecto": 0.75
      }
     }
    },
@@ -481,6 +438,10 @@
      59
     ],
     "tomadas": {
+     "chegada-administrativo-de-manutencoes": {
+      "final": 30782,
+      "video": 3910590
+     },
      "chegada-administrativo": {
       "final": 30782,
       "video": 1915583
@@ -543,35 +504,35 @@
      },
      "chegada-administrativo-de-00": {
       "final": 0,
-      "video": 589386
+      "video": 703441
      },
      "chegada-administrativo-de-05": {
       "final": 0,
-      "video": 735699
+      "video": 846903
      },
      "chegada-administrativo-de-10": {
       "final": 0,
-      "video": 756895
+      "video": 899195
      },
      "chegada-administrativo-de-15": {
       "final": 0,
-      "video": 871184
+      "video": 1027311
      },
      "chegada-administrativo-de-20": {
       "final": 0,
-      "video": 1036934
+      "video": 1185971
      },
      "chegada-administrativo-de-25": {
       "final": 0,
-      "video": 1253482
+      "video": 1433029
      },
      "chegada-administrativo-de-30": {
       "final": 0,
-      "video": 1217985
+      "video": 1373189
      },
      "chegada-administrativo-de-35": {
       "final": 0,
-      "video": 1103234
+      "video": 1240075
      },
      "chegada-administrativo-de-40": {
       "final": 0,
@@ -710,96 +671,6 @@
        0.024562623932603
       ],
       "aspecto": 1.7777777777777777
-     },
-     "juridico-ir-B2-fundos": {
-      "pos": [
-       -35.01206642934411,
-       19.10622120382447,
-       -50.89470120534966
-      ],
-      "alvo": [
-       14.430000000000001,
-       11.799999999999978,
-       -34.83
-      ],
-      "fov": 36,
-      "desvio": [
-       -0.17608837766677093,
-       0.02456262393260289
-      ],
-      "aspecto": 1.7777777777777777
-     },
-     "juridico-ir-B3-frente": {
-      "pos": [
-       103.9420664293441,
-       18.686221203824513,
-       -18.76529879465034
-      ],
-      "alvo": [
-       54.5,
-       11.380000000000019,
-       -34.83
-      ],
-      "fov": 36,
-      "desvio": [
-       -0.176088377666771,
-       0.02456262393260311
-      ],
-      "aspecto": 1.7777777777777777
-     },
-     "juridico-ir-B3-fundos": {
-      "pos": [
-       -7.142066429344105,
-       18.686221203824513,
-       -50.89470120534966
-      ],
-      "alvo": [
-       42.3,
-       11.380000000000019,
-       -34.83
-      ],
-      "fov": 36,
-      "desvio": [
-       -0.1760883776667712,
-       0.02456262393260311
-      ],
-      "aspecto": 1.7777777777777777
-     },
-     "juridico-ir-B4-frente": {
-      "pos": [
-       21.627933570655905,
-       18.206221203824494,
-       -50.89470120534966
-      ],
-      "alvo": [
-       71.07000000000001,
-       10.9,
-       -34.83
-      ],
-      "fov": 36,
-      "desvio": [
-       -0.1760883776667712,
-       0.02456262393260311
-      ],
-      "aspecto": 1.7777777777777777
-     },
-     "juridico-ir-B4-fundos": {
-      "pos": [
-       132.71206642934408,
-       18.206221203824494,
-       -18.76529879465034
-      ],
-      "alvo": [
-       83.27,
-       10.9,
-       -34.83
-      ],
-      "fov": 36,
-      "desvio": [
-       -0.1760883776667712,
-       0.02456262393260311
-      ],
-      "aspecto": 1.7777777777777777
      }
     }
    }
@@ -869,6 +740,10 @@
      59
     ],
     "tomadas": {
+     "chegada-administrativo-de-manutencoes": {
+      "final": 26308,
+      "video": 1298551
+     },
      "chegada-administrativo": {
       "final": 26308,
       "video": 638483
@@ -928,6 +803,54 @@
      "manutencoes-obras": {
       "final": 56638,
       "video": 862301
+     },
+     "chegada-administrativo-de-00": {
+      "final": 0,
+      "video": 264935
+     },
+     "chegada-administrativo-de-05": {
+      "final": 0,
+      "video": 227098
+     },
+     "chegada-administrativo-de-10": {
+      "final": 0,
+      "video": 291919
+     },
+     "chegada-administrativo-de-15": {
+      "final": 0,
+      "video": 347722
+     },
+     "chegada-administrativo-de-20": {
+      "final": 0,
+      "video": 372147
+     },
+     "chegada-administrativo-de-25": {
+      "final": 0,
+      "video": 428980
+     },
+     "chegada-administrativo-de-30": {
+      "final": 0,
+      "video": 506970
+     },
+     "chegada-administrativo-de-35": {
+      "final": 0,
+      "video": 561500
+     },
+     "chegada-administrativo-de-40": {
+      "final": 0,
+      "video": 528353
+     },
+     "chegada-administrativo-de-45": {
+      "final": 0,
+      "video": 438632
+     },
+     "chegada-administrativo-de-50": {
+      "final": 0,
+      "video": 335175
+     },
+     "chegada-administrativo-de-55": {
+      "final": 0,
+      "video": 272168
      }
     },
     "poses": {
@@ -1159,6 +1082,10 @@
      59
     ],
     "tomadas": {
+     "chegada-administrativo-de-manutencoes": {
+      "final": 33668,
+      "video": 2925635
+     },
      "chegada-administrativo": {
       "final": 33668,
       "video": 1397504
@@ -1221,11 +1148,39 @@
      },
      "chegada-administrativo-de-00": {
       "final": 0,
-      "video": 501033
+      "video": 575840
      },
      "chegada-administrativo-de-05": {
       "final": 0,
-      "video": 617643
+      "video": 707695
+     },
+     "chegada-administrativo-de-10": {
+      "final": 0,
+      "video": 744146
+     },
+     "chegada-administrativo-de-15": {
+      "final": 0,
+      "video": 859144
+     },
+     "chegada-administrativo-de-20": {
+      "final": 0,
+      "video": 1002282
+     },
+     "chegada-administrativo-de-25": {
+      "final": 0,
+      "video": 1130794
+     },
+     "chegada-administrativo-de-30": {
+      "final": 0,
+      "video": 1069817
+     },
+     "chegada-administrativo-de-35": {
+      "final": 0,
+      "video": 998770
+     },
+     "chegada-administrativo-de-40": {
+      "final": 0,
+      "video": 756977
      }
     },
     "poses": {
@@ -1298,96 +1253,6 @@
       "desvio": [
        -0.17608837766677055,
        0.024562623932603
-      ],
-      "aspecto": 1.7777777777777777
-     },
-     "juridico-ir-B2-fundos": {
-      "pos": [
-       -35.01206642934411,
-       19.10622120382447,
-       -50.89470120534966
-      ],
-      "alvo": [
-       14.430000000000001,
-       11.799999999999978,
-       -34.83
-      ],
-      "fov": 36,
-      "desvio": [
-       -0.17608837766677093,
-       0.02456262393260289
-      ],
-      "aspecto": 1.7777777777777777
-     },
-     "juridico-ir-B3-frente": {
-      "pos": [
-       103.9420664293441,
-       18.686221203824513,
-       -18.76529879465034
-      ],
-      "alvo": [
-       54.5,
-       11.380000000000019,
-       -34.83
-      ],
-      "fov": 36,
-      "desvio": [
-       -0.176088377666771,
-       0.02456262393260311
-      ],
-      "aspecto": 1.7777777777777777
-     },
-     "juridico-ir-B3-fundos": {
-      "pos": [
-       -7.142066429344105,
-       18.686221203824513,
-       -50.89470120534966
-      ],
-      "alvo": [
-       42.3,
-       11.380000000000019,
-       -34.83
-      ],
-      "fov": 36,
-      "desvio": [
-       -0.1760883776667712,
-       0.02456262393260311
-      ],
-      "aspecto": 1.7777777777777777
-     },
-     "juridico-ir-B4-frente": {
-      "pos": [
-       21.627933570655905,
-       18.206221203824494,
-       -50.89470120534966
-      ],
-      "alvo": [
-       71.07000000000001,
-       10.9,
-       -34.83
-      ],
-      "fov": 36,
-      "desvio": [
-       -0.1760883776667712,
-       0.02456262393260311
-      ],
-      "aspecto": 1.7777777777777777
-     },
-     "juridico-ir-B4-fundos": {
-      "pos": [
-       132.71206642934408,
-       18.206221203824494,
-       -18.76529879465034
-      ],
-      "alvo": [
-       83.27,
-       10.9,
-       -34.83
-      ],
-      "fov": 36,
-      "desvio": [
-       -0.1760883776667712,
-       0.02456262393260311
       ],
       "aspecto": 1.7777777777777777
      }
