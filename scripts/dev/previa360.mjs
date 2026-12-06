@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONTAS_TESTE } from '../../tests/apoio.mjs';
+import { montarEntrega } from './entrega360.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
@@ -60,13 +61,21 @@ async function gravar() {
     for (const l of links) if (!visitados.has(l) && (l.split('/').length <= 4)) fila.push(l);
   }
   // Jurídico: a ficha de todas as unidades com ocorrência e de duas sem ocorrência (busca real)
-  await pg.goto(BASE + '#/s/juridico?aba=unidades'); await pronto();
-  const unidades = await pg.$$eval('[data-teste="lista-unidades"] a', (as) => as.map((a) => a.textContent.match(/Bloco (\d) · Apto (\S+)/)).filter(Boolean).map((m) => [m[1], m[2]]));
+  await pg.goto(BASE + '#/s/juridico?aba=unidades'); await pronto(); await pg.waitForTimeout(800);
+  // unidades com ocorrência: da resposta da visão m360_v_unidades_ocorrencias já gravada (independe do texto da tela)
+  const visao = [...respostas.entries()].find(([k]) => k.startsWith('GET /rest/v1/m360_v_unidades_ocorrencias?select=*'))?.[1];
+  const unidades = visao ? JSON.parse(visao.corpo).map((u) => [String(u.bloco), String(u.apto)]) : [];
+  console.log(`unidades com ocorrência: ${unidades.map((u) => u.join('-')).join(', ') || 'nenhuma'}`);
   await pg.goto(BASE + '#/s/juridico'); await pronto();
+  // a busca entra depois da chegada da câmera
+  await pg.waitForSelector('[data-teste="busca-apto"]', { timeout: 30000 }).catch(() => console.log('ATENÇÃO: busca do Jurídico não apareceu'));
   for (const [b, a] of [...unidades, ['4', '305'], ['1', '808'], ['2', '101']]) {
     if (!(await pg.$('[data-teste="busca-apto"]'))) break;
+    const antes = respostas.size;
     await pg.selectOption('[data-teste="busca-bloco"]', b); await pg.fill('[data-teste="busca-apto"]', a); await pg.click('[data-teste="busca-localizar"]');
     await pg.waitForSelector('[data-teste="historico-lista"], [data-teste="historico-vazio"]', { timeout: 15000 }).catch(() => {});
+    await pg.waitForTimeout(600);
+    console.log(`  ${b}-${a}: +${respostas.size - antes} respostas`);
   }
   const sessao = await pg.evaluate(() => localStorage.getItem('m360.sessao'));
   await navegador.close();
@@ -98,10 +107,12 @@ const INTERCEPTADOR = (usuario) => `// Prévia sem servidor: responde às chamad
     const objeto = /vnd\.pgrst\.object/.test(cab.get('accept') ?? '');
     const corpo = typeof init.body === 'string' ? init.body : '';
     if (u.pathname === '/auth/v1/user') return resp(200, JSON.stringify(usuario));
+    if (u.pathname === '/auth/v1/token') return resp(200, JSON.stringify({ access_token: 'previa', token_type: 'bearer', expires_in: 315360000, expires_at: agora + 315360000, refresh_token: 'previa', user: usuario }));
     if (u.pathname.startsWith('/auth/v1/')) return resp(200, '{}');
     const g = await carregar();
     // consulta gravada exatamente igual; senão, vazio (nunca o resultado de outra consulta)
-    const r = g.respostas[\`\${metodo} \${u.pathname}\${u.search} \${metodo === 'GET' ? '' : corpo}\`]
+    const busca = u.search.replace(/token=[\\w.-]+/g, 'token=previa');
+    const r = g.respostas[\`\${metodo} \${u.pathname}\${busca} \${metodo === 'GET' ? '' : corpo}\`]
       ?? (u.pathname.startsWith('/rest/v1/rpc/') ? Object.entries(g.respostas).find(([k]) => k.startsWith(\`POST \${u.pathname} \`))?.[1] : null);
     if (r) return resp(r.status, r.b64 ? b64(r.corpo) : r.corpo, r.tipo || 'application/json', r.intervalo ? { 'content-range': r.intervalo } : {});
     if (metodo === 'GET' || metodo === 'HEAD') {
@@ -110,6 +121,14 @@ const INTERCEPTADOR = (usuario) => `// Prévia sem servidor: responde às chamad
     }
     return resp(400, JSON.stringify({ code: 'PREVIA', message: 'Prévia: nada é gravado. No app de desenvolvimento esta ação funciona.' }));
   };
+  // se o navegador não guardar a sessão, a tela de entrada aparece já preenchida (qualquer senha entra na prévia)
+  new MutationObserver(() => {
+    const u = document.querySelector('input[name=usuario]'), s = document.querySelector('input[name=senha]');
+    if (!u || u.dataset.previa) return;
+    u.dataset.previa = '1'; u.value = 'sindico'; if (s) s.value = 'previa';
+    const n = document.createElement('p'); n.textContent = 'Prévia: toque em Entrar (dados fictícios).'; n.style.cssText = 'font-size:.875rem;opacity:.75;margin:8px 0 0';
+    u.closest('form')?.append(n);
+  }).observe(document.documentElement, { childList: true, subtree: true });
 })();
 `;
 
@@ -125,15 +144,18 @@ function montar() {
   for (const f of ['supabase.js', 'jszip.js', 'pdf-lib.js']) cpSync(join(RAIZ, 'vendor', f), join(SAIDA, 'vendor', f));
   writeFileSync(join(SAIDA, 'v2/config.js'), `export const SUPABASE_URL = ${JSON.stringify(HOST_PREVIA)};\nexport const SUPABASE_ANON_KEY = 'previa';\nexport const AMBIENTE = 'teste';\n`);
   writeFileSync(join(SAIDA, 'v2/previa.js'), INTERCEPTADOR(g.usuario));
-  writeFileSync(join(SAIDA, 'v2/previa-dados.json'), JSON.stringify({ respostas: g.respostas }));
+  // URLs assinadas do armazenamento local: o token (JWT do banco local) vira 'previa' nas chaves e nos corpos
+  const semToken = (t) => t.replace(/token=[\w.-]+/g, 'token=previa');
+  const respostas = Object.fromEntries(Object.entries(g.respostas).map(([k, r]) => [semToken(k), r.b64 ? r : { ...r, corpo: semToken(r.corpo) }]));
+  writeFileSync(join(SAIDA, 'v2/previa-dados.json'), JSON.stringify({ respostas }));
   let html = readFileSync(join(RAIZ, 'v2/index.html'), 'utf8');
   html = html.replace('<link rel="stylesheet" href="css/app.css">', '<script src="previa.js"></script>\n<link rel="stylesheet" href="css/app.css">');
   // aviso permanente: prévia com dados fictícios
   html = html.replace('</body>', '<div style="position:fixed;left:8px;top:calc(62px + env(safe-area-inset-top));z-index:30;font:600 11px/1.3 system-ui,sans-serif;padding:3px 8px;border-radius:999px;background:#c2410c;color:#fff;pointer-events:none">Prévia · dados fictícios · nada é gravado</div>\n</body>');
   writeFileSync(join(SAIDA, 'v2/index.html'), html);
-  writeFileSync(join(SAIDA, 'index.html'), `<!doctype html><meta charset="utf-8"><title>Montero360 — prévia da Central 360°</title><meta http-equiv="refresh" content="0; url=v2/index.html"><a href="v2/index.html">Abrir a prévia</a>`);
-  console.log(`prévia montada em ${SAIDA} (${Object.keys(g.respostas).length} respostas gravadas)`);
+  // página de entrada: abrir a Central, renders mestres, gravação e câmera C (sem material privado)
+  return montarEntrega(SAIDA).then((r) => console.log(`prévia montada em ${SAIDA} (${Object.keys(g.respostas).length} respostas gravadas; entrada: ${r.mestres} mestres, ${r.videos} gravações${r.percurso ? ', percurso' : ''})`));
 }
 
 if (!soMontar) await gravar();
-montar();
+await montar();
