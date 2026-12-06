@@ -15,6 +15,17 @@
 // todos; no 3D em alta a origem é a pose atual, qualquer que seja.
 
 export const CENTRO = [44.3, 7, -60];
+/**
+ * Caixa das sombras do sol. Na vista geral é a do condomínio inteiro (condominio.mjs → sombraPadrao, o MESMO valor);
+ * perto da sala, uma caixa justa em volta dela (nitidez nas sombras do interior). A transição é contínua: no arco vai
+ * da caixa de partida à caixa média da revelação; na aproximação o raio acompanha a distância da câmera à sala. (Uma
+ * caixa justa desde o 1º quadro deixava sem sombra tudo fora dela: o arco começava ~7% mais claro que a órbita.)
+ */
+export const SOMBRA_PADRAO = { centro: [44.3, 0, -55], raio: 95 };
+const vetor = (c) => (Array.isArray(c) ? c : [c.x, c.y, c.z]);
+const raioPerto = (sala, d) => Math.min(70, Math.max(sala.sombra.raio, 4 + 1.6 * d));
+const sombraDaSala = (sala, pos) => { const c = vetor(sala.sombra.centro); return { centro: c, raio: raioPerto(sala, Math.hypot(pos[0] - c[0], pos[1] - c[1], pos[2] - c[2])) }; };
+const sombraEntre = (a, b, k) => ({ centro: lerp3(vetor(a.centro), vetor(b.centro), k), raio: lerp(a.raio, b.raio, k) });
 const rad = (g) => (g * Math.PI) / 180, deg = (r) => (r * 180) / Math.PI;
 const lerp = (a, b, u) => a + (b - a) * u;
 const lerp3 = (a, b, u) => a.map((v, k) => v + (b[k] - v) * u);
@@ -107,7 +118,7 @@ export function arco(de, A, u, { elevMin = 24, raioMin = 62, vIni = 0, vFim = 1.
   return {
     pos, alvo: lerp3(de.alvo, A.alvo, w), fov: lerp(de.fov, A.fov, suave(e)), desvio: [lerp(d0[0], dA[0], suave(e)), lerp(d0[1], dA[1], suave(e))],
     perto: Math.min(de.perto ?? 5, A.perto ?? 5, 0.3), longe: 2500, exposicao: lerp(de.exposicao ?? 1, A.exposicao ?? 1, e), vinheta: lerp(de.vinheta ?? 0.1, A.vinheta ?? 0.1, e),
-    sombra: A.sombra,
+    sombra: sombraEntre(de.sombra ?? SOMBRA_PADRAO, A.sombra ?? SOMBRA_PADRAO, suave(e)),
   };
 }
 /** Duração (s) do arco no modo leve e no 3D em alta: mais longo para giros maiores, nunca lento. */
@@ -135,11 +146,11 @@ export function aproximacao(sala, u, { vIni = 1.6 } = {}) {
   return {
     pos, alvo, fov: lerp(sala.fov[0], sala.fov[1], k), desvio: [0, 0], perto: lerp(1, 0.05, suave(lim((dentro + 6) / 5))), longe: 1500,
     exposicao: lerp(sala.exposicao[0], sala.exposicao[1], k), vinheta: lerp(0.1, 0.16, k),
-    sombra: sala.sombra, portas: { [sala.porta.id]: abertura },
+    sombra: sombraDaSala(sala, pos), portas: { [sala.porta.id]: abertura },
   };
 }
 /** Pose de revelação (A) de uma sala: o primeiro ponto do caminho. */
-export const poseRevelacao = (sala) => ({ pos: sala.caminho[0].pos, alvo: sala.caminho[0].alvo, fov: sala.fov[0], desvio: [0, 0], perto: 1, longe: 2500, exposicao: sala.exposicao[0], vinheta: 0.1, sombra: sala.sombra });
+export const poseRevelacao = (sala) => ({ pos: sala.caminho[0].pos, alvo: sala.caminho[0].alvo, fov: sala.fov[0], desvio: [0, 0], perto: 1, longe: 2500, exposicao: sala.exposicao[0], vinheta: 0.1, sombra: sombraDaSala(sala, sala.caminho[0].pos) });
 
 /**
  * Chegada completa a partir de uma pose qualquer (3D em alta): [saída da sala atual] + arco + aproximação, no mesmo

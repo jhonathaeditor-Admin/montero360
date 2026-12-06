@@ -101,7 +101,7 @@ export class Acumulador {
     const desvio = o.desvio ?? [0, 0]; // descentramento de lente (shift), fração do quadro: verticais ficam verticais
 
     const ajustarSombra = (luz, dir) => {
-      const c = o.sombra.centro, R = o.sombra.raio;
+      const c = o.sombra.centro?.isVector3 ? o.sombra.centro : new THREE.Vector3().fromArray(o.sombra.centro), R = o.sombra.raio; // chegadas.mjs: [x, y, z]
       luz.position.copy(c).addScaledVector(dir, R * 3);
       luz.target.position.copy(c); luz.target.updateMatrixWorld();
       Object.assign(luz.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: R * 0.5, far: R * 6 });

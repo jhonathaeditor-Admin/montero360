@@ -155,8 +155,9 @@ test('Cartões da Central entre 760 e 1000 px: número principal e período do F
   const pg = await entrarNoApp('sindico', DESKTOP);
   await pg.route(/rpc\/m360_resumo_central/, async (r) => {
     const resp = await r.fetch(), j = await resp.json();
-    j.financeiro = { ...j.financeiro, total_pago_centavos: 12345678, periodo_rotulo: '01/12/2026 a hoje' };
-    j.obras = { lista: [{ id: '00000000-0000-0000-0000-000000000001', titulo: 'Impermeabilização da cobertura (fictícia)', aprovado_centavos: 98765432, pago_centavos: 87654321, saldo_centavos: 11111111 }], em_andamento: 1 };
+    j.financeiro = { ...j.financeiro, total_pago_centavos: 12345678, periodo_rotulo: '01/12/2026 a hoje', notas_pendentes: 3, revisoes_abertas: 2 };
+    // obra acima do aprovado: a pendência "excedeu R$ …" também fica inteira dentro do cartão
+    j.obras = { lista: [{ id: '00000000-0000-0000-0000-000000000001', titulo: 'Impermeabilização da cobertura (fictícia)', aprovado_centavos: 87654321, pago_centavos: 98765432, saldo_centavos: -11111111 }], em_andamento: 1 };
     await r.fulfill({ response: resp, json: j });
   });
   for (const largura of [760, 768, 800, 900, 1000]) {

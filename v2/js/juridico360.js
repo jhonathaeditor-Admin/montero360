@@ -74,8 +74,8 @@ function recorteLeve(c, u, pose) {
 /** Texto discreto da ficha quando a unidade está quase toda escondida nesta vista (ou null). */
 function textoOculta(area) {
   if (!area?.total || area.visivel / area.total >= VISIVEL_MIN) return null;
-  const quem = (area.escondida?.cobertura ?? 0) >= (area.escondida?.torre ?? 0) ? 'a cobertura das vagas' : 'o bloco';
-  return `Nesta vista, ${quem} esconde ${area.visivel / area.total < 0.15 ? 'quase toda a' : 'boa parte da'} unidade: o contorno tracejado mostra onde ela fica.`;
+  const quem = (area.escondida?.cobertura ?? 0) >= (area.escondida?.torre ?? 0) ? 'da cobertura das vagas' : 'do próprio bloco';
+  return `${area.visivel / area.total < 0.15 ? 'Quase toda' : 'Em boa parte'} atrás ${quem} nesta vista (contorno tracejado).`;
 }
 /** Sem o cadastro da cena (falha de rede), a busca textual continua: valida pela regra das pranchas (101 a 808). */
 function unidadePelaRegra(bloco, apto) {

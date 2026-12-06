@@ -124,6 +124,7 @@
     width: min(340px, 46vw); border-radius: 18px; transform: translateX(calc(100% + 24px)); }
   .ficha-unidade.visivel, .ficha-unidade.visivel.aberta { transform: none; }
   .ficha-unidade .alca { display: none; }
+  .ficha-unidade [data-teste="ficha-expandir"] { display: none; } /* painel da altura útil: o histórico já rola nele */
   .ficha-unidade .ficha-cab { padding-top: 10px; }
   .ficha-unidade .ficha-cab h2 { font-size: 1rem; }
   .ficha-unidade .ficha-corpo { flex: 1 1 auto; min-height: 0; }

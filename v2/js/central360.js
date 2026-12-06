@@ -255,8 +255,17 @@ export function obterPalco() {
   new MutationObserver(() => { palco.vista.atualizarBase?.(); calibrarLeitura(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] });
   addEventListener('resize', () => { clearTimeout(palco.tRes); palco.tRes = setTimeout(() => { palco.vista.atualizarBase?.(); posicionarLeitura(); calibrarLeitura(); }, 200); });
   escutarLeitura(el);
-  // outra vista (Leve ↔ 3D em alta): outro fundo para a calibragem do foco de leitura
-  el.addEventListener('vista-trocada', () => { acompanharQuadros(palco); calibrarLeitura(); });
+  // Outra vista (Leve ↔ 3D em alta): outro fundo para a calibragem do foco de leitura. Se a troca interrompeu uma
+  // chegada (o 3D em alta terminou de carregar no meio do vídeo), a vista nova já vai direto ao repouso do setor: o
+  // foco acende como num pouso, assim que a chegada se der por concluída.
+  el.addEventListener('vista-trocada', () => {
+    acompanharQuadros(palco);
+    if (palco.foco) { calibrarLeitura(); return; }
+    const sinal = palco.controle?.signal, setor = palco.setor;
+    if (palco.estado !== 'setor' || !setor || !sinal || sinal.aborted) return;
+    const titulo = el.parentElement?.querySelector(':scope > .chegada');
+    setTimeout(() => { if (titulo?.classList.contains('entrou')) focarLeitura(titulo, { sinal, lugar: setor, tomada: `chegada-${setor}` }); }, 0);
+  });
   return palco;
 }
 
@@ -574,8 +583,13 @@ function escutarLeitura(el) {
   const camera = () => cameraAlta(palco);
   el.addEventListener('pointerdown', (e) => {
     ponteiros.add(e.pointerId);
-    // dois dedos sobre a cena: no 3D em alta a pinça aproxima a câmera — o foco sai de vez
-    if (ponteiros.size > 1) { g = null; if (palco.foco && palco.vista.modo === 'alta') retirarLeitura(); return; }
+    // dois dedos sobre a cena: no 3D em alta a pinça aproxima a câmera — o foco sai de vez; no Leve o segundo dedo
+    // desfaz o deslocamento lateral (heroiSetor) — o foco suspenso volta
+    if (ponteiros.size > 1) {
+      const suspenso = g?.ativo; g = null;
+      if (palco.foco && palco.vista.modo === 'alta') retirarLeitura(); else if (suspenso) retomarLeitura();
+      return;
+    }
     const canvas = !!palco.vista.canvas && e.target === palco.vista.canvas;
     g = palco.foco && (canvas || e.target.closest?.('.palco-toque')) ? { x: e.clientX, y: e.clientY, id: e.pointerId, ativo: false, canvas, camera: camera() } : null;
   });
@@ -949,7 +963,10 @@ export function heroiSetor(setor, { conteudo, dado, acoes, navegacao = true } = 
       // Jurídico: seleção de unidades e busca por bloco/apartamento sobre a mesma cena (só depois da chegada)
       const { montarJuridico } = await import('./juridico360.js');
       if (p.setor !== 'juridico' || p.extra) return;
-      p.extra = montarJuridico(p, { manifesto: lerManifesto, formato: formatoTela, tema, novaTrajetoria, anunciar });
+      // pousou(sinal, tomada): depois de um passeio interno (bloco, face, "Todos os blocos") que terminou com o título
+      // ainda sobre a cena, acende o foco de leitura de novo (mesmas regras de um pouso: sinal em curso, sem unidade)
+      const pousou = (sinal, tomada = `chegada-${setor}`) => focarLeitura(titulo, { sinal, lugar: setor, tomada });
+      p.extra = montarJuridico(p, { manifesto: lerManifesto, formato: formatoTela, tema, novaTrajetoria, anunciar, pousou });
     }
   };
   return heroi;

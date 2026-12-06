@@ -301,6 +301,8 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   .setor-link { grid-template-columns: minmax(0, 1fr); }
   .setor-ordem { margin-bottom: 2px; }
   .setor-nome { overflow-wrap: break-word; hyphens: auto; }
+  /* pendências do cartão: o texto quebra dentro do cartão (o valor, com espaço inseparável, fica inteiro) */
+  .setor-linha .pendencia { white-space: normal; max-width: 100%; border-radius: 12px; padding: 4px 8px; line-height: 1.25; }
 }
 @media (min-width: 1280px) { .palco { --leitura-desfoque: 5px; } }
 @media (prefers-reduced-motion: reduce) {
