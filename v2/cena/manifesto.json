@@ -1,12 +1,12 @@
 {
  "alta": {
-  "bytes": 4270637,
-  "bytes_celular": 1898931,
+  "bytes": 4271656,
+  "bytes_celular": 1899950,
   "bytes_estudio": 40204,
-  "gerado_em": "2026-12-06T13:49:28.088Z",
+  "gerado_em": "2026-12-06T14:42:17.860Z",
   "id": "9360219f937f",
   "partes": {
-   "pacote": 732652,
+   "pacote": 733671,
    "dados": 258781,
    "texturas": 3273266,
    "texturas_celular": 901560,
@@ -14,13 +14,13 @@
   },
   "arquivos": {
    "principal": [
-    "pedaco-EQAYOYW5.js",
+    "pedaco-2ONF7NEI.js",
     "pedaco-IIKCIY2N.js",
     "pedaco-XTIVB6TU.js",
     "pedaco-PU7LGEDA.js",
     "visor3d.min.js"
    ],
-   "motor": "pedaco-EQAYOYW5.js",
+   "motor": "pedaco-2ONF7NEI.js",
    "estudio": [
     "pedaco-73HTBLMQ.js",
     "pedaco-RH5Z5SYN.js"
@@ -29,7 +29,7 @@
   }
  },
  "leve": {
-  "gerado_em": "2026-12-06T14:31:02.415Z",
+  "gerado_em": "2026-12-06T14:42:33.850Z",
   "claro": {
    "retrato": {
     "orbita": [
@@ -982,6 +982,10 @@
      "chegada-obras": {
       "final": 78618,
       "video": 1305766
+     },
+     "explorar": {
+      "final": 53238,
+      "video": 3132472
      },
      "juridico-ir-B1-frente": {
       "final": 88474,
