@@ -123,12 +123,18 @@ restante em `saida/cena360/colisoes-completo.json`).
   inclusive no fim do Explorar (título da Central); durante a trajetória o render fica nítido. A camada só acende já
   calibrada (véu, desfoque e polaridade daquele pouso). Interrupção: a conclusão anterior é descartada (nenhum foco ou
   dado do setor errado). Movimento reduzido: pose final e estado legível imediatos.
+- **Título e dado na desaceleração**: no clique, os atalhos (Documentos, A classificar…; Chamados, Preventivas,
+  Equipamentos) já entram e respondem; ordem, nome e dado ficam reservados e entram quando faltam ~0,8 s da trajetória
+  (Leve: pelo tempo do último trecho de vídeo; 3D em alta: pelo próprio visor). Medido: 0,7–1,1 s antes do fim nos
+  dois níveis — inclusive saindo de uma sala (antes, no 3D em alta, a saída curta pela porta avisava logo no começo e o
+  título entrava no clique) e no fecho na bancada antes do corte para Obras. Financeiro (estúdio) e movimento reduzido:
+  na hora.
 - **Saída suave em todos os casos (~250 ms)**: ao girar, Explorar, trocar de setor ou voltar à Central, a camada
   (desfoque + véu) esmaece em ~250 ms. Na troca de setor e na volta à Central o palco único muda de pai (a tela nova o
   recebe), o que reiniciava o estilo e cortava a transição — a camada ia de 1 a 0 entre dois quadros, 20–40 ms depois
   de apagar. Agora a saída anota quando começou e de que opacidade e, reinserido o palco, retoma a mesma curva do
-  ponto em que estava. Medido a cada quadro: setor → setor e setor → Central passam por ~15 valores intermediários e
-  chegam a 0 em 260–310 ms (como o giro no lugar, 250 ms); antes, 1 → 0 em 40 ms. O texto da tela seguinte entra pelo
+  ponto em que estava. Medido a cada quadro: setor → setor e setor → Central passam por 8 a 16 valores intermediários e
+  chegam a 0 em 240–325 ms (máquina carregada) (como o giro no lugar, 250 ms); antes, 1 → 0 em 40 ms. O texto da tela seguinte entra pelo
   próprio mecanismo de chegada; o título antigo sai com a tela dele. Um gesto que não move a câmera só suspende o foco,
   que volta no fim do gesto. Movimento reduzido: sem transição.
 - **Desfoque**: 3 a 5 px, **calibrado em cada pouso**: a base vem da largura da tela (3 / 4 / 5 px) e a calibragem
@@ -183,21 +189,83 @@ restante em `saida/cena360/colisoes-completo.json`).
   área livre — também nas pontas do lado da ficha e ao girar/estreitar a tela; altura ajustada ao conteúdo curto,
   histórico longo com expansão e rolagem.
 - Só a nova unidade fica selecionada depois de uma troca; toque e busca equivalentes; acesso só do síndico.
+- **Pilares da cobertura das vagas** na frente da unidade (1º pavimento, câmera baixa): não dividem a silhueta (uma
+  peça, um filete) — a camada de seleção inteira (preenchimento, filete, brilho) é mascarada pelo desenho do pilar na
+  tela, com 1 px de folga, também para o pilar logo ao lado da borda. O pilar fica com a cor da cena (diferença média
+  0,0–0,8 em 0–255 com e sem seleção, também com pilares de 1,4 px no iPhone); antes ele aparecia como uma barra
+  violeta entre dois filetes.
+- No 3D em alta, a câmera da unidade fica dentro do lote (a 1,5 m do muro); nas unidades voltadas para a rua ela
+  parava atrás do muro de divisa, que escondia os pavimentos de baixo. Quando precisa, a lente abre (até 72°) para a
+  mesma moldura.
 - Testado (Leve e 3D em alta, computador e iPhone): B3-204, as vizinhas 202 e 206, os fundos 203, uma sem histórico,
-  as pontas 208/201 e o 1º pavimento (104).
+  as pontas 208/201 e o 1º pavimento (104 e B4-106, com pilares na frente).
 
 
 ## 5. Testes e conferências
 
-<!-- TESTES -->
+**Automatizados** (`npm test`, Supabase local com dados fictícios): **149 de 149** — unidade 35, regras de acesso no
+banco/Storage 19, funções 14, ponta a ponta no navegador 76, migração 5. Entre os de ponta a ponta, os desta rodada:
+
+| Arquivo | O que confere |
+|---|---|
+| `tests/e2e/salas360.test.mjs` (8) | Leve, nas duas salas, a partir de 4 ângulos da órbita: gira só até o início de arco mais próximo e emenda arco + trecho comum; troca de destino no meio do arco sem mostrar nada do destino abandonado; sala → sala pela ligação, sem órbita; toque duplo e volta à Central no meio do caminho; movimento reduzido; ações por perfil antes de a cena parar; 3D em alta de 4 ângulos (1º quadro a < 2 m da pose de partida, porta abrindo, pouso na sala, saída pela porta, troca no meio do caminho sem atravessar parede); velocidade contínua nas emendas |
+| `tests/e2e/leve-leitura2.test.mjs` (6) | emenda sem furo e quadro final só no pouso; troca no meio do arco congela e dissolve; ligação sala → sala; contraste junto das letras em 4 setores × computador/iPhone × claro/escuro; camada acesa já calibrada; saída suave na troca de setor e na volta à Central |
+| `tests/e2e/leitura.test.mjs` (5) | foco no fim do Explorar e o giro que o retira; dado que chega depois do pouso; cartões da Central de 760 a 1000 px sem reticências e sem nada passando da borda; faixa "Pede atenção" |
+| `tests/e2e/juridico-selecao.test.mjs` (8) | Leve e 3D em alta, computador e iPhone: vizinhas, fundos, pontas, 1º pavimento, sem histórico; histórico longo; girar/estreitar com a ficha aberta; pilares na frente da unidade (máscara, uma peça só); tema escuro e movimento reduzido; portaria sem acesso |
+
+**Conferências medidas**
+
+- **Colisões**: 45 trajetórias, 0 problema (§2).
+- **Emendas do modo leve**, quadro a quadro nos 4 temas/formatos (`scripts/dev/conferir-emendas.mjs`): **220 emendas, 0
+  saltos** — órbita × 1º quadro de cada arco, fim do arco × trecho comum, fim do trecho comum × repouso, as duas
+  ligações sala → sala nas duas pontas e o 1º quadro do fecho na bancada. Deslocamento 0 px; diferença média de 2,2 a
+  3,7 em 0–255 (ruído de amostragem).
+- **Renders do modo leve**: completos nos 4 temas/formatos (claro/escuro × paisagem/retrato) — por formato, 60 vistas
+  da órbita, 24 arcos, os 2 trechos comuns, as 2 ligações sala → sala e o fecho na bancada, todos refeitos depois da
+  última mudança de câmera. Os arcos e as ligações não têm mais pôster nem repouso próprios (são quadros que o app já
+  tem na tela): 112 arquivos a menos.
+- **Contraste do texto no pouso**: grade de 60 pousos (§3), 0 linha abaixo do alvo; menor folga 1,06×.
+- **Tempos** (gravações abaixo, Chromium sem GPU, modo leve, do clique na Central girada):
+
+| | Primeiro movimento | Controles respondendo | Pouso legível (foco aceso) |
+|---|---|---|---|
+| Computador 1440 × 900 — Administrativo / Manutenções | 109 / 72 ms | 129 / 109 ms | 3,1 / 3,1 s |
+| iPhone 13 emulado — Administrativo / Manutenções | 92 / 62 ms | 174 / 81 ms | 2,8 / 3,3 s |
+
+- **Verificação independente**: cada correção desta rodada passou por um segundo agente encarregado de provar que ela
+  não estava resolvida. Ele reprovou — e foi corrigido e verificado de novo — o título que no 3D em alta entrava no
+  clique ao sair de uma sala, a saída do foco que ainda cortava na troca de setor, o reforço de contraste que deixava
+  manchas atrás de "1 DE 5"/"4 DE 5", e os pilares que dividiam a silhueta e ficavam violetas.
+
+**Gravações e comparações** (na página de entrada da prévia):
+
+- `salas-computador-claro.mp4` (1440 × 900) e `salas-iphone-claro.mp4` (iPhone 13, 390 × 664 pt), em tempo real:
+  Central girada → clique direto em Administrativo → arco, corredor, porta abrindo, pouso legível → ação Contratos;
+  Central girada para o outro lado → Manutenções (antiga TELECOM) → poste de globo, porta, pouso na bancada → ação
+  Equipamentos; Jurídico: B3 · 204 e B3 · 203 (fachada dos fundos) pela busca.
+- Quadro de leitura, versão anterior × atual, mesmo pouso: 4 setores × computador/iPhone × claro/escuro, com recorte
+  ampliado do texto.
+- Seleção B3 · 204 e B3 · 203 (face oposta), anterior × atual, computador/iPhone × claro/escuro.
+- Dados fictícios em tudo; nenhum dado real de ocorrência.
+
+**Lista do pedido**: modo leve e 3D em alta, temas claro e escuro, movimento reduzido, toque duplo de destino e volta
+durante uma órbita (testes acima); primeiro e último quadros dos clipes (emendas); texto nítido durante e depois do
+pouso (o texto, os atalhos e os marcadores ficam fora do filtro, que fica atrás deles); continuidade do destaque
+(seleção do Jurídico nos dois níveis, ao girar e estreitar); tempo até os controles responderem (tabela).
 
 ## 6. Aparelhos e emuladores usados
 
 - Chromium do Playwright, sem tela e **sem GPU** (WebGL por software, SwiftShader), em Linux.
-- Computador emulado: 1440 × 900, 1280 × 860, 1024 × 768, 800 × 1000 e redimensionamentos 1440 → 700 px.
-- iPhone 13 emulado (Playwright, DPR 3): 390 × 664 (Safari com barras) e 390 × 844; rotação para 750 × 342 e 844 × 390.
+- Computador emulado: 1920 × 1080, 1440 × 900, 1280 × 860 (também com densidade 2), 1024 × 768, 820 e 800 px de
+  largura, e redimensionamentos 1440 → 700 px.
+- iPhone 13 emulado (Playwright, densidade 3): 390 × 664 (Safari com barras) e 390 × 844; rotação para 750 × 342 e
+  844 × 390. As gravações do iPhone saem no tamanho da tela em pontos (390 × 664): sem GPU, o Chromium não grava nos
+  pixels do aparelho.
 - Temas claro e escuro; movimento reduzido emulado (`prefers-reduced-motion: reduce`).
-- **Nenhum iPhone físico nem Safari/WebKit** foi testado: os tempos e a fluidez em aparelho real não foram medidos.
+- **Nenhum iPhone físico nem Safari/WebKit** foi testado: os tempos e a fluidez em aparelho real não foram medidos. No
+  3D em alta, este Chromium sem GPU leva ~0,5 s por quadro logo depois de uma troca de tela, então a suavidade das
+  transições ali só pode ser conferida num aparelho com GPU. A retomada da saída suave do foco usa a Web Animations
+  API (Safari 13.1 ou mais novo), não testada no Safari.
 
 ## 7. Referências físicas que ainda faltam
 
@@ -210,5 +278,6 @@ restante em `saida/cena360/colisoes-completo.json`).
 | Sentido da porta da Telecom: a obra abre para dentro, as pranchas para fora | (seguida a obra) | — confirmar na visita |
 | Painéis de LED da Telecom: o projeto tem 2 pontos, a foto mostra 1 painel | luz interna | foto do forro |
 | Dimensões das placas e do quadro QDCP-2 (estimadas pela foto) | detalhes do pouso | medição no local |
+| Posição exata dos postes baixos de globo (há foto; posição estimada) — um deles é o marco do caminho até a base da zeladora | percurso de Manutenções | foto aérea ou medição |
 | Vídeos do drone (DJI Mini 5 Pro) | coberturas, telhados, cores e trajetórias aéreas | os vídeos |
 
