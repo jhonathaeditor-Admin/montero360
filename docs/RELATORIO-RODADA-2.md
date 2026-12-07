@@ -285,8 +285,8 @@ atravessar a porta pelo meio; os vídeos em pé desse trecho e das duas ligaçõ
 
 ## 5. Testes e conferências
 
-**Automatizados** (`npm test`, Supabase local com dados fictícios): **150 de 150** — unidade 35, regras de acesso no
-banco/Storage 19, funções 14, ponta a ponta no navegador 77, migração 5. Entre os de ponta a ponta, os desta rodada:
+**Automatizados** (`npm test`, Supabase local com dados fictícios): **151 de 151** — unidade 35, regras de acesso no
+banco/Storage 19, funções 14, ponta a ponta no navegador 78, migração 5. Entre os de ponta a ponta, os desta rodada:
 
 | Arquivo | O que confere |
 |---|---|
