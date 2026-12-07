@@ -383,14 +383,17 @@ export function montarJuridico(palco, ctx) {
   // --- silhueta da unidade selecionada (os dois níveis) ---
   /**
    * Polígonos de tela (palco, px) da unidade: `poligonos` = os pedaços À VISTA (recortados pelo que fica na frente),
+   * `pilares` = os pilares das coberturas na frente dela (a envoltória de cada um na tela: a máscara da seleção),
    * `inteiras` = as faces voltadas para a câmera sem recorte, `area` (m²: total, visível, escondida por tipo) e as
-   * âncoras 3D (só no 3D em alta).
+   * âncoras 3D (só no 3D em alta). No 3D em alta os pilares vêm no fim de `poligonos` (marcados: separarPilares).
    */
   async function facesNaTela(u) {
     if (!u || u.semCena) return null;
     if (alta()) {
       const r = palco.vista.projetarFaces(u.id);
-      return r ? { poligonos: r.poligonos, inteiras: r.inteiras ?? r.poligonos, area: r.area ?? null, ancoras: r.ancoras } : null;
+      if (!r) return null;
+      const { pecas, pilares } = separarPilares(r.poligonos);
+      return { poligonos: pecas, pilares: pilares.map(envoltoria), inteiras: r.inteiras ?? pecas, area: r.area ?? null, ancoras: r.ancoras };
     }
     if (!leve() || est.vista !== nomeVista(u)) return null;
     const pose = await poseDe(est.vista), c = await carregarCadastro();
@@ -401,7 +404,7 @@ export function montarJuridico(palco, ctx) {
     if (!z) { const [ex, ey] = recortePadrao(m); z = { k: 1, Tx: -ex, Ty: -ey }; }
     const tela = (p) => { const [uu, vv] = proj(p); return [z.k * uu * m.iw + z.Tx, z.k * vv * m.ih + z.Ty]; };
     const r = recorteLeve(c, u, pose);
-    return { poligonos: r.pecas.map((q) => q.map(tela)), inteiras: r.faces.map((f) => f.quad.map(tela)), area: r.area, ancoras: null };
+    return { poligonos: r.pecas.map((q) => q.map(tela)), pilares: r.pilares.map((q) => envoltoria(q.map(tela))), inteiras: r.faces.map((f) => f.quad.map(tela)), area: r.area, ancoras: null };
   }
   let pedidoSel = 0;
   /** Redesenha a silhueta e a etiqueta da unidade já adquirida (câmera ou zoom mudaram); sem a animação de entrada. */
@@ -412,16 +415,15 @@ export function montarJuridico(palco, ctx) {
     const meu = ++pedidoSel;
     const r = await facesNaTela(u);
     if (meu !== pedidoSel || fim || est.sel !== u) return;
-    // a parte à vista: uma peça, ou mais quando um pilar da cobertura das vagas a corta de cima a baixo (peças lado a
-    // lado, com a fresta do pilar entre elas; pedaços soltos longe da maior ficam de fora, como antes)
-    const contornos = r?.poligonos.length ? contornosDaUniao(r.poligonos, { passo: 0.5, tolerancia: 0.8, minimo: PECA_MIN, fresta: frestaPilar(r.inteiras) }) : [];
+    // a parte à vista: UMA peça (os pilares das coberturas não a cortam; pedaços soltos longe dela ficam de fora)
+    const contorno = r?.poligonos.length ? contornoDaUniao(r.poligonos, { passo: 0.5, tolerancia: 0.8 }) : null;
     // quase toda escondida nesta vista: o contorno inteiro, tracejado (e o aviso discreto na ficha)
     const nota = textoOculta(r?.area);
     const inteiro = nota && r.inteiras?.length ? contornoDaUniao(r.inteiras, { passo: 0.5, tolerancia: 0.8 }) : null;
     ficha.nota(r ? nota : null);
-    if (!contornos.length && !inteiro) { selecao.ocultar(); return; }
+    if (!contorno && !inteiro) { selecao.ocultar(); return; }
     const P = palco.el.getBoundingClientRect();
-    selecao.desenhar(contornos, { W: P.width, H: Math.min(P.height, fundoVisivel() - P.top), Hpalco: P.height, unidade: u, aquisicao, ancoras3d: r.ancoras, obstaculos: obstaculos(), inteiro });
+    selecao.desenhar(contorno, { W: P.width, H: Math.min(P.height, fundoVisivel() - P.top), Hpalco: P.height, unidade: u, aquisicao, ancoras3d: r.ancoras, obstaculos: obstaculos(), inteiro, pilares: r.pilares });
     if (aquisicao) est.adquirida = u.id;
   }
   // 3D em alta: a cada quadro desenhado (a câmera mudou), a silhueta acompanha — no mesmo quadro de animação
@@ -677,17 +679,24 @@ function envoltoria(pts) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Desenho da seleção: véu com furo, preenchimento, brilho externo (mascarado para fora: a fachada fica nítida), filete
-// e a etiqueta (HTML, fora de qualquer filtro) com o filete-guia até a silhueta.
+// e a etiqueta (HTML, fora de qualquer filtro) com o filete-guia até a silhueta. Os pilares das coberturas das vagas na
+// frente da unidade mascaram a camada da seleção (tudo menos o véu e a etiqueta).
 function criarSelecao() {
   const svg = svgEl('svg', { class: 'juridico-selecao', 'aria-hidden': 'true', 'data-teste': 'selecao-unidade' });
   const defs = svgEl('defs');
   const filtro = svgEl('filter', { id: 'juridico-sel-brilho', x: '-50%', y: '-50%', width: '200%', height: '200%', 'color-interpolation-filters': 'sRGB' });
   filtro.append(svgEl('feGaussianBlur', { stdDeviation: '1.6' }));
-  const mascara = svgEl('mask', { id: 'juridico-sel-fora', maskUnits: 'userSpaceOnUse', x: '-4000', y: '-4000', width: '12000', height: '12000' });
-  const fundoMascara = svgEl('rect', { x: '-4000', y: '-4000', width: '12000', height: '12000', fill: '#fff' });
+  const area = { maskUnits: 'userSpaceOnUse', x: '-4000', y: '-4000', width: '12000', height: '12000' };
+  const fundo = () => svgEl('rect', { x: '-4000', y: '-4000', width: '12000', height: '12000', fill: '#fff' });
+  const mascara = svgEl('mask', { id: 'juridico-sel-fora', ...area });
   const furoMascara = svgEl('path', { fill: '#000' });
-  mascara.append(fundoMascara, furoMascara);
-  defs.append(filtro, mascara);
+  mascara.append(fundo(), furoMascara);
+  // pilares na frente da unidade: a envoltória de cada um na tela, com 1 px de folga de cada lado (o traço de 2 px em
+  // volta) — um pilar de 1,5 px no celular continua inteiro com a cor dele
+  const mascaraPilares = svgEl('mask', { id: 'juridico-sel-pilares', ...area });
+  const pilaresMascara = svgEl('path', { class: 'sel-mascara-pilar', 'data-teste': 'mascara-pilares', fill: '#000', stroke: '#000', 'stroke-width': '2', 'stroke-linejoin': 'round' });
+  mascaraPilares.append(fundo(), pilaresMascara);
+  defs.append(filtro, mascara, mascaraPilares);
   const veu = svgEl('path', { class: 'sel-veu', 'fill-rule': 'evenodd' });
   const preench = svgEl('path', { class: 'sel-preench' });
   // unidade quase toda escondida nesta vista: o contorno inteiro, tracejado e sem preenchimento (linha de "oculto")
@@ -695,31 +704,41 @@ function criarSelecao() {
   const brilho = svgEl('path', { class: 'sel-brilho', mask: 'url(#juridico-sel-fora)', filter: 'url(#juridico-sel-brilho)' });
   const filete = svgEl('path', { class: 'sel-filete', 'data-teste': 'silhueta-unidade', pathLength: '1' });
   const guia = svgEl('line', { class: 'sel-guia' });
-  svg.append(defs, veu, preench, oculta, brilho, filete, guia);
+  // a camada que os pilares mascaram (o véu fica de fora: o furo dele já é a silhueta)
+  const camadaSel = svgEl('g', { class: 'sel-camada' });
+  camadaSel.append(preench, oculta, brilho, filete, guia);
+  svg.append(defs, veu, camadaSel);
   const etiqueta = h('div', { class: 'etiqueta-unidade', 'data-teste': 'etiqueta-unidade', 'aria-hidden': 'true', hidden: true });
   svg.style.display = 'none';
 
   const api = { svg, etiqueta };
   let tFim = 0;
+  /** Máscara dos pilares (polígonos de tela; nenhum: sem máscara, a camada fica como sempre). */
+  const mascararPilares = (pilares) => {
+    const d = (pilares ?? []).filter((p) => p?.length >= 3).map(caminho).join('');
+    if (d) { pilaresMascara.setAttribute('d', d); camadaSel.setAttribute('mask', 'url(#juridico-sel-pilares)'); camadaSel.dataset.pilares = String(pilares.length); }
+    else { pilaresMascara.removeAttribute('d'); camadaSel.removeAttribute('mask'); delete camadaSel.dataset.pilares; }
+  };
   api.limpar = () => {
     clearTimeout(tFim);
     svg.style.display = 'none'; svg.classList.remove('visivel', 'adquirindo');
     for (const p of [veu, preench, brilho, filete, furoMascara, oculta]) p.removeAttribute('d');
+    mascararPilares(null);
     filete.removeAttribute('data-unidade'); delete oculta.dataset.unidade;
     etiqueta.hidden = true; etiqueta.textContent = '';
   };
   api.ocultar = () => { svg.style.display = 'none'; etiqueta.hidden = true; };
   /**
-   * contornos: [[[x, y], …], …] (palco, px) das peças da parte À VISTA (lista vazia, se nada fica à vista; mais de uma
-   * quando um pilar na frente corta a unidade): um caminho só, um subcaminho por peça. opções: W, H (palco à vista),
-   * Hpalco, unidade, aquisicao (o filete percorre a silhueta uma vez), ancoras3d (3D em alta: { acima: { oculta }, … }),
-   * obstaculos ([{ x0, y0, x1, y1, ficha? }]), inteiro (contorno sem recorte, tracejado, quando quase tudo se esconde).
+   * contorno: [[x, y], …] (palco, px) da parte À VISTA (ou null, se nada fica à vista): uma peça, um caminho. opções:
+   * W, H (palco à vista), Hpalco, unidade, aquisicao (o filete percorre a silhueta uma vez), ancoras3d (3D em alta:
+   * { acima: { oculta }, … }), obstaculos ([{ x0, y0, x1, y1, ficha? }]), inteiro (contorno sem recorte, tracejado,
+   * quando quase tudo se esconde), pilares ([[[x, y], …], …]: os pilares na frente da unidade, na tela).
    */
-  api.desenhar = (contornos, { W, H, Hpalco = H, unidade, aquisicao, ancoras3d, obstaculos = [], inteiro = null }) => {
-    const pecas = (contornos ?? []).filter((c) => c?.length >= 3);
-    const d = pecas.map(caminho).join('');
+  api.desenhar = (contorno, { W, H, Hpalco = H, unidade, aquisicao, ancoras3d, obstaculos = [], inteiro = null, pilares = null }) => {
+    const d = contorno?.length >= 3 ? caminho(contorno) : '';
     veu.setAttribute('d', `M-2 -2H${(W + 2).toFixed(1)}V${(Hpalco + 2).toFixed(1)}H-2Z${d}`);
     for (const p of [preench, brilho, filete, furoMascara]) { if (d) p.setAttribute('d', d); else p.removeAttribute('d'); }
+    mascararPilares(pilares);
     filete.dataset.unidade = unidade.id;
     if (inteiro) { oculta.setAttribute('d', caminho(inteiro)); oculta.dataset.unidade = unidade.id; } else { oculta.removeAttribute('d'); delete oculta.dataset.unidade; }
     svg.style.display = '';
@@ -735,29 +754,24 @@ function criarSelecao() {
     if (etiqueta.textContent !== etiquetaCurta(unidade)) etiqueta.textContent = etiquetaCurta(unidade);
     // a etiqueta se apoia na parte à vista; se ela é mínima, no contorno inteiro (tracejado). A caixa a evitar é a da
     // unidade inteira (a etiqueta não cobre nem a parte escondida)
-    const areaVista = pecas.reduce((s, c) => s + Math.abs(areaPoligono(c)), 0);
-    const apoio = pecas.length && (!inteiro || areaVista > 160) ? pecas : inteiro ? [inteiro] : pecas;
-    if (!apoio.length) { etiqueta.hidden = true; return; }
-    posicionarEtiqueta(apoio, { W, H, ancoras3d, obstaculos, evitar: inteiro ? caixaDe([...inteiro, ...pecas.flat()]) : null });
+    const apoio = d && (!inteiro || Math.abs(areaPoligono(contorno)) > 160) ? contorno : inteiro;
+    if (!apoio) { etiqueta.hidden = true; return; }
+    posicionarEtiqueta(apoio, { W, H, ancoras3d, obstaculos, evitar: inteiro ? caixaDe([...inteiro, ...(d ? contorno : [])]) : null });
   };
 
-  /**
-   * Escolhe o primeiro lado (acima, à direita, à esquerda, abaixo) que cabe no palco, fora da ficha e da unidade.
-   * `pecas`: os contornos em que a etiqueta se apoia (as peças à vista, ou o contorno inteiro).
-   */
-  function posicionarEtiqueta(pecas, { W, H, ancoras3d, obstaculos, evitar }) {
+  /** Escolhe o primeiro lado (acima, à direita, à esquerda, abaixo) que cabe no palco, fora da ficha e da unidade. */
+  function posicionarEtiqueta(contorno, { W, H, ancoras3d, obstaculos, evitar }) {
     etiqueta.hidden = false;
     const ew = etiqueta.offsetWidth || 76, eh = etiqueta.offsetHeight || 28;
-    const caixa = caixaDe(pecas.flat()), ev = evitar ?? caixa, unid = { x0: ev.x0 - 3, y0: ev.y0 - 3, x1: ev.x1 + 3, y1: ev.y1 + 3 };
+    const caixa = caixaDe(contorno), ev = evitar ?? caixa, unid = { x0: ev.x0 - 3, y0: ev.y0 - 3, x1: ev.x1 + 3, y1: ev.y1 + 3 };
     const cx = (caixa.x0 + caixa.x1) / 2, cy = (caixa.y0 + caixa.y1) / 2; // eixo da unidade (os degraus não o puxam)
     const palcoUtil = { x0: 4, y0: 4, x1: W - 4, y1: H - 4 };
-    // ponto da silhueta onde a guia encosta: o extremo do contorno naquela direção, perto do eixo do centro (entre
-    // todas as peças; o eixo pode cair na fresta de um pilar, e aí vale o extremo da caixa)
+    // ponto da silhueta onde a guia encosta: o extremo do contorno naquela direção, perto do eixo do centro
     const borda = (lado) => {
       const vert = lado === 'acima' || lado === 'abaixo';
       const eixo = vert ? cx : cy, k = vert ? 0 : 1, o = vert ? 1 : 0;
       let melhor = null;
-      for (const contorno of pecas) for (let i = 0; i < contorno.length; i++) {
+      for (let i = 0; i < contorno.length; i++) {
         const a = contorno[i], b = contorno[(i + 1) % contorno.length];
         if ((a[k] - eixo) * (b[k] - eixo) > 0 || a[k] === b[k]) continue;
         const t = (eixo - a[k]) / (b[k] - a[k]), v = a[o] + t * (b[o] - a[o]);

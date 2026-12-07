@@ -480,16 +480,45 @@ const VEU_MAX = { claro: 0.26, escuro: 0.28 };
 // da linha. Véu somado atrás de qualquer linha: 1 − (1 − 0,28)(1 − 0,12) ≈ 0,37 (≤ 0,40).
 const REFORCO_MAX = 0.12;
 // Halo das letras: um contorno da cor do véu POR TRÁS do traço (paint-order: stroke fill) e uma sombra curta, em
-// quatro níveis (largura do contorno, central360.css: 3 / 4 / 4,5 / 5 px). O ganho de cada nível — a parte do halo
-// (alfa da cor do véu) no pixel que decide o contraste junto das letras, o 5º percentil do traço + faixa de 2 px
-// (o mesmo método de leitura.test.mjs) — foi MEDIDO no navegador, com a cena trocada por um cinza uniforme e o halo em
-// todas as linhas dos cinco setores e da Central (rodada 3): por densidade da tela e tamanho do texto, o MENOR ganho
-// medido em cada classe. Na densidade 1 a faixa de 2 px tem só 2 pixels de largura e o contorno mais fino quase não
-// a cobre (texto pequeno: 0,07 no nível 1); com 4,5–5 px ele a cobre (0,28–0,50; na densidade 3, 0,61–0,86).
-//   classes: até 15 px · de 16 a 30 px · acima de 30 px (títulos); níveis 1–4.
-const HALO_GANHO = {
-  baixa: [[0.068, 0.102, 0.28, 0.5], [0.136, 0.195, 0.381, 0.568], [0.186, 0.288, 0.458, 0.644]], // densidade < 2
-  alta: [[0.085, 0.119, 0.61, 0.864], [0.136, 0.178, 0.441, 0.881], [0.136, 0.178, 0.441, 0.644]], // densidade ≥ 2
+// quatro níveis (largura do contorno, central360.css: 3 / 4 / 4,5 / 5 px). Quanto ele age junto das letras foi MEDIDO
+// no navegador (rodada 3): com a cena trocada por um cinza uniforme e o halo em todas as linhas dos cinco setores e da
+// Central, nos dois temas, cada pixel do traço + faixa de 2 px (o mesmo recorte de leitura.test.mjs) dá a parte do
+// halo nele (alfa da cor do véu). Aqui ficam os 20 quantis desse alfa (cada um vale 5% dos pixels; em %), o menor
+// medido quantil a quantil em cada classe — por densidade da tela ('baixa': medida na densidade 1; 'alta', de 2 para
+// cima: o menor entre as medidas nas densidades 2 e 3) e tamanho do texto (até 15 px, de 16 a 30 px, acima de 30 px),
+// níveis 1 a 4. Na densidade 1 a faixa de 2 px tem só 2 pixels e o contorno fino quase não a cobre (no texto pequeno,
+// os 20% piores pixels ficam com 4–22% de halo no nível 1 e com 27–88% no nível 4); nas densidades 2 e 3 o contorno de
+// 4,5–5 px já a cobre quase toda. O modelo anterior ('texto: 0') desistia do halo no texto
+// pequeno; com a medida, ele é o que age junto das letras e o reforço local fica pequeno.
+const HALO_ALFA = {
+  baixa: [
+    [[4, 8, 10, 22, 42, 57, 69, 80, 89, 91, 92, 93, 93, 94, 94, 94, 94, 95, 95, 97],
+     [6, 17, 35, 59, 79, 89, 90, 91, 91, 92, 93, 93, 94, 94, 94, 94, 95, 96, 96, 97],
+     [13, 37, 54, 76, 89, 90, 90, 91, 92, 92, 93, 93, 94, 94, 94, 95, 95, 96, 97, 97],
+     [27, 57, 73, 88, 89, 90, 91, 91, 92, 92, 93, 94, 94, 94, 95, 95, 96, 97, 97, 98]],
+    [[11, 16, 28, 42, 49, 60, 71, 89, 92, 93, 94, 95, 96, 97, 97, 98, 98, 98, 99, 99],
+     [13, 30, 56, 76, 83, 90, 92, 93, 93, 94, 94, 95, 96, 97, 97, 98, 98, 98, 99, 99],
+     [16, 43, 76, 89, 91, 91, 92, 93, 93, 94, 94, 95, 96, 97, 97, 98, 98, 98, 99, 99],
+     [27, 68, 88, 91, 91, 92, 92, 93, 94, 94, 94, 95, 96, 97, 97, 98, 98, 98, 99, 99]],
+    [[14, 22, 32, 52, 69, 83, 91, 94, 95, 96, 97, 97, 97, 98, 98, 98, 99, 99, 99, 100],
+     [19, 39, 57, 83, 91, 93, 94, 95, 95, 96, 97, 97, 98, 98, 99, 99, 99, 99, 100, 100],
+     [24, 55, 74, 91, 92, 93, 94, 95, 95, 96, 97, 98, 98, 99, 99, 99, 99, 100, 100, 100],
+     [36, 73, 87, 91, 92, 93, 94, 95, 95, 97, 97, 98, 98, 99, 99, 99, 100, 100, 100, 100]],
+  ],
+  alta: [
+    [[5, 9, 12, 21, 47, 79, 89, 90, 91, 91, 92, 93, 93, 94, 94, 94, 94, 95, 95, 97],
+     [7, 24, 61, 88, 89, 90, 91, 91, 92, 92, 93, 93, 94, 94, 94, 94, 95, 95, 96, 97],
+     [17, 63, 87, 89, 89, 90, 91, 91, 92, 92, 93, 93, 94, 94, 94, 94, 95, 96, 97, 97],
+     [42, 87, 88, 89, 90, 90, 91, 92, 92, 93, 93, 94, 94, 94, 94, 95, 96, 96, 97, 98]],
+    [[10, 16, 23, 35, 58, 80, 86, 88, 89, 89, 89, 90, 92, 94, 95, 96, 97, 97, 98, 99],
+     [11, 35, 68, 85, 86, 88, 89, 89, 89, 90, 90, 91, 93, 94, 96, 97, 97, 98, 98, 99],
+     [16, 62, 84, 86, 87, 89, 89, 89, 89, 90, 90, 91, 93, 95, 96, 97, 98, 98, 99, 99],
+     [38, 83, 85, 86, 88, 89, 89, 89, 89, 90, 91, 91, 93, 95, 96, 97, 98, 98, 99, 99]],
+    [[10, 16, 23, 36, 62, 85, 86, 88, 89, 89, 89, 90, 92, 94, 95, 96, 97, 97, 98, 99],
+     [11, 38, 82, 85, 86, 88, 89, 89, 89, 90, 90, 91, 93, 94, 96, 97, 97, 98, 99, 99],
+     [16, 78, 84, 86, 87, 89, 89, 89, 89, 90, 90, 91, 93, 95, 96, 97, 98, 98, 99, 99],
+     [42, 83, 85, 86, 88, 89, 89, 89, 89, 90, 91, 91, 93, 95, 96, 97, 98, 98, 99, 99]],
+  ]
 };
 const HALO_NIVEIS = 4;
 const PRECISA_MAX = 0.96; // até onde a calibragem procura o véu que cada linha pediria (acima disso: não legível)
@@ -517,7 +546,7 @@ function focarLeitura(texto, { sinal, lugar, tomada }) {
   // a pessoa já pediu outro lugar (a tela nova ainda carrega): a conclusão deste pouso é descartada
   if (lugarDaRota() !== lugar) return;
   soltarFoco(p);
-  const foco = { titulo: texto, lugar, tomada, geracao: p.geracao, texto: null, linhas: [], reforcos: [], calibragem: 0, tCal: 0 };
+  const foco = { titulo: texto, lugar, tomada, geracao: p.geracao, texto: null, linhas: [], reforco: null, calibragem: 0, tCal: 0 };
   // O dado do setor chega depois (consulta) e a entrada anima: a caixa acompanha o texto, e o véu é recalibrado (com
   // uma espera curta) sempre que a área ou o conteúdo do texto mudam — o fundo atrás dele pode ser outro.
   foco.reposicionar = () => {
@@ -541,7 +570,7 @@ function focarLeitura(texto, { sinal, lugar, tomada }) {
     acenderCamada(p); texto.dataset.leitura = 'acesa';
   };
   if (p.leitura.dataset.ativa !== 'true') {
-    p.leitura.replaceChildren(); // reforços de um pouso anterior não aparecem no lugar errado
+    p.leitura.replaceChildren(); // o reforço de um pouso anterior não aparece no lugar errado
     p.leitura.style.setProperty('--leitura-veu', `${Math.round(VEU_MAX[tema()] * 100)}%`);
     foco.tAcender = setTimeout(foco.acender, ACENDER);
   } else foco.acender(); // já acesa (mesmo pouso, outro texto): continua
@@ -558,10 +587,10 @@ function soltarFoco(p) {
   delete f.titulo.dataset.leitura;
   delete f.titulo.dataset.polaridade;
   const titulo = f.titulo, comHalo = [...titulo.querySelectorAll('.leitura-halo')];
-  setTimeout(() => { if (palco?.foco?.titulo !== titulo) for (const el of comHalo) el.classList.remove('leitura-halo'); }, 320);
+  setTimeout(() => { if (palco?.foco?.titulo !== titulo) for (const el of comHalo) { el.classList.remove('leitura-halo'); delete el.dataset.halo; } }, 320);
   p.foco = null;
 }
-/** Retira o foco de leitura (a transição de saída fica no CSS). */
+/** Retira o foco de leitura (a transição de saída fica no CSS; se o palco muda de pai no meio dela: continuarSaida). */
 export function retirarLeitura() {
   if (!palco) return;
   soltarFoco(palco);
@@ -658,24 +687,25 @@ function posicionarLeitura() {
   desenharReforcos(f);
 }
 
-/** Reforço local: uma elipse mais densa do mesmo véu, só atrás de cada linha que pediu (dentro da camada). */
+/**
+ * Reforço local: a correção pequena de luminância (alfa ≤ REFORCO_MAX, a cor do véu) numa só elipse larga e muito suave
+ * sob as linhas que ainda pediam depois do halo leve, dentro da camada (a máscara principal recorta e funde as bordas).
+ * Os cantos da união dessas linhas ficam a ~40% do raio, ainda na parte cheia; daí até a borda a máscara cai devagar
+ * (CSS): sem contorno, sem mancha com a forma da linha.
+ */
 function desenharReforcos(f) {
   const p = palco;
   if (p.foco !== f || !f.caixa) return;
-  const filhos = [];
-  for (const r of f.reforcos) {
-    const l = f.linhas.find((x) => x.el === r.el);
-    if (!l) continue;
-    // os cantos da linha ficam dentro da parte cheia (até 50% do raio); a borda se dissolve devagar até 100% (máscara
-    // em degraus suaves no CSS): nada de contorno nítido atrás da linha
-    const rx = l.w / 2 / 0.5 + 14, ry = l.h / 2 / 0.3 + 10, cx = l.x + l.w / 2, cy = l.y + l.h / 2;
-    const d = h('div', { class: 'leitura-reforco', 'data-teste': 'leitura-reforco' });
-    Object.assign(d.style, { left: `${Math.round(cx - rx - f.caixa.x)}px`, top: `${Math.round(cy - ry - f.caixa.y)}px`, width: `${Math.round(2 * rx)}px`, height: `${Math.round(2 * ry)}px` });
-    d.style.setProperty('--reforco-veu', `${Math.round(r.v * 100)}%`);
-    filhos.push(d);
-  }
-  p.leitura.replaceChildren(...filhos);
-  p.leitura.dataset.reforcos = String(filhos.length);
+  const r = f.reforco, ls = r ? f.linhas.filter((l) => r.linhas.includes(l.el)) : [];
+  if (!ls.length) { p.leitura.replaceChildren(); p.leitura.dataset.reforcos = '0'; p.leitura.dataset.reforco = '0'; return; }
+  const x0 = Math.min(...ls.map((l) => l.x)), y0 = Math.min(...ls.map((l) => l.y));
+  const x1 = Math.max(...ls.map((l) => l.x + l.w)), y1 = Math.max(...ls.map((l) => l.y + l.h));
+  const rx = ((x1 - x0) / 2) * Math.SQRT2 / 0.4 + 24, ry = ((y1 - y0) / 2) * Math.SQRT2 / 0.4 + 24, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const d = p.leitura.querySelector(':scope > .leitura-reforco') ?? h('div', { class: 'leitura-reforco', 'data-teste': 'leitura-reforco' });
+  Object.assign(d.style, { left: `${Math.round(cx - rx - f.caixa.x)}px`, top: `${Math.round(cy - ry - f.caixa.y)}px`, width: `${Math.round(2 * rx)}px`, height: `${Math.round(2 * ry)}px` });
+  d.style.setProperty('--reforco-veu', `${Math.round(r.v * 100)}%`);
+  if (!d.isConnected) p.leitura.replaceChildren(d);
+  p.leitura.dataset.reforcos = '1'; p.leitura.dataset.reforco = r.v.toFixed(2);
 }
 
 const linear = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -845,21 +875,23 @@ function desfocarGrade(g, sigma) {
  * Véu de luminância calibrado pelo fundo. Cada linha do texto (inclusive os valores em alerta) pede o menor véu que lhe
  * dá contraste WCAG — 3:1 no título grande, 4,5:1 em todo o resto (dado principal, rótulos e valores), com margem —
  * sobre o fundo real deste pouso, tolerando no máximo 4% das amostras abaixo. A elipse recebe o maior pedido até o teto
- * do tema (0 quando todas as linhas já passam: nenhum véu sem necessidade); a linha que pede mais que a elipse ganha o
- * halo nas letras e, se nem o halo (modelo conservador, HALO) bastar, um reforço local só atrás dela. O desfoque também
- * é calibrado aqui (desfoqueDoPouso). O fundo é o quadro final do Leve ou, no 3D em alta, o último quadro desenhado com
- * a câmera parada nesta pose (acompanharQuadros); enquanto ele não existe, o quadro leve serve de aproximação, com
- * margem maior, e o próximo quadro recalibra.
+ * do tema (0 quando todas as linhas já passam: nenhum véu sem necessidade). A linha que pede mais que a elipse ganha o
+ * halo nas letras (nível 1); se ainda faltar, uma correção pequena na área do texto (reforço, ≤ REFORCO_MAX) e, para o
+ * resto, o contorno mais largo (níveis 2–4), pelo alfa MEDIDO de cada nível (HALO_ALFA). Das duas polaridades fica a
+ * do tema, a não ser que a invertida resolva mais linhas ou poupe intervenção de verdade. O desfoque também é calibrado
+ * aqui (desfoqueDoPouso). O fundo é o quadro final do Leve ou, no 3D em alta, o último quadro desenhado com a câmera
+ * parada nesta pose (acompanharQuadros); enquanto ele não existe, o quadro leve serve de aproximação, com margem maior,
+ * e o próximo quadro recalibra.
  */
 async function calibrarLeitura() {
   const p = palco, f = p?.foco;
   if (!f?.texto) return;
   const n = ++f.calibragem;
   const tm = tema(), vmax = VEU_MAX[tm];
-  const aplicar = (v, reforcos = []) => {
+  const aplicar = (v, reforco = null) => {
     p.leitura.style.setProperty('--leitura-veu', `${Math.round(v * 100)}%`); p.leitura.dataset.veu = v.toFixed(2);
     p.leitura.dataset.fundo = real ? 'render' : 'quadro-leve';
-    f.reforcos = reforcos; desenharReforcos(f);
+    f.reforco = reforco; desenharReforcos(f);
     f.acender?.();
   };
   const real = p.vista.modo === 'alta' && p.quadroAlta?.camera === cameraAlta(p) && p.quadroAlta?.tema === tm ? p.quadroAlta.cv : null;
@@ -888,7 +920,7 @@ async function calibrarLeitura() {
   const margem = p.vista.modo === 'alta' && !real ? 0.4 : 0;
   const linhasEm = (pol) => f.linhas.map((l, i) => {
     const cor = cores[pol][i];
-    return cor && { ...l, L: luminancia(cor), alvo: (l.el.closest('h1') ? 3.3 : 4.8) + margem };
+    return cor && { ...l, L: luminancia(cor), alvo: (l.el.closest('h1') ? 3.3 : 4.8) + margem, fs: parseFloat(getComputedStyle(l.el).fontSize) || 16 };
   }).filter(Boolean);
   if (!fundos.normal) return;
   // o fundo desfocado como na tela; as amostras de cada linha vêm do retângulo dela (no máximo ~500 por linha)
@@ -901,42 +933,93 @@ async function calibrarLeitura() {
     return a;
   };
   const amostras = new Map(f.linhas.map((l) => [l.el, amostrasDe(l)]));
+  // Para cada amostra do fundo de uma linha, a menor mistura com a cor do véu (0–1) que lhe dá o contraste-alvo: com
+  // elas ordenadas, a fração de amostras que falha com qualquer véu sai de uma busca binária
+  const misturas = (l, fundo) => {
+    const am = amostras.get(l.el) ?? [], w = new Float32Array(am.length);
+    am.forEach((c, i) => {
+      const ok = (t) => contraste(l.L, lum3(t * fundo[0] + (1 - t) * c[0], t * fundo[1] + (1 - t) * c[1], t * fundo[2] + (1 - t) * c[2])) >= l.alvo;
+      if (ok(0)) { w[i] = 0; return; }
+      if (!ok(1)) { w[i] = Infinity; return; }
+      let lo = 0, hi = 1;
+      for (let k = 0; k < 9; k++) { const t = (lo + hi) / 2; if (ok(t)) hi = t; else lo = t; }
+      w[i] = hi;
+    });
+    return w.sort();
+  };
+  const acimaDe = (w, v) => { let lo = 0, hi = w.length; while (lo < hi) { const k = (lo + hi) >> 1; if (w[k] > v) hi = k; else lo = k + 1; } return (w.length - lo) / (w.length || 1); };
   const medir = (pol) => {
     const linhas = linhasEm(pol), fundo = fundos[pol];
     if (!fundo || !linhas.length) return null;
     for (const l of linhas) {
-      const am = amostras.get(l.el) ?? [];
+      l.w = misturas(l, fundo);
+      // o véu uniforme que a linha pede: o menor (passo de 0,02) com no máximo 4% das amostras abaixo do alvo
       l.precisa = Infinity;
-      const tolera = 0.04 * am.length;
-      for (let v = 0; v <= VEU_LOCAL + 1e-6; v += 0.02) {
-        let falhas = 0;
-        for (const c of am) {
-          if (contraste(l.L, lum3(v * fundo[0] + (1 - v) * c[0], v * fundo[1] + (1 - v) * c[1], v * fundo[2] + (1 - v) * c[2])) < l.alvo && ++falhas > tolera) break;
-        }
-        if (falhas <= tolera) { l.precisa = v; break; }
-      }
+      for (let k = 0; k * 0.02 <= PRECISA_MAX + 1e-6; k++) if (acimaDe(l.w, k * 0.02) <= 0.04) { l.precisa = +(k * 0.02).toFixed(2); break; }
     }
-    // o que cada polaridade pede: o maior véu das linhas (para escolher), e o que sobra para os reforços locais
-    return { pol, linhas, pede: Math.max(...linhas.map((l) => l.precisa)) };
+    // o que cada polaridade pede (o maior véu das linhas) e como resolver o resto
+    return plano({ pol, linhas, pede: Math.max(...linhas.map((l) => l.precisa)) });
+  };
+  // Plano de uma polaridade: véu da elipse, reforço e nível do halo de cada linha que o véu não resolve. Junto das letras
+  // cada pixel tem a sua parte de halo (alfa); o fundo, a sua amostra. A linha passa quando, combinando as amostras com
+  // os 20 quantis medidos do alfa daquele nível (HALO_ALFA), no máximo 4% dos pares ficam abaixo do alvo.
+  const densidade = devicePixelRatio >= 2 ? 'alta' : 'baixa';
+  const passa = (l, V, nivel) => {
+    if (!nivel) return acimaDe(l.w, V) <= 0.04;
+    const alfas = HALO_ALFA[densidade][l.fs <= 15 ? 0 : l.fs <= 30 ? 1 : 2][nivel - 1];
+    let soma = 0;
+    for (const a of alfas) soma += acimaDe(l.w, 1 - (1 - V) * (1 - (a / 100) * l.kHalo));
+    return soma / alfas.length <= 0.04;
+  };
+  const plano = (m) => {
+    // na polaridade invertida o halo tem 86% da cor (e não 90%): o alfa cai na mesma razão
+    for (const l of m.linhas) l.kHalo = m.pol === 'invertida' ? 0.86 / 0.9 : 1;
+    const veu = m.pede <= 1e-6 ? 0 : Math.min(vmax, m.pede);
+    const pedem = m.linhas.filter((l) => l.precisa > veu + 1e-6);
+    // 1) halo leve em toda linha que pede mais que o véu; 2) se ainda faltar, a correção pequena na área do texto: o
+    // menor reforço (passo de 0,02, até REFORCO_MAX) que, com o halo leve, resolve a linha que mais pede
+    let reforco = 0;
+    for (const l of pedem) {
+      l.sobReforco = !passa(l, veu, 1);
+      if (!l.sobReforco) continue;
+      let r = 0.02;
+      while (r < REFORCO_MAX - 1e-6 && !passa(l, 1 - (1 - veu) * (1 - r), 1)) r += 0.02;
+      reforco = Math.max(reforco, Math.min(REFORCO_MAX, r));
+    }
+    reforco = +reforco.toFixed(2);
+    // 3) o que ainda faltar, com o contorno mais largo (níveis 2–4), linha a linha
+    let falta = 0, custo = veu + reforco;
+    for (const l of pedem) {
+      const V = l.sobReforco ? 1 - (1 - veu) * (1 - reforco) : veu;
+      let nivel = 1;
+      while (nivel < HALO_NIVEIS && !passa(l, V, nivel)) nivel++;
+      l.nivel = nivel;
+      if (!passa(l, V, nivel)) falta++;
+      custo += [0, 0.02, 0.05, 0.1, 0.15][nivel];
+    }
+    return { ...m, veu, reforco, falta, custo };
   };
   const normal = medir('normal'), invertida = medir('invertida');
-  // a polaridade do tema é a preferida: só inverte quando poupa véu de verdade (fundo do lado oposto do texto)
-  const m = invertida && normal && invertida.pede + 0.12 < normal.pede ? invertida : normal;
+  // a polaridade do tema é a preferida: só inverte quando resolve mais linhas, ou com a mesma legibilidade poupa véu,
+  // reforço e halo de verdade (fundo do lado oposto do texto)
+  const m = invertida && normal && (invertida.falta < normal.falta || (invertida.falta === normal.falta && invertida.custo + 0.12 < normal.custo)) ? invertida : normal;
   if (!m) return;
   f.titulo.dataset.polaridade = m.pol; p.leitura.dataset.polaridade = m.pol;
-  // véu da elipse: 0 se todas as linhas já passam; senão o maior pedido, até o teto do tema
-  const veu = m.pede <= 1e-6 ? 0 : Math.min(vmax, m.pede);
-  // linhas que o véu não resolve: halo nas letras; e, se nem o halo (≈ 1 − (1 − véu)(1 − HALO), só no título) bastar,
-  // um reforço local suave que soma o que falta, até VEU_LOCAL (o halo continua por cima, como margem)
-  const comHalo = (l) => 1 - (1 - veu) * (1 - (l.el.closest('h1') ? HALO.titulo : HALO.texto));
-  const pedeHalo = (el) => m.linhas.some((x) => x.el === el && x.precisa > veu + 1e-6);
-  for (const el of f.titulo.querySelectorAll('.leitura-halo')) if (!f.linhas.some((l) => l.el === el)) el.classList.remove('leitura-halo');
-  for (const l of f.linhas) l.el.classList.toggle('leitura-halo', pedeHalo(l.el));
-  const reforcos = m.linhas.filter((l) => l.precisa > comHalo(l) + 1e-6)
-    .map((l) => ({ el: l.el, v: 1 - (1 - Math.min(l.precisa, VEU_LOCAL)) / (1 - veu) }));
-  p.leitura.dataset.halos = String(m.linhas.filter((l) => l.precisa > veu + 1e-6).length);
-  f.pedidos = m.linhas.map((l) => ({ texto: l.el.textContent.trim().slice(0, 32), precisa: Number.isFinite(l.precisa) ? +l.precisa.toFixed(2) : null }));
-  aplicar(veu, reforcos);
+  const nivelDe = (el) => { const x = m.linhas.find((y) => y.el === el); return x && x.precisa > m.veu + 1e-6 ? x.nivel : 0; };
+  for (const el of f.titulo.querySelectorAll('.leitura-halo')) if (!f.linhas.some((l) => l.el === el)) { el.classList.remove('leitura-halo'); delete el.dataset.halo; }
+  for (const l of f.linhas) {
+    const nivel = nivelDe(l.el);
+    l.el.classList.toggle('leitura-halo', nivel > 0);
+    if (nivel > 1) l.el.dataset.halo = String(nivel); else delete l.el.dataset.halo;
+  }
+  const sob = m.linhas.filter((l) => l.precisa > m.veu + 1e-6 && l.sobReforco).map((l) => l.el);
+  p.leitura.dataset.halos = String(m.linhas.filter((l) => l.precisa > m.veu + 1e-6).length);
+  p.leitura.dataset.niveis = m.linhas.map((l) => nivelDe(l.el)).join(',');
+  p.leitura.dataset.falta = String(m.falta);
+  f.pedidos = m.linhas.map((l) => ({ texto: l.el.textContent.trim().slice(0, 32), precisa: Number.isFinite(l.precisa) ? +l.precisa.toFixed(2) : null,
+    halo: nivelDe(l.el), reforco: sob.includes(l.el) }));
+  f.planos = { normal: normal && { pede: normal.pede, falta: normal.falta, custo: +normal.custo.toFixed(2) }, invertida: invertida && { pede: invertida.pede, falta: invertida.falta, custo: +invertida.custo.toFixed(2) } };
+  aplicar(m.veu, m.reforco > 0 && sob.length ? { v: m.reforco, linhas: sob } : null);
 }
 
 /**

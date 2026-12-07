@@ -120,18 +120,51 @@ restante em `saida/cena360/colisoes-completo.json`).
 ## 3. Foco de leitura no pouso e Central
 
 - **Quando acende**: só no pouso real (fim da tomada ou do clipe, sinal não interrompido) e com texto sobre a cena,
-  inclusive no fim do Explorar (título da Central); durante a trajetória o render fica nítido. Sai suave (~250 ms) ao
-  girar, trocar de setor, Explorar ou voltar à Central; um gesto que não move a câmera só suspende e volta.
-  Interrupção: a conclusão anterior é descartada (nenhum foco ou dado do setor errado). Movimento reduzido: pose final
-  e estado legível imediatos.
-- **Como**: camada do palco com desfoque de 3–5 px (pela largura da tela) só atrás do texto, máscara elíptica ampla com
-  bordas graduais e recortada ao palco (sem recorte retangular no canto do título); véu leve da cor de fundo (no
-  máximo 40%) calibrado pelo quadro final do pouso (leve) ou pelo próprio render (3D em alta); a linha que o véu não
-  resolve ganha **halo junto das letras** (contorno por trás do traço e sombras suaves) em vez de manchas; quando o
-  fundo pede, o texto **troca de polaridade** (claro sobre véu escuro no tema claro). Texto, ações e marcadores ficam
-  fora do filtro; parado, nada é redesenhado.
-- **Contraste medido junto das letras** (traço + 2 px, com e sem a cor do texto): título ≥ 3:1 e demais linhas,
-  inclusive descrição, valores e alertas (ex.: "Acima do aprovado"), ≥ 4,5:1 nos setores, temas e larguras testados.
+  inclusive no fim do Explorar (título da Central); durante a trajetória o render fica nítido. A camada só acende já
+  calibrada (véu, desfoque e polaridade daquele pouso). Interrupção: a conclusão anterior é descartada (nenhum foco ou
+  dado do setor errado). Movimento reduzido: pose final e estado legível imediatos.
+- **Saída suave em todos os casos (~250 ms)**: ao girar, Explorar, trocar de setor ou voltar à Central, a camada
+  (desfoque + véu) esmaece em ~250 ms. Na troca de setor e na volta à Central o palco único muda de pai (a tela nova o
+  recebe), o que reiniciava o estilo e cortava a transição — a camada ia de 1 a 0 entre dois quadros, 20–40 ms depois
+  de apagar. Agora a saída anota quando começou e de que opacidade e, reinserido o palco, retoma a mesma curva do
+  ponto em que estava. Medido a cada quadro: setor → setor e setor → Central passam por ~15 valores intermediários e
+  chegam a 0 em 260–310 ms (como o giro no lugar, 250 ms); antes, 1 → 0 em 40 ms. O texto da tela seguinte entra pelo
+  próprio mecanismo de chegada; o título antigo sai com a tela dele. Um gesto que não move a câmera só suspende o foco,
+  que volta no fim do gesto. Movimento reduzido: sem transição.
+- **Desfoque**: 3 a 5 px, **calibrado em cada pouso**: a base vem da largura da tela (3 / 4 / 5 px) e a calibragem
+  soma ou tira até 1 px pela textura do fundo atrás do texto (energia de alta frequência: detalhe miúdo — janelas,
+  grades — pede mais; fundo liso pede menos e a cena fica mais reconhecível) e meio pixel no tema escuro. Máscara
+  elíptica ampla com bordas graduais, recortada ao palco (sem recorte retangular no canto do título).
+- **Véu leve**: da cor de fundo do tema, 0 quando todas as linhas já passam e no máximo **26% (claro) / 28%
+  (escuro)**, calibrado pelo quadro final do pouso (Leve) ou pelo próprio render (3D em alta).
+- **Halo junto das letras**: a linha que o véu leve não resolve ganha um contorno da cor do véu **por trás do traço**
+  e uma sombra curta, em quatro níveis (3 / 4 / 4,5 / 5 px de contorno). O alcance de cada nível foi **medido no
+  navegador**: com a cena trocada por um cinza uniforme e o halo em todas as linhas dos cinco setores e da Central, nos
+  dois temas, nas densidades 1 e 2 (computador) e 3 (iPhone), cada pixel do traço + faixa de 2 px — o mesmo
+  recorte da medida de contraste — dá a parte de halo nele. A calibragem combina esses quantis medidos com as amostras
+  do fundo de cada linha e escolhe o menor nível que dá o contraste. O modelo anterior não contava com o halo no
+  texto pequeno ("texto: 0") e compensava com reforço local denso. Na grade abaixo, das 66 linhas que pedem halo, 60
+  ficam no nível 1, 4 no 2 e 2 no 3 (nenhuma no 4).
+- **Reforço local pequeno**: só se, com o halo leve, ainda faltar contraste: uma correção de **no máximo 0,12** de alfa
+  a mais, numa única elipse larga e muito suave sob as linhas que pedem, dentro da máscara principal (funde-se nela;
+  nada com a forma da linha). Véu somado atrás de qualquer linha: no máximo 0,37 (≤ 0,40). Antes: reforço em 31 de 60
+  pousos, até 0,47 (0,62 somado, Financeiro no iPhone escuro), com manchas escuras visíveis atrás de "1 DE 5"
+  (Administrativo, escuro, 1024) e "4 DE 5" (Manutenções, escuro, 1440). Agora: em 12 de 60, no máximo 0,12, sem
+  mancha nesses recortes.
+- **Polaridade**: quando o fundo pede, o texto troca de polaridade (claro sobre véu escuro no tema claro; escuro sobre
+  véu claro no escuro). Fica a do tema, a não ser que a invertida resolva mais linhas ou poupe véu, reforço e halo de
+  verdade — p. ex. texto claro pequeno sobre a parede clara da Administração e da base da zeladora no tema escuro
+  (invertida em 17 dos 60 pousos; antes, 9).
+- **Contraste medido junto das letras** (traço + 2 px, com e sem a cor do texto, 5º percentil): título ≥ 3:1 e demais
+  linhas, inclusive descrição, valores e alertas, ≥ 4,5:1 em **todos os 60 pousos** da grade (5 setores × claro/escuro
+  × iPhone 390 e computador 820, 1024, 1280, 1440 e 1920 px), e também na densidade 2 (1280 px) e no 3D em alta
+  (Administração e Manutenções, escuro).
+- **Decisão — `backdrop-filter` também no Leve**, em vez de um quadro final já tratado (desfocado e com véu atrás do
+  texto, gerado no render): (1) um caminho só nos dois níveis — o 3D em alta não tem quadro pronto, e o mesmo código
+  calibra, posiciona e retira o efeito; (2) nenhum ativo a mais por tomada, tema e formato — o texto sobre a cena varia
+  com o dado, a largura e o texto ampliado, e um quadro tratado teria de supor onde ele fica (erraria quando o dado muda
+  ou quebra em mais linhas); (3) com a câmera parada a camada é composta uma vez e nada é redesenhado a cada quadro: o
+  custo é o de um filtro estático, não o de uma animação.
 - **Central**: números e valores inteiros sem reticências de 360 a 1440 px (cartões estreitos de 760–1000 px com
   número de ordem acima do nome e fonte ajustada; pendências quebram dentro do cartão; forma curta no celular
   estreito); uma informação de decisão por cartão; a faixa "Pede atenção" põe urgentes e vencidos primeiro e conta o

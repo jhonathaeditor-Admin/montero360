@@ -166,13 +166,16 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
   transition: opacity .25s ease, visibility 0s linear .25s; }
 /* acesa: só a opacidade entra (os valores calibrados já estão lá); recalibrações com o foco aceso esmaecem o véu e o
-   desfoque em vez de pular */
+   desfoque em vez de pular. Na saída, se o palco muda de pai no meio (troca de tela), o JS retoma a mesma curva de
+   .25 s de onde ela estava (central360.js: continuarSaida) */
 .palco-leitura[data-ativa="true"] { opacity: 1; visibility: visible; transition: opacity .25s ease, --leitura-cor .25s ease, --leitura-desfoque .25s ease; }
-/* reforço local: o mesmo véu, mais denso, só atrás de uma linha que o véu da elipse não deixa legível (o JS calibra) */
+/* reforço local: uma correção pequena de luminância (no máximo 12% a mais da cor do véu; o JS calibra) numa só elipse
+   larga sob as linhas que ainda pediam; cheia até 40% do raio e daí caindo devagar até a borda, dentro da máscara da
+   camada: imperceptível como forma */
 .leitura-reforco { position: absolute; pointer-events: none; --reforco-cor: color-mix(in srgb, var(--fundo) var(--reforco-veu, 0%), transparent);
   background: var(--reforco-cor);
-  -webkit-mask-image: radial-gradient(closest-side, #000 0, #000 50%, rgba(0, 0, 0, .62) 68%, rgba(0, 0, 0, .28) 84%, rgba(0, 0, 0, .08) 94%, transparent 100%);
-  mask-image: radial-gradient(closest-side, #000 0, #000 50%, rgba(0, 0, 0, .62) 68%, rgba(0, 0, 0, .28) 84%, rgba(0, 0, 0, .08) 94%, transparent 100%); }
+  -webkit-mask-image: radial-gradient(closest-side, #000 0, #000 40%, rgba(0, 0, 0, .84) 52%, rgba(0, 0, 0, .6) 64%, rgba(0, 0, 0, .36) 76%, rgba(0, 0, 0, .16) 88%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 0, #000 40%, rgba(0, 0, 0, .84) 52%, rgba(0, 0, 0, .6) 64%, rgba(0, 0, 0, .36) 76%, rgba(0, 0, 0, .16) 88%, transparent 100%); }
 /* Polaridade invertida (o JS escolhe pelo fundo do pouso): no tema claro, texto claro sobre um véu escuro leve; no
    escuro, texto escuro sobre véu claro. Evita lavar a cena com um véu forte quando o fundo é do mesmo lado do texto.
    Os atalhos (.chegada-acao) têm cor e fundo próprios e não mudam. */
@@ -182,8 +185,8 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .chegada[data-polaridade="invertida"], .central-titulo[data-polaridade="invertida"] { color: var(--leitura-texto-inv); --chegada-texto2: var(--leitura-texto2-inv); --chegada-verm: var(--leitura-verm-inv); }
 .central-titulo[data-polaridade="invertida"] :is(.sobre, .operacoes-rotulo) { color: var(--leitura-texto2-inv); }
 .palco-leitura[data-polaridade="invertida"] { --leitura-cor: color-mix(in srgb, var(--leitura-fundo-inv) var(--leitura-veu, 24%), transparent); }
-/* halo das letras: a cor do véu colada ao traço (1 e 3 px) e suave em volta (8 e 16 px) — legível sobre fundo misto sem
-   manchar a cena. Entra e sai com o foco (data-leitura="acesa" no texto, posto pelo JS junto com a camada): --halo e
+/* halo das letras: a cor do véu num contorno colado ao traço e numa sombra curta — legível sobre fundo misto sem manchar
+   a cena. Entra e sai com o foco (data-leitura="acesa" no texto, posto pelo JS junto com a camada): --halo e
    --halo-suave esmaecem de/para transparente em .25 s, e com eles o contorno e as sombras. */
 .chegada, .central-titulo { --halo: transparent; --halo-suave: transparent; }
 .chegada[data-leitura="acesa"], .central-titulo[data-leitura="acesa"] { --halo: color-mix(in srgb, var(--fundo) 90%, transparent); --halo-suave: color-mix(in srgb, var(--fundo) 50%, transparent); }
@@ -192,10 +195,14 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .chegada *, .central-titulo * { transition: color .25s ease; }
 /* durante a medição das cores (calibrarLeitura) nada transiciona: a cor lida é a do estado pedido */
 .leitura-medindo, .leitura-medindo * { transition: none !important; }
-/* na linha com halo, um contorno contínuo de ~1,5 px da cor do véu é pintado POR TRÁS das letras (paint-order), mais as
-   sombras suaves em volta; com o foco aceso, o texto secundário usa a cor principal (a hierarquia fica pelo tamanho) */
-.leitura-halo, .leitura-halo * { -webkit-text-stroke: 3px var(--halo); paint-order: stroke fill;
-  text-shadow: 0 0 2px var(--halo), 0 0 4px var(--halo), 0 0 8px var(--halo-suave), 0 0 14px var(--halo-suave); }
+/* na linha com halo, um contorno contínuo da cor do véu é pintado POR TRÁS das letras (paint-order), mais uma sombra
+   curta em volta. A largura vem do nível que o JS escolhe pela medida (data-halo: 1 a 4 → 3 / 4 / 4,5 / 5 px de
+   contorno, metade para fora do traço): só a linha que ainda pede ganha o contorno mais largo. Com o foco aceso, o
+   texto secundário usa a cor principal (a hierarquia fica pelo tamanho). */
+.leitura-halo { --halo-traco: 3px; }
+.leitura-halo[data-halo="2"] { --halo-traco: 4px; } .leitura-halo[data-halo="3"] { --halo-traco: 4.5px; } .leitura-halo[data-halo="4"] { --halo-traco: 5px; }
+.leitura-halo, .leitura-halo * { -webkit-text-stroke: var(--halo-traco, 3px) var(--halo); paint-order: stroke fill;
+  text-shadow: 0 0 2px var(--halo), 0 0 4px var(--halo), 0 0 7px var(--halo-suave); }
 [data-leitura="acesa"] :is(.leitura-halo, .leitura-halo *) { color: var(--leitura-halo-texto, var(--texto)) !important; }
 .chegada[data-polaridade="invertida"], .central-titulo[data-polaridade="invertida"] { --leitura-halo-texto: var(--leitura-texto-inv); }
 [data-leitura="acesa"] :is(.leitura-halo .verm, .leitura-halo.verm, .leitura-halo .verm b) { color: var(--chegada-verm) !important; }

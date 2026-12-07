@@ -1,6 +1,6 @@
 {
  "leve": {
-  "gerado_em": "2026-12-07T00:18:25.705Z",
+  "gerado_em": "2026-12-07T01:27:24.548Z",
   "claro": {
    "retrato": {
     "orbita": [
@@ -66,10 +66,6 @@
      59
     ],
     "tomadas": {
-     "chegada-administrativo-de-manutencoes": {
-      "final": 24278,
-      "video": 1638105
-     },
      "chegada-administrativo": {
       "final": 24278,
       "video": 695295
@@ -81,10 +77,6 @@
      "chegada-juridico": {
       "final": 54742,
       "video": 498540
-     },
-     "chegada-manutencoes-de-administrativo": {
-      "final": 28526,
-      "video": 1669171
      },
      "chegada-manutencoes": {
       "final": 28526,
@@ -182,6 +174,10 @@
       "final": 0,
       "video": 342259
      },
+     "chegada-administrativo-de-manutencoes": {
+      "final": 0,
+      "video": 1638105
+     },
      "chegada-manutencoes-de-00": {
       "final": 0,
       "video": 405156
@@ -229,6 +225,10 @@
      "chegada-manutencoes-de-55": {
       "final": 0,
       "video": 438549
+     },
+     "chegada-manutencoes-de-administrativo": {
+      "final": 0,
+      "video": 1669171
      }
     },
     "poses": {
@@ -460,10 +460,6 @@
      59
     ],
     "tomadas": {
-     "chegada-administrativo-de-manutencoes": {
-      "final": 30782,
-      "video": 3910590
-     },
      "chegada-administrativo": {
       "final": 30782,
       "video": 1915583
@@ -475,10 +471,6 @@
      "chegada-juridico": {
       "final": 86860,
       "video": 815603
-     },
-     "chegada-manutencoes-de-administrativo": {
-      "final": 44478,
-      "video": 4038841
      },
      "chegada-manutencoes": {
       "final": 44478,
@@ -576,6 +568,10 @@
       "final": 0,
       "video": 534711
      },
+     "chegada-administrativo-de-manutencoes": {
+      "final": 0,
+      "video": 3910590
+     },
      "chegada-manutencoes-de-00": {
       "final": 0,
       "video": 579913
@@ -623,6 +619,10 @@
      "chegada-manutencoes-de-55": {
       "final": 0,
       "video": 651973
+     },
+     "chegada-manutencoes-de-administrativo": {
+      "final": 0,
+      "video": 4038841
      }
     },
     "poses": {
@@ -856,10 +856,6 @@
      59
     ],
     "tomadas": {
-     "chegada-administrativo-de-manutencoes": {
-      "final": 26308,
-      "video": 1298551
-     },
      "chegada-administrativo": {
       "final": 26308,
       "video": 638483
@@ -871,10 +867,6 @@
      "chegada-juridico": {
       "final": 31722,
       "video": 397643
-     },
-     "chegada-manutencoes-de-administrativo": {
-      "final": 25670,
-      "video": 1307860
      },
      "chegada-manutencoes": {
       "final": 25670,
@@ -972,6 +964,10 @@
       "final": 0,
       "video": 272168
      },
+     "chegada-administrativo-de-manutencoes": {
+      "final": 0,
+      "video": 1298551
+     },
      "chegada-manutencoes-de-00": {
       "final": 0,
       "video": 284737
@@ -1019,6 +1015,10 @@
      "chegada-manutencoes-de-55": {
       "final": 0,
       "video": 311437
+     },
+     "chegada-manutencoes-de-administrativo": {
+      "final": 0,
+      "video": 1307860
      }
     },
     "poses": {
@@ -1250,10 +1250,6 @@
      59
     ],
     "tomadas": {
-     "chegada-administrativo-de-manutencoes": {
-      "final": 33668,
-      "video": 2925635
-     },
      "chegada-administrativo": {
       "final": 33668,
       "video": 1397504
@@ -1265,10 +1261,6 @@
      "chegada-juridico": {
       "final": 60388,
       "video": 799150
-     },
-     "chegada-manutencoes-de-administrativo": {
-      "final": 42522,
-      "video": 2922129
      },
      "chegada-manutencoes": {
       "final": 42522,
@@ -1366,6 +1358,10 @@
       "final": 0,
       "video": 420272
      },
+     "chegada-administrativo-de-manutencoes": {
+      "final": 0,
+      "video": 2925635
+     },
      "chegada-manutencoes-de-00": {
       "final": 0,
       "video": 449034
@@ -1413,6 +1409,10 @@
      "chegada-manutencoes-de-55": {
       "final": 0,
       "video": 499608
+     },
+     "chegada-manutencoes-de-administrativo": {
+      "final": 0,
+      "video": 2922129
      }
     },
     "poses": {
@@ -1584,13 +1584,13 @@
   "inicial": 63176
  },
  "alta": {
-  "bytes": 4554598,
-  "bytes_celular": 2061956,
+  "bytes": 4557270,
+  "bytes_celular": 2064628,
   "bytes_estudio": 14150,
-  "gerado_em": "2026-12-07T00:06:39.257Z",
+  "gerado_em": "2026-12-07T01:21:04.304Z",
   "id": "6f376b591ec2",
   "partes": {
-   "pacote": 842345,
+   "pacote": 845017,
    "dados": 264234,
    "texturas": 3441476,
    "texturas_celular": 948834,
@@ -1598,16 +1598,16 @@
   },
   "arquivos": {
    "principal": [
-    "pedaco-ZG3FLEHA.js",
+    "pedaco-RK4AW2HY.js",
     "pedaco-4MCA7UIG.js",
     "pedaco-JMXRY5WA.js",
-    "pedaco-JCZ6MCKX.js",
+    "pedaco-YKZAUQTA.js",
     "visor3d.min.js"
    ],
-   "motor": "pedaco-ZG3FLEHA.js",
+   "motor": "pedaco-RK4AW2HY.js",
    "estudio": [
-    "pedaco-OGIWGC7H.js",
-    "pedaco-TSXYXOQH.js"
+    "pedaco-4VZPPGUK.js",
+    "pedaco-6PXQOV6X.js"
    ],
    "texturas_pre_assadas": true
   }

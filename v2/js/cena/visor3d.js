@@ -901,15 +901,48 @@ export async function criarVisor(container, o = {}) {
     // a moldura (unidade + vizinhos) cabe na área livre inteira, por menor que ela seja: a câmera se afasta em vez de
     // deixar a unidade passar para baixo da ficha (o app nunca estende a área livre sobre a ficha)
     const fx = L ? lim((L.x1 - L.x0) * 0.92, 0.02, 1) : ret ? 0.9 : 0.5, fy = L ? lim((L.y1 - L.y0) * 0.92, 0.02, 1) : ret ? 0.44 : 0.5;
-    const D = Math.max(larg / (fx * 2 * tg * asp), alt / (fy * 2 * tg), 9);
+    let D = Math.max(larg / (fx * 2 * tg * asp), alt / (fy * 2 * tg), 9), fovU = fov;
+    // a câmera fica DENTRO do lote (a 1,5 m dos muros): nas unidades voltadas para as ruas ou divisas, afastar ao
+    // longo da normal a levaria para trás do muro, que esconderia os pavimentos de baixo. Nesse caso ela para antes do
+    // muro e a lente abre o necessário para a mesma moldura (até 72°).
+    const Dmax = alcanceNoLote(C, N, 1.5);
+    if (D > Dmax && Dmax > 4) {
+      D = Dmax;
+      const precisa = Math.max(larg / (fx * 2 * asp), alt / (fy * 2)) / D;
+      fovU = Math.min(72, THREE.MathUtils.radToDeg(2 * Math.atan(precisa)));
+    }
     const relevo = s.modelo.relevo ?? (() => 0);
     const pos = C.clone().addScaledVector(N, D);
     pos.y = Math.max(C.y, relevo(pos.x, pos.z) + 2.2);
     const vista = poseDaTomada(`juridico-B${u.bloco}-${u.face}`, 1, s.formato, asp);
     // retrato: metade de cima (a ficha cobre a de baixo); paisagem: à esquerda e acima (a ficha fica à direita)
     const cx = L ? (L.x0 + L.x1) / 2 : ret ? 0.5 : 0.36, cy = L ? (L.y0 + L.y1) / 2 : ret ? 0.27 : 0.4;
-    return { fov, pos: pos.toArray(), alvo: C.toArray(), desvio: [0.5 - cx, 0.5 - cy], perto: 0.5, longe: 2500, exposicao: 1, vinheta: 0.08,
+    return { fov: fovU, pos: pos.toArray(), alvo: C.toArray(), desvio: [0.5 - cx, 0.5 - cy], perto: 0.5, longe: 2500, exposicao: 1, vinheta: 0.08,
       ocultar: vista.ocultar, sombra: vista.sombra };
+  }
+  /** Quanto se pode andar de C na direção horizontal N sem sair do lote (polígono da F01, recuado `folga` m). */
+  function alcanceNoLote(C, N, folga) {
+    const pol = dados.lote?.poligono;
+    if (!pol?.length) return Infinity;
+    const dentro = (x, z) => {
+      let ok = false;
+      for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) {
+        const [xi, zi] = pol[i], [xj, zj] = pol[j];
+        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) ok = !ok;
+      }
+      if (!ok) return false;
+      for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) { // distância às bordas ≥ folga
+        const [ax, az] = pol[j], [bx, bz] = pol[i], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+        const t = lim(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
+        if (Math.hypot(x - (ax + t * dx), z - (az + t * dz)) < folga) return false;
+      }
+      return true;
+    };
+    if (!dentro(C.x + N.x * 0.5, C.z + N.z * 0.5)) return Infinity; // unidade fora do polígono (dado incompleto): não limita
+    let a = 0.5, b = 400;
+    if (dentro(C.x + N.x * b, C.z + N.z * b)) return Infinity;
+    for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (dentro(C.x + N.x * m, C.z + N.z * m)) a = m; else b = m; }
+    return a;
   }
   const vistaAtual = () => {
     const b = s.base.tipo === 'fixa' ? s.base.origem ?? {} : s.base;

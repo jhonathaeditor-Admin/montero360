@@ -189,14 +189,26 @@ function fundoDaFileira(f, obstaculos, lote) {
   return ao ? (meio < 44 ? -1 : 1) : (meio < -60 ? -1 : 1);
 }
 
+const TERCAS = 0.02, TELHA = 0.1; // m: a face de baixo das terças e o topo da telha, em relação ao plano da cobertura
+/** Plano y = a·x + b·z + c pelos três primeiros cantos (planta `pol`, alturas `ys`): o plano da cobertura num trecho. */
+function planoPor(pol, ys) {
+  const [[x0, z0], [x1, z1], [x2, z2]] = pol, det = (x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0);
+  const a = ((ys[1] - ys[0]) * (z2 - z0) - (ys[2] - ys[0]) * (z1 - z0)) / det, b = ((x1 - x0) * (ys[2] - ys[0]) - (x2 - x0) * (ys[1] - ys[0])) / det;
+  return [a, b, ys[0] - a * x0 - b * z0];
+}
+
 /**
- * Oclusores da cena: [{ tipo: 'torre' | 'cobertura' | 'pilar', bloco?, id?, pol: [[x, z], …] (mundo), y0, y1, caixa }].
+ * Oclusores da cena: [{ tipo: 'torre' | 'cobertura' | 'pilar' | 'muro', bloco?, id?, pol: [[x, z], …] (mundo), y0, y1,
+ * caixa }].
  * Torre: o contorno da torre (o mesmo das faces das unidades) do térreo até a platibanda. Cobertura das vagas: o plano
  * de cada fileira (altura livre nos pilares, caimento de 5 % para a pista, beiral) em trechos de até 2,5 m × meia
- * profundidade, da face de baixo das terças ao topo da telha. Pilares da cobertura: prismas finos (10 × 10 cm) nas
- * MESMAS posições de modelo/garagens.mjs (um a cada módulo, a 0,15 m do fundo da fileira, do piso ao topo da viga;
+ * profundidade, da face de baixo das terças ao topo da telha (a faixa y0–y1 do trecho inteiro; `plano`: o plano da
+ * cobertura no trecho, para a conta exata de onde ela esconde um pilar). Pilares da cobertura: prismas finos
+ * (10 × 10 cm) nas MESMAS posições de modelo/garagens.mjs (um a cada módulo, a 0,15 m do fundo da fileira, do piso ao topo da viga;
  * o pilar compartilhado por duas fileiras entra uma vez só) — com a câmera baixa, eles ficam na frente da unidade
- * (recortarFaces não recorta por eles: aponta os que ficam na frente, para a máscara da seleção).
+ * (recortarFaces não recorta por eles: aponta os que ficam na frente, para a máscara da seleção). Muros (divisa e
+ * frontal, pelas linhas da F01): prismas de 15 cm do chão ao topo, que só contam para saber se um pilar fica à vista
+ * (atrás do muro, ele não mascara nada); a unidade não é recortada por eles.
  */
 export function oclusoresDaCena(dados) {
   const lista = [], pilares = new Map();
@@ -207,9 +219,9 @@ export function oclusoresDaCena(dados) {
     const y0 = baseDaTorre(t), y1 = y0 + (tipo.niveis?.topo_platibanda ?? 22.9);
     lista.push({ tipo: 'torre', bloco: t.bloco, id: t.id, pol, y0, y1, caixa: caixaPlanta(pol) });
   }
+  const relevo = relevoDe(dados.niveis, dados.sistema?.cota_referencia ?? COTA_REF);
   const par = dados.cobertura_vagas?.existe ? dados.cobertura_vagas.parametros : null;
   if (par && dados.fileiras?.length) {
-    const relevo = relevoDe(dados.niveis, dados.sistema?.cota_referencia ?? COTA_REF);
     const lote = dados.lote?.poligono ?? [];
     const obst = [...(dados.torres ?? []).map((t) => retangulo(t.x, t.z, t.lx, t.lz)), ...(dados.areas ?? []).filter((a) => a.tipo !== 'lazer').map((a) => retangulo(a.x, a.z, a.lx, a.lz)),
       ...dados.fileiras.map((f) => [[f.x0, f.z0], [f.x1, f.z0], [f.x1, f.z1], [f.x0, f.z1]])];
@@ -231,7 +243,7 @@ export function oclusoresDaCena(dados) {
         for (const [d0, d1] of [[da, dm], [dm, db]]) {
           const pol = [P(u0, d0), P(u1, d0), P(u1, d1), P(u0, d1)];
           const ys = [plano(u0, d0), plano(u1, d0), plano(u1, d1), plano(u0, d1)];
-          lista.push({ tipo: 'cobertura', id: f.id, pol, y0: Math.min(...ys) - 0.02, y1: Math.max(...ys) + 0.1, caixa: caixaPlanta(pol) });
+          lista.push({ tipo: 'cobertura', id: f.id, pol, y0: Math.min(...ys) - TERCAS, y1: Math.max(...ys) + TELHA, plano: planoPor(pol, ys), caixa: caixaPlanta(pol) });
         }
       }
       // pilares (a mesma conta de montarGaragens): s nas divisões do módulo, a 6 cm das pontas da fileira
@@ -242,6 +254,22 @@ export function oclusoresDaCena(dados) {
         if (pilares.has(chave)) continue;
         const pol = retangulo(px, pz, 0.1, 0.1);
         pilares.set(chave, { tipo: 'pilar', id: `${f.id}-V${String(i + 1).padStart(2, '0')}`, pol, y0: relevo(px, pz) - 0.1, y1: plano(s, 0), caixa: caixaPlanta(pol) });
+      }
+    }
+  }
+  // muros (as linhas da F01, como em modelo/acessos.mjs): prismas de 15 cm em trechos de até 3 m, do chão ao topo. O
+  // topo sai do chão por dentro do lote (grama ou passeio: 12 a 15 cm acima do relevo das vias, modelo/chao.mjs DESNIVEL)
+  for (const e of (dados.implantacao?.elementos ?? []).filter((x) => (x.classe === 'muro_divisa' || x.classe === 'muro_frontal') && x.linha)) {
+    const altura = e.altura ?? (e.classe === 'muro_frontal' ? dados.muros?.frontal?.altura : dados.muros?.divisa?.altura) ?? 2, m = (e.espessura ?? 0.15) / 2;
+    for (let i = 0; i + 1 < e.linha.length; i++) {
+      const [a, b] = [e.linha[i], e.linha[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 0.05) continue;
+      const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = Math.max(1, Math.ceil(L / 3));
+      const P = (s, o) => [a[0] + u[0] * s - u[1] * o, a[1] + u[1] * s + u[0] * o];
+      for (let k = 0; k < n; k++) {
+        const s0 = (L * k) / n, s1 = (L * (k + 1)) / n, pol = [P(s0, -m), P(s1, -m), P(s1, m), P(s0, m)];
+        const ys = pol.map((q) => relevo(...q));
+        lista.push({ tipo: 'muro', id: e.id, pol, y0: Math.min(...ys) - 0.1, y1: Math.max(...ys) + 0.12 + altura, caixa: caixaPlanta(pol) });
       }
     }
   }
@@ -285,7 +313,7 @@ function trechosDentro(a, b, pol) {
  * câmera → (Q, v) atravessa o prisma para v em [vmin, vmax]. Para cada trecho [ta, tb] (distância em planta) do
  * segmento C → Q dentro do prisma: v = hc + (y − hc)·D/t, monótono em t, então os extremos saem das pontas do trecho.
  */
-function escondidoNoPrumo(C, hc, Q, oclusores) {
+function escondidoNoPrumo(C, hc, Q, oclusores, exato = false) {
   const D = Math.hypot(Q[0] - C[0], Q[1] - C[1]), out = [];
   if (D < 1e-6) return out;
   for (const o of oclusores) {
@@ -294,7 +322,13 @@ function escondidoNoPrumo(C, hc, Q, oclusores) {
       const ta = τa * D, tb = Math.min(τb * D, D - 0.01);
       if (tb <= ta) continue;
       const g = (t, y) => hc + ((y - hc) * D) / t;
-      out.push({ v0: Math.min(g(ta, o.y0), g(tb, o.y0)), v1: Math.max(g(ta, o.y1), g(tb, o.y1)), tipo: o.tipo });
+      if (exato && o.plano) {
+        // a cobertura pelo plano dela (e não pela faixa do trecho inteiro): a altura muda ao longo do raio, linear em t,
+        // e v continua monótono em t — os extremos saem das pontas do trecho
+        const y = (t) => o.plano[0] * (C[0] + ((Q[0] - C[0]) * t) / D) + o.plano[1] * (C[1] + ((Q[1] - C[1]) * t) / D) + o.plano[2];
+        const ya = y(ta), yb = y(tb);
+        out.push({ v0: Math.min(g(ta, ya - TERCAS), g(tb, yb - TERCAS)), v1: Math.max(g(ta, ya + TELHA), g(tb, yb + TELHA)), tipo: o.tipo });
+      } else out.push({ v0: Math.min(g(ta, o.y0), g(tb, o.y0)), v1: Math.max(g(ta, o.y1), g(tb, o.y1)), tipo: o.tipo });
     }
   }
   return out;
@@ -330,13 +364,16 @@ export function separarPilares(lista) {
   return { pecas, pilares };
 }
 /**
- * Trechos à vista, de C (planta) na altura hc, de um pilar: o eixo dele menos o que os blocos e as coberturas
- * escondem (visto de cima, o próprio telhado esconde o pilar inteiro). Um PontosDePilar por trecho.
+ * Trechos à vista, de C (planta) na altura hc, de um pilar: o eixo dele menos o que os blocos, as coberturas e os
+ * muros escondem (visto de cima, o próprio telhado esconde o pilar inteiro; da rua, o muro esconde a parte de baixo).
+ * As coberturas entram pelo plano de cada trecho: o pilar fica à vista até a face de baixo do telhado que ele sustenta
+ * (a faixa do trecho inteiro, que serve ao recorte da unidade, desce até o lado baixo do caimento e cortaria o topo do
+ * pilar). Um PontosDePilar por trecho.
  */
 function trechosDoPilar(o, C, hc, oclusores) {
   const Q = [(o.caixa.x0 + o.caixa.x1) / 2, (o.caixa.z0 + o.caixa.z1) / 2];
   const naFrente = oclusores.filter((p) => p.tipo !== 'pilar' && segmentoNaCaixa(C, Q, p.caixa));
-  return faixasVisiveis(o.y0, o.y1, escondidoNoPrumo(C, hc, Q, naFrente)).filter(([a, b]) => b - a > 0.02)
+  return faixasVisiveis(o.y0, o.y1, escondidoNoPrumo(C, hc, Q, naFrente, true)).filter(([a, b]) => b - a > 0.02)
     .map(([a, b]) => PontosDePilar.from([...o.pol.map(([x, z]) => [x, a, z]), ...o.pol.map(([x, z]) => [x, b, z])]));
 }
 /** O segmento a → b (planta) passa pela caixa { x0, x1, z0, z1 }? (recorte de Liang–Barsky) */
@@ -357,11 +394,13 @@ function segmentoNaCaixa(a, b, c) {
  * vistas de `cam` (mundo): `oclusores` de oclusoresDaCena (os já escondidos pela tomada ficam de fora antes). Para cada
  * prumo da face, o trecho escondido é exato; entre prumos críticos (as projeções, a partir da câmera, dos vértices dos
  * prismas sobre a linha da face) a borda do trecho visível é reta, então os pedaços também saem exatos.
- * Recortam os blocos e as coberturas das vagas; os pilares das coberturas não (a parte à vista continua uma peça só):
- * os que ficam na frente da unidade — entre a câmera e a face, na altura dos raios até ela, e à vista (não escondidos
- * pelo próprio telhado) — vêm no FIM de `pecas`, um PontosDePilar por trecho à vista (separarPilares os separa).
+ * Recortam os blocos e as coberturas das vagas; os pilares das coberturas não (a parte à vista continua uma peça só),
+ * nem os muros: os pilares que ficam na frente da unidade — entre a câmera e a face, na altura dos raios até ela, e à
+ * vista (não escondidos pelo próprio telhado nem por um muro) — vêm no FIM de `pecas`, um PontosDePilar por trecho à
+ * vista (separarPilares os separa).
  * Devolve { pecas: [[[x, y, z], …], …] (mundo), area: { total, visivel, escondida: { torre, cobertura } } } (m²).
  */
+const PILAR_BORDA = 0.6;
 export function recortarFaces(faces, cam, oclusores) {
   const C = [cam[0], cam[2]], hc = cam[1];
   const pecas = [], area = { total: 0, visivel: 0, escondida: { torre: 0, cobertura: 0 } };
@@ -375,12 +414,16 @@ export function recortarFaces(faces, cam, oclusores) {
     const Ao = [A[0] + nx * AFASTAR, A[1] + nz * AFASTAR], Bo = [B[0] + nx * AFASTAR, B[1] + nz * AFASTAR];
     // só os prismas que cruzam o triângulo câmera–face (em planta) na altura dos raios até a face
     const tri = [C, Ao, Bo];
-    const cx0 = Math.min(C[0], Ao[0], Bo[0]), cx1 = Math.max(C[0], Ao[0], Bo[0]), cz0 = Math.min(C[1], Ao[1], Bo[1]), cz1 = Math.max(C[1], Ao[1], Bo[1]);
+    // para os pilares, o triângulo vai PILAR_BORDA m além de cada ponta da face: o brilho e a beirada de fora do filete
+    // passam alguns px da silhueta, e um pilar logo ao lado dela (na frente) também precisa ficar fora da seleção
+    const ex = (Bo[0] - Ao[0]) / L, ez = (Bo[1] - Ao[1]) / L;
+    const triP = [C, [Ao[0] - ex * PILAR_BORDA, Ao[1] - ez * PILAR_BORDA], [Bo[0] + ex * PILAR_BORDA, Bo[1] + ez * PILAR_BORDA]];
+    const cx0 = Math.min(C[0], triP[1][0], triP[2][0]), cx1 = Math.max(C[0], triP[1][0], triP[2][0]), cz0 = Math.min(C[1], triP[1][1], triP[2][1]), cz1 = Math.max(C[1], triP[1][1], triP[2][1]);
     const dA = Math.hypot(Ao[0] - C[0], Ao[1] - C[1]), dB = Math.hypot(Bo[0] - C[0], Bo[1] - C[1]);
     const Dmin = Math.min(dA, dB) * 0.98, Dmax = Math.max(dA, dB);
     const perto = (oclusores ?? []).filter((o) => {
       if (o.caixa.x1 < cx0 || o.caixa.x0 > cx1 || o.caixa.z1 < cz0 || o.caixa.z0 > cz1) return false;
-      if (!cruzaTriangulo(tri, o.pol)) return false;
+      if (o.tipo === 'muro' || !cruzaTriangulo(o.tipo === 'pilar' ? triP : tri, o.pol)) return false; // os muros não recortam a unidade
       // altura dos raios na distância do prisma: hc + (y − hc)·t/D, extremos nas combinações dos extremos
       let tmin = Infinity, tmax = 0;
       for (const V of o.pol) { const t = Math.hypot(V[0] - C[0], V[1] - C[1]); tmin = Math.min(tmin, t); tmax = Math.max(tmax, t); }
@@ -446,12 +489,12 @@ export function recortarFaces(faces, cam, oclusores) {
 
 /**
  * O ponto `p` (mundo), na parede de normal `normal`, está à vista de `cam`? (mesmo teste de recortarFaces: blocos e
- * coberturas escondem; os pilares das coberturas não — tocar um pilar fino na frente da unidade ainda a escolhe, como a
- * região tocável do modo leve)
+ * coberturas escondem; os pilares das coberturas e os muros não — tocar um pilar fino na frente da unidade ainda a
+ * escolhe, como a região tocável do modo leve)
  */
 export function pontoVisivel(p, normal, cam, oclusores) {
   const Q = [p[0] + normal[0] * AFASTAR, p[2] + normal[2] * AFASTAR];
-  const esc = escondidoNoPrumo([cam[0], cam[2]], cam[1], Q, (oclusores ?? []).filter((o) => o.tipo !== 'pilar'));
+  const esc = escondidoNoPrumo([cam[0], cam[2]], cam[1], Q, (oclusores ?? []).filter((o) => o.tipo !== 'pilar' && o.tipo !== 'muro'));
   return !esc.some((e) => p[1] >= e.v0 && p[1] <= e.v1);
 }
 

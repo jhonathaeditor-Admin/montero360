@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { regioesDasUnidades, localizar, paraMundo, facesLocais, regioesLocais, arestas, voltadaPara, facesVisiveis, contornoDaUniao, contornosDaUniao,
-  areaPoligono, oclusoresDaCena, recortarFaces, pontoVisivel, baseDaTorre } from '../../v2/js/cena/unidades.mjs';
+import { regioesDasUnidades, localizar, paraMundo, facesLocais, regioesLocais, arestas, voltadaPara, facesVisiveis, contornoDaUniao,
+  areaPoligono, oclusoresDaCena, recortarFaces, separarPilares, pontoVisivel, baseDaTorre } from '../../v2/js/cena/unidades.mjs';
 import { projetor } from '../../v2/js/cena/projecao.mjs';
 import * as THREE from 'three';
 import { montarGaragens } from '../../v2/js/cena/modelo/garagens.mjs';
@@ -180,20 +180,6 @@ test('contorno da união: trechos contíguos viram um polígono só; peças solt
   const d = contornoDaUniao([[[0, 0], [100, 0], [100, 20], [0, 20]], [[0, 80], [100, 80], [100, 100], [0, 100]], [[0, 0], [20, 0], [20, 100], [0, 100]], [[80, 0], [100, 0], [100, 100], [80, 100]]]);
   assert.ok(Math.abs(Math.abs(areaPoligono(d)) - 100 * 100) < 100 * 100 * 0.03, 'externo');
   assert.equal(contornoDaUniao([]), null);
-  // todas as peças (contornosDaUniao): da maior para a menor, cada uma horária e começando no topo; o furo não entra
-  // e a fresta mínima (abaixo de `minimo` da maior) também não
-  const pecas = contornosDaUniao([[[0, 0], [40, 0], [40, 60], [0, 60]], [[48, 0], [100, 0], [100, 60], [48, 60]], [[200, 0], [201.5, 0], [201.5, 3], [200, 3]]]);
-  assert.equal(pecas.length, 2, JSON.stringify(pecas));
-  assert.ok(Math.abs(areaPoligono(pecas[0])) > Math.abs(areaPoligono(pecas[1])), 'da maior para a menor');
-  assert.ok(pecas.every((c) => areaPoligono(c) > 0 && c[0][1] <= Math.min(...c.map((q) => q[1])) + 1e-9), 'horárias, a partir do topo');
-  assert.ok(pecas[0].every(([x]) => x >= 47) && pecas[1].every(([x]) => x <= 41), 'a fresta entre as peças fica vazia');
-  assert.equal(contornosDaUniao([[[0, 0], [100, 0], [100, 20], [0, 20]], [[0, 80], [100, 80], [100, 100], [0, 100]], [[0, 0], [20, 0], [20, 100], [0, 100]], [[80, 0], [100, 0], [100, 100], [80, 100]]]).length, 1, 'anel: um contorno, sem o furo');
-  assert.deepEqual(contornosDaUniao([]), []);
-  // com `fresta`: só as peças lado a lado (o vão de um pilar); a faixa solta mais abaixo fica de fora
-  const cortada = [[[0, 0], [40, 0], [40, 60], [0, 60]], [[48, 0], [100, 0], [100, 60], [48, 60]], [[0, 90], [100, 90], [100, 96], [0, 96]]];
-  assert.equal(contornosDaUniao(cortada).length, 3);
-  assert.equal(contornosDaUniao(cortada, { fresta: 12 }).length, 2);
-  assert.equal(contornosDaUniao(cortada, { fresta: 4 }).length, 1, 'vão maior que a fresta: uma peça só');
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -205,7 +191,8 @@ const recorte = (id, formato = 'paisagem') => {
   const u = r[id], pose = manifesto.leve.claro[formato].poses[`juridico-ir-B${u.bloco}-${u.face}`];
   // como na tomada do Jurídico: os outros blocos ficam escondidos
   const oc = oclusores.filter((o) => o.tipo !== 'torre' || o.bloco === u.bloco);
-  return { u, pose, ...recortarFaces(facesVisiveis(u, pose.pos), pose.pos, oc), oc };
+  const { pecas, area } = recortarFaces(facesVisiveis(u, pose.pos), pose.pos, oc);
+  return { u, pose, ...separarPilares(pecas), area, oc };
 };
 
 test('oclusores: o volume dos quatro blocos, as coberturas das vagas (na altura da telha) e os pilares delas', () => {
@@ -313,81 +300,149 @@ test('pilares: um prisma de 10 × 10 cm por pilar de modelo/garagens.mjs, na mes
   assert.ok(Math.abs(m.geometry.boundingBox.max.y - Math.max(...pilares.map((o) => o.y1))) < 0.05);
 });
 
+/** Envoltória convexa (a mesma conta da máscara de juridico360.js: o pilar na tela). */
+function envoltoria(pts) {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], hi = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.reverse()) { while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
+  return [...lo.slice(0, -1), ...hi.slice(0, -1)];
+}
+const dentro = ([x, y], pol) => {
+  let d = false;
+  for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) if ((pol[i][1] > y) !== (pol[j][1] > y) && x < ((pol[j][0] - pol[i][0]) * (y - pol[i][1])) / (pol[j][1] - pol[i][1]) + pol[i][0]) d = !d;
+  return d;
+};
+
 /**
- * Silhueta de `u` vista de `pose` com e sem os pilares, em px (1440 de largura). Devolve as peças, as áreas e os
- * pilares que ficam NA FRENTE da parte à vista (o centro do pilar, na altura do meio da unidade na tela, cai dentro
- * da silhueta calculada sem os pilares).
+ * Silhueta de `u` vista de `pose`, em px (1440 de largura), como em juridico360.js: as peças de recortarFaces
+ * projetadas, separadas dos pilares (a marca sobrevive à projeção), UM contorno e a máscara dos pilares (a envoltória
+ * de cada um na tela). Devolve também o recorte sem os pilares (as peças devem ser as mesmas) e os pilares NA FRENTE da
+ * parte à vista: amostras do eixo do pilar que caem dentro do contorno, com a largura do pilar na tela nessa altura.
  */
-function silhuetaComPilares(u, pose, oc) {
+function silhuetaEPilares(u, pose, oc) {
   const W = 1440, pr = projetor(pose, pose.aspecto), tela = (p) => { const [x, y] = pr(p); return [x * W, (y * W) / pose.aspecto]; };
   const faces = facesVisiveis(u, pose.pos);
   const com = recortarFaces(faces, pose.pos, oc), sem = recortarFaces(faces, pose.pos, oc.filter((o) => o.tipo !== 'pilar'));
-  // como em juridico360.js: peças lado a lado, com a fresta de até 8 % da largura da unidade na tela
-  const xs = faces.flatMap((f) => f.quad.map((q) => tela(q)[0])), fresta = Math.max(4, 0.08 * (Math.max(...xs) - Math.min(...xs)));
-  const pecas = contornosDaUniao(com.pecas.map((q) => q.map(tela)), { minimo: 0.03, fresta });
-  const semPilar = contornosDaUniao(sem.pecas.map((q) => q.map(tela)), { minimo: 0.03, fresta });
-  const dentro = ([x, y], pol) => {
-    let d = false;
-    for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) if ((pol[i][1] > y) !== (pol[j][1] > y) && x < ((pol[j][0] - pol[i][0]) * (y - pol[i][1])) / (pol[j][1] - pol[i][1]) + pol[i][0]) d = !d;
-    return d;
-  };
-  const naSilhueta = (q, lista) => lista.some((c) => dentro(q, c));
-  // pilares na frente: amostra o eixo do pilar na tela; fica a altura em que ele passa no meio da parte à vista
+  const mundo = separarPilares(com.pecas), naTela = separarPilares(com.pecas.map((q) => q.map(tela)));
+  const contorno = contornoDaUniao(naTela.pecas), mascaras = naTela.pilares.map(envoltoria);
   const naFrente = [];
   for (const o of oc.filter((x) => x.tipo === 'pilar')) {
-    const [x, z] = centroDe(o);
+    const [x, z] = centroDe(o), amostras = [];
     if (Math.hypot(x - pose.pos[0], z - pose.pos[2]) > Math.hypot(u.centro[0] - pose.pos[0], u.centro[2] - pose.pos[2])) continue;
-    for (let k = 1; k < 20; k++) {
-      const y = o.y0 + ((o.y1 - o.y0) * k) / 20, q = tela([x, y, z]);
-      if (!naSilhueta(q, semPilar)) continue;
-      // o pilar na tela nessa altura: da quina mais à esquerda à mais à direita
-      const xs = o.pol.map(([px, pz]) => tela([px, y, pz])[0]);
-      naFrente.push({ id: o.id, q, x0: Math.min(...xs), x1: Math.max(...xs) });
-      break;
+    for (let k = 1; k < 40; k++) {
+      const y = o.y0 + ((o.y1 - o.y0) * k) / 40, q = tela([x, y, z]);
+      if (!contorno || !dentro(q, contorno)) continue;
+      const xs = o.pol.map(([px, pz]) => tela([px, y, pz])[0]); // o pilar na tela nessa altura: da quina mais à esquerda à mais à direita
+      amostras.push({ q, x0: Math.min(...xs), x1: Math.max(...xs) });
     }
+    if (amostras.length) naFrente.push({ id: o.id, amostras });
   }
-  return { pecas, semPilar, area: com.area, naFrente, naSilhueta, todas: contornosDaUniao(com.pecas.map((q) => q.map(tela)), { minimo: 0.03 }) };
+  return { com, sem, mundo, naTela, contorno, mascaras, naFrente, mascarado: (q) => mascaras.some((m) => dentro(q, m)) };
+}
+/** Confere a máscara: o eixo de cada pilar na frente fica mascarado; logo ao lado dele, a unidade continua marcada. */
+function conferirMascara(nome, { naFrente, mascarado, contorno }) {
+  for (const p of naFrente) for (const a of p.amostras) {
+    assert.ok(mascarado(a.q), `${nome}: ${p.id} — o eixo do pilar (${a.q.map((v) => v.toFixed(1))}) fica fora da máscara`);
+    assert.ok([a.x0 - 2, a.x1 + 2].some((x) => dentro([x, a.q[1]], contorno) && !mascarado([x, a.q[1]])), `${nome}: ${p.id} — ao lado do pilar a unidade continua marcada`);
+  }
 }
 
-test('oclusão pelos pilares (3D em alta, câmera à altura do 1º pavimento): o pilar na frente corta a silhueta de B3-104, que não passa por cima dele', () => {
+test('pilares na frente da unidade (3D em alta, câmera à altura do 1º pavimento, B3-104): não recortam — uma peça só — e mascaram a seleção', () => {
   const u = r['B3-104'];
   const oc = oclusores.filter((o) => o.tipo !== 'torre' || o.bloco === 3);
   for (const dist of [16, 20]) {
     // como no 3D em alta: a câmera de frente para a unidade, na altura do meio dela (por baixo da telha)
     const cam = [u.centro[0] + u.normal[0] * dist, u.centro[1], u.centro[2] + u.normal[2] * dist];
     const pose = { pos: cam, alvo: u.centro, fov: 50, desvio: [0, 0], aspecto: 1.6 };
-    const { pecas, semPilar, area, naFrente, naSilhueta } = silhuetaComPilares(u, pose, oc);
-    assert.ok(area.escondida.pilar > 0.3, `${dist} m: área atrás dos pilares ${area.escondida.pilar.toFixed(2)} m²`);
-    assert.equal(semPilar.length, 1, `${dist} m: sem os pilares, uma peça (o filete passaria por cima deles)`);
-    assert.ok(naFrente.length >= 2, `${dist} m: pilares na frente da unidade: ${naFrente.map((p) => p.id)}`);
-    assert.equal(pecas.length, naFrente.length + 1, `${dist} m: cada pilar corta a parte à vista de cima a baixo`);
-    for (const p of naFrente) {
-      assert.ok(!naSilhueta(p.q, pecas), `${dist} m: ${p.id} — nem filete nem preenchimento sobre o pilar`);
-      // logo ao lado do pilar a unidade continua marcada (a fresta é só a largura do pilar)
-      for (const x of [p.x0 - 2, p.x1 + 2]) assert.ok(naSilhueta([x, p.q[1]], pecas), `${dist} m: ${p.id}, ao lado (${x.toFixed(1)} px)`);
+    const s = silhuetaEPilares(u, pose, oc);
+    // as peças da unidade são as mesmas sem os pilares (eles não recortam), as áreas também; nada "atrás de pilar"
+    assert.equal(s.mundo.pecas.length, s.sem.pecas.length, `${dist} m: as mesmas peças com e sem os pilares`);
+    assert.ok(Math.abs(s.com.area.visivel - s.sem.area.visivel) < 1e-9, `${dist} m: a mesma área à vista`);
+    assert.deepEqual(Object.keys(s.com.area.escondida).sort(), ['cobertura', 'torre']);
+    // um contorno só, e os pilares na frente dele marcados (um Array com a marca, antes e depois de projetado)
+    assert.ok(s.contorno && s.contorno.length >= 4, `${dist} m: um contorno`);
+    assert.ok(s.naFrente.length >= 2, `${dist} m: pilares na frente da unidade: ${s.naFrente.map((p) => p.id)}`);
+    assert.equal(s.mundo.pilares.length, s.naTela.pilares.length, `${dist} m: a marca do pilar sobrevive à projeção (map)`);
+    assert.ok(s.mundo.pilares.every((p) => p.length === 8 && p.pilar === true), 'oito vértices por trecho à vista');
+    conferirMascara(`${dist} m`, s);
+    // a máscara tem a largura do pilar na tela (a folga de 1 px de cada lado é do traço, no SVG)
+    for (const p of s.naFrente) {
+      const a = p.amostras[p.amostras.length >> 1], m = s.mascaras.find((h) => dentro(a.q, h));
+      const xs = []; for (let i = 0; i < m.length; i++) { const b = m[i], c = m[(i + 1) % m.length]; if ((b[1] - a.q[1]) * (c[1] - a.q[1]) <= 0 && b[1] !== c[1]) xs.push(b[0] + ((a.q[1] - b[1]) * (c[0] - b[0])) / (c[1] - b[1])); }
+      const larg = Math.max(...xs) - Math.min(...xs);
+      assert.ok(Math.abs(larg - (a.x1 - a.x0)) < 0.6, `${dist} m: ${p.id} — máscara ${larg.toFixed(2)} px × pilar ${(a.x1 - a.x0).toFixed(2)} px`);
     }
+    // tocar o pilar fino na frente da unidade ainda escolhe a unidade (pontoVisivel: o mesmo teste do recorte)
+    const f = facesVisiveis(u, cam).find((x) => x.tipo === 'fachada'), [cx, cz] = centroDe(oc.find((o) => o.id === s.naFrente[0].id));
+    const q = f.quad, A = [q[0][0], q[0][2]], B = [q[1][0], q[1][2]], ux = B[0] - A[0], uz = B[1] - A[1];
+    const den = (cx - cam[0]) * uz - (cz - cam[2]) * ux, t = ((A[0] - cam[0]) * uz - (A[1] - cam[2]) * ux) / den; // raio câmera → pilar até a fachada
+    const atras = [cam[0] + (cx - cam[0]) * t, (q[0][1] + q[3][1]) / 2, cam[2] + (cz - cam[2]) * t];
+    assert.equal(pontoVisivel(atras, f.normal, cam, oc), true, `${dist} m: o ponto da fachada atrás de ${s.naFrente[0].id} conta como à vista`);
   }
 });
 
-test('oclusão pelos pilares (Leve): no quadro do Bloco 4 (entrada), o pilar entre as duas coberturas corta a parte à vista de B4-106', () => {
-  const u = r['B4-106'], pose = manifesto.leve.claro.paisagem.poses['juridico-ir-B4-frente'];
-  const { pecas, semPilar, naFrente, naSilhueta } = silhuetaComPilares(u, pose, oclusores.filter((o) => o.tipo !== 'torre' || o.bloco === 4));
-  assert.ok(naFrente.length >= 1, 'um pilar na frente da parte à vista');
-  assert.ok(pecas.length > semPilar.length, `${semPilar.length} → ${pecas.length} peças`);
-  for (const p of naFrente) assert.ok(!naSilhueta(p.q, pecas), `${p.id}: nada da silhueta sobre o pilar`);
-  // a faixa da fachada vista por baixo da cobertura (solta, longe da parte de cima) continua de fora, como antes dos
-  // pilares: nos fundos do Bloco 3, B3-103 tem uma peça só (a faixa é cortada pelos pilares, mas não entra)
+test('pilares na frente da unidade (Leve): no quadro do Bloco 4 (entrada), o pilar entre as duas coberturas mascara a seleção de B4-106, que continua uma peça', () => {
+  for (const formato of ['paisagem', 'retrato']) {
+    const u = r['B4-106'], pose = manifesto.leve.claro[formato].poses['juridico-ir-B4-frente'];
+    const s = silhuetaEPilares(u, pose, oclusores.filter((o) => o.tipo !== 'torre' || o.bloco === 4));
+    assert.ok(s.naFrente.length >= 1, `${formato}: um pilar na frente da parte à vista`);
+    assert.equal(s.mundo.pecas.length, s.sem.pecas.length, `${formato}: as mesmas peças com e sem os pilares`);
+    assert.ok(s.contorno, `${formato}: um contorno`);
+    conferirMascara(formato, s);
+  }
+  // a faixa da fachada vista por baixo da cobertura (solta, longe da parte de cima) continua de fora: nos fundos do
+  // Bloco 3, B3-103 tem um contorno só, o da parte de cima
   const v = r['B3-103'], pf = manifesto.leve.claro.paisagem.poses['juridico-ir-B3-fundos'];
-  const f103 = silhuetaComPilares(v, pf, oclusores.filter((o) => o.tipo !== 'torre' || o.bloco === 3));
-  assert.ok(f103.todas.length >= 3, `B3-103: ${f103.todas.length} pedaços à vista`);
-  assert.equal(f103.pecas.length, 1, 'B3-103: só a parte de cima');
-  // pavimentos de cima: os pilares (até a viga, ~3 m) não alcançam a unidade nas vistas do Jurídico
-  for (const id of ['B4-206', 'B3-204', 'B3-203']) {
-    const v = r[id], pv = manifesto.leve.claro.paisagem.poses[`juridico-ir-B${v.bloco}-${v.face}`];
-    const ocv = oclusores.filter((o) => o.tipo !== 'torre' || o.bloco === v.bloco);
-    const { area, pecas: pv2 } = silhuetaComPilares(v, pv, ocv);
-    assert.ok(area.escondida.pilar < 1e-6, `${id}: nada atrás de pilar`);
-    assert.equal(pv2.length, 1, `${id}: uma peça`);
+  const f103 = silhuetaEPilares(v, pf, oclusores.filter((o) => o.tipo !== 'torre' || o.bloco === 3));
+  const ys = f103.contorno.map((q) => q[1]), alturas = f103.naTela.pecas.flat().map((q) => q[1]);
+  assert.ok(Math.max(...ys) < Math.max(...alturas) - 4, 'B3-103: só a parte de cima (a faixa de baixo fica de fora)');
+  // pavimentos de cima: nenhum pilar (até a viga, ~3 m) na frente da parte à vista nas vistas do Jurídico
+  for (const id of ['B4-206', 'B3-204', 'B3-203']) for (const formato of ['paisagem', 'retrato']) {
+    const w = r[id], pv = manifesto.leve.claro[formato].poses[`juridico-ir-B${w.bloco}-${w.face}`];
+    const sv = silhuetaEPilares(w, pv, oclusores.filter((o) => o.tipo !== 'torre' || o.bloco === w.bloco));
+    assert.deepEqual(sv.naFrente.map((p) => p.id), [], `${id} ${formato}: nenhum pilar sobre a parte à vista`);
   }
 });
 
+test('pilar escondido pelo próprio telhado (câmera alta do lado da pista) não entra na máscara; visto de baixo, entra', () => {
+  // F18 (em frente à entrada do Bloco 3): o lado dos pilares e o lado oposto (a pista), pela posição na cobertura
+  const cob = oclusores.filter((o) => o.tipo === 'cobertura' && o.id === 'F18');
+  const xs = cob.flatMap((o) => o.pol.map((p) => p[0])), zs = cob.flatMap((o) => o.pol.map((p) => p[1]));
+  const caixa = { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  const pil = oclusores.filter((o) => o.tipo === 'pilar' && o.id.startsWith('F18-'));
+  const p = pil[pil.length >> 1], [px, pz] = centroDe(p);
+  const aoX = caixa.x1 - caixa.x0 < caixa.z1 - caixa.z0; // fileira ao longo de z: a profundidade é em x
+  const fundo = aoX ? Math.sign(px - (caixa.x0 + caixa.x1) / 2) : Math.sign(pz - (caixa.z0 + caixa.z1) / 2);
+  // uma parede de teste logo atrás do pilar (do lado dos pilares), voltada para a pista
+  const n = aoX ? [fundo, 0, 0] : [0, 0, fundo], e = aoX ? [0, 0, 1] : [1, 0, 0], d0 = 1.5;
+  const base = [px + n[0] * d0, 0, pz + n[2] * d0], ponto = (s, y) => [base[0] + e[0] * s, y, base[2] + e[2] * s];
+  const face = { quad: [ponto(-4, 0.2), ponto(4, 0.2), ponto(4, 2.6), ponto(-4, 2.6)], normal: [-n[0], 0, -n[2]], tipo: 'fachada' };
+  const longe = (h) => [px - n[0] * 22, h, pz - n[2] * 22]; // do lado da pista, de frente para o pilar
+  const marcas = (cam, oc) => separarPilares(recortarFaces([face], cam, oc).pecas).pilares;
+  assert.equal(marcas(longe(1.6), [...cob, p]).length, 1, 'de baixo (abaixo da telha) o pilar fica à vista: máscara');
+  const m = marcas(longe(1.6), [...cob, p])[0], topo = Math.max(...m.map((q) => q[1]));
+  assert.ok(topo <= p.y1 && topo > p.y1 - 0.5, `o trecho à vista vai até perto da telha (${topo.toFixed(2)} × ${p.y1.toFixed(2)})`);
+  assert.equal(marcas(longe(14), [p]).length, 1, 'de cima, sem a cobertura, o pilar está na frente da parede');
+  assert.equal(marcas(longe(14), [...cob, p]).length, 0, 'de cima, do lado da pista, o telhado esconde o pilar: sem máscara');
+});
+
+test('muros: não recortam a unidade, mas um pilar atrás do muro só mascara a parte acima dele (câmera do lado de fora do lote)', () => {
+  const muros = oclusores.filter((o) => o.tipo === 'muro');
+  assert.ok(muros.length > 50, `${muros.length} trechos de muro`);
+  for (const o of muros) assert.ok(o.y1 - o.y0 > 1.9 && o.y1 - o.y0 < 3.3 && Math.max(o.caixa.x1 - o.caixa.x0, o.caixa.z1 - o.caixa.z0) <= 3.01, `${o.id}: ${o.y0.toFixed(2)}–${o.y1.toFixed(2)}`);
+  // B3-104 com a câmera do 3D em alta no celular (na rua, além do muro de divisa da direita, a 2,1 m do chão)
+  const u = r['B3-104'], cam = [111.18, 2.13, -26.71], oc = oclusores.filter((o) => o.tipo !== 'torre' || o.bloco === 3);
+  const f = facesVisiveis(u, cam), com = recortarFaces(f, cam, oc), sem = recortarFaces(f, cam, oc.filter((o) => o.tipo !== 'muro'));
+  const a = separarPilares(com.pecas), b = separarPilares(sem.pecas);
+  assert.equal(a.pecas.length, b.pecas.length, 'as mesmas peças com e sem os muros');
+  assert.ok(Math.abs(com.area.visivel - sem.area.visivel) < 1e-9, 'a mesma área à vista');
+  assert.ok(b.pilares.length >= 2 && a.pilares.length === b.pilares.length, `os mesmos pilares na frente (${a.pilares.length} × ${b.pilares.length})`);
+  const base = (lista) => lista.map((q) => Math.min(...q.map((v) => v[1])));
+  assert.ok(base(b.pilares).every((y) => y < 0.3), `sem os muros, os pilares à vista desde o chão: ${base(b.pilares).map((y) => y.toFixed(2))}`);
+  assert.ok(base(a.pilares).every((y) => y > 1.4), `com os muros, só a parte acima do muro: ${base(a.pilares).map((y) => y.toFixed(2))}`);
+  // tocar a unidade continua igual (os muros não entram no teste de visibilidade do toque)
+  const p = f[0].quad, meio = [0, 1, 2].map((k) => (p[0][k] + p[2][k]) / 2);
+  assert.equal(pontoVisivel(meio, f[0].normal, cam, oc), pontoVisivel(meio, f[0].normal, cam, oc.filter((o) => o.tipo !== 'muro')));
+});

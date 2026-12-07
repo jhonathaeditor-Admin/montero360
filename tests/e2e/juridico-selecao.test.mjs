@@ -5,14 +5,18 @@
 //     cima do começo do recuo), pontas do lado da ficha (B3-208, B3-201: a unidade INTEIRA na área livre), 1º pavimento
 //     (B3-104: a cobertura das vagas fica por cima; contorno tracejado e aviso na ficha), unidade sem histórico;
 //   • nenhuma região tocável de unidade da face oposta; tocar a cobertura das vagas não escolhe a unidade de trás;
-//   • pilar da cobertura das vagas na frente da unidade (B4-106, Leve): a silhueta vira peças e não passa por cima dele;
+//   • pilares da cobertura das vagas na frente da unidade (B4-106 e B3-104; Leve e 3D em alta, computador e iPhone): a
+//     silhueta continua UMA peça e a máscara dos pilares deixa o pixel do pilar com a cor da cena;
 //   • histórico longo (40 itens) no computador e no iPhone: a ficha cresce e rola, a unidade continua à vista;
 //   • rotação 390×664 ↔ 750×342 (e 844×390) e 1440 → 700 px com a ficha aberta: a unidade fica fora da ficha e
 //     o botão Localizar continua descoberto;
 //   • tema escuro e movimento reduzido: o filete percorre a silhueta uma vez (nenhuma, com movimento reduzido).
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { entrarNoApp, fecharNavegador, IPHONE, ir, subirApp } from './apoio-e2e.mjs';
+
+const sharp = createRequire(import.meta.url)('sharp');
 
 const COMPUTADOR = { viewport: { width: 1440, height: 900 } };
 before(subirApp);
@@ -98,10 +102,10 @@ const uniao = (a, b) => (!a ? b : !b ? a : { x0: Math.min(a.x0, b.x0), y0: Math.
 const cx = (r) => JSON.stringify(r && Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v)])));
 
 /**
- * Espera a silhueta da unidade `id` (aquisição terminada) e confere: UMA silhueta com UM contorno (no 1º pavimento, um
- * pilar da cobertura das vagas na frente pode cortar a parte à vista em mais de uma peça), a etiqueta curta
- * "B3 · 204" no palco à vista, fora da ficha e fora da unidade; a unidade INTEIRA (parte à vista e contorno tracejado)
- * no palco à vista e fora da ficha; no celular, nada sob a busca; o botão Localizar descoberto.
+ * Espera a silhueta da unidade `id` (aquisição terminada) e confere: UMA silhueta com UM contorno (os pilares da
+ * cobertura das vagas não a cortam em peças), a etiqueta curta "B3 · 204" no palco à vista, fora da ficha e fora da
+ * unidade; a unidade INTEIRA (parte à vista e contorno tracejado) no palco à vista e fora da ficha; no celular, nada
+ * sob a busca; o botão Localizar descoberto.
  */
 async function conferir(pg, id, rotulo = '') {
   await pg.waitForSelector(`[data-teste="silhueta-unidade"][data-unidade="${id}"]`, { state: 'attached', timeout: 40000 });
@@ -111,9 +115,7 @@ async function conferir(pg, id, rotulo = '') {
   const [, b, a] = /^B(\d)-(\d+)$/.exec(id), msg = `${rotulo} ${id}`;
   assert.equal(r.n, 1, `${msg}: uma silhueta só`);
   assert.equal(r.unidade, id, msg);
-  // só os pilares da cobertura das vagas (até ~3 m do chão) cortam a parte à vista em peças: no 1º pavimento
-  const primeiro = /^B\d-1\d\d$/.test(id);
-  assert.ok((r.subcaminhos === 1 || (primeiro && r.subcaminhos > 1) || r.oculta) && (primeiro || r.subcaminhos <= 1), `${msg}: um contorno só (${r.subcaminhos})`);
+  assert.ok(r.subcaminhos <= 1 && (r.subcaminhos === 1 || r.oculta), `${msg}: um contorno só (${r.subcaminhos})`);
   assert.equal(r.etiqueta, `B${b} · ${a}`, msg);
   assert.equal(r.titulo, `Bloco ${b} · Apto ${a}`, msg);
   const unid = uniao(r.s, r.oculta);
@@ -286,52 +288,115 @@ for (const nivel of ['leve', 'alta']) {
   });
 }
 
-test('Jurídico (Leve): pilar da cobertura das vagas na frente da unidade (B4-106) — nem o filete nem o preenchimento passam por cima dele', { timeout: 120000 }, async () => {
-  const pg = await abrirJuridico(COMPUTADOR, { historico: {} });
-  await buscar(pg, 4, '106');
-  const r = await conferir(pg, 'B4-106', 'computador');
-  assert.ok(r.subcaminhos >= 2, `o pilar corta a parte à vista em peças (${r.subcaminhos})`);
-  // os pilares na frente da parte à vista, projetados como no quadro (a mesma conta do teste da saliência de B3-203):
-  // o eixo do pilar fica fora do preenchimento e do filete; logo ao lado dele, a unidade continua marcada
-  const m = await pg.evaluate(async () => {
+/**
+ * Pilares da cobertura das vagas na frente da unidade selecionada (no navegador, com a pose do quadro leve ou a câmera
+ * do 3D em alta): amostras do eixo de cada pilar que caem DENTRO do preenchimento da silhueta, mais perto da câmera
+ * que o plano da face (o pilar está na frente da parte à vista) e não atrás de um muro (a câmera do 3D em alta pode
+ * ficar do lado de fora do lote). Para cada amostra: mascarada (dentro da máscara dos pilares) e, logo ao lado do
+ * pilar, a unidade marcada e fora da máscara. Devolve também os pontos (cliente, px).
+ */
+const pilaresNaFrente = (pg, id, nivel) => pg.evaluate(async ([id, nivel]) => {
+  const U = await import('/v2/js/cena/unidades.mjs');
+  const d = await (await fetch('/v2/cena/dados/condominio.json')).json();
+  const u = U.regioesDasUnidades(d).find((x) => x.id === id);
+  const svg = document.querySelector('.juridico-selecao'), sr = svg.getBoundingClientRect();
+  let tela, cam;
+  if (nivel === 'alta') {
+    const { camera } = (await import('/v2/js/central360.js')).obterPalco().vista._interno; // diagnóstico (testes)
+    const V3 = camera.position.constructor, cr = document.querySelector('.palco canvas').getBoundingClientRect();
+    tela = (p) => { const q = new V3(...p).project(camera); return [cr.left + ((q.x + 1) / 2) * cr.width - sr.left, cr.top + ((1 - q.y) / 2) * cr.height - sr.top]; };
+    cam = camera.position.toArray();
+  } else {
     const { projetor, acomodacao } = await import('/v2/js/cena/projecao.mjs');
-    const U = await import('/v2/js/cena/unidades.mjs');
-    const man = await (await fetch('/v2/cena/manifesto.json')).json(), d = await (await fetch('/v2/cena/dados/condominio.json')).json();
+    const man = await (await fetch('/v2/cena/manifesto.json')).json();
     const img = document.querySelector('.vista-quadro.sobre.pronto') ?? document.querySelector('.vista-quadro'), src = img.getAttribute('src');
     const formato = /\/retrato\//.test(src) ? 'retrato' : 'paisagem', tema = /\/escuro\//.test(src) ? 'escuro' : 'claro';
-    const pose = man.leve[tema][formato].poses['juridico-ir-B4-frente'];
+    const pose = man.leve[tema][formato].poses[`juridico-ir-B${u.bloco}-${u.face}`];
     const proj = projetor(pose, pose.aspecto), aco = acomodacao(img, pose.aspecto), cena = document.querySelector('.palco-cena');
     const k = Number(cena.style.scale || 1), [tx, ty] = (cena.style.translate || '0px 0px').split(' ').map((v) => parseFloat(v) || 0);
-    const tela = (p) => { const [x, y] = aco.paraTela(proj(p)); return [x * k + tx, y * k + ty]; };
-    const u = U.regioesDasUnidades(d).find((x) => x.id === 'B4-106');
-    const oc = U.oclusoresDaCena(d).filter((o) => o.tipo !== 'torre' || o.bloco === 4);
-    const faces = U.facesVisiveis(u, pose.pos);
-    const sem = U.contornosDaUniao(U.recortarFaces(faces, pose.pos, oc.filter((o) => o.tipo !== 'pilar')).pecas.map((q) => q.map(tela)), { minimo: 0.05 });
-    const dentro = ([x, y], pol) => { let c = false; for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) if ((pol[i][1] > y) !== (pol[j][1] > y) && x < ((pol[j][0] - pol[i][0]) * (y - pol[i][1])) / (pol[j][1] - pol[i][1]) + pol[i][0]) c = !c; return c; };
-    const preench = document.querySelector('.juridico-selecao .sel-preench'), filete = document.querySelector('[data-teste="silhueta-unidade"]');
-    const P = (x, y) => new DOMPoint(x, y), dist = Math.hypot(u.centro[0] - pose.pos[0], u.centro[2] - pose.pos[2]);
-    const pilares = [];
-    for (const o of oc.filter((x) => x.tipo === 'pilar')) {
-      const cx = (o.pol[0][0] + o.pol[2][0]) / 2, cz = (o.pol[0][1] + o.pol[2][1]) / 2;
-      if (Math.hypot(cx - pose.pos[0], cz - pose.pos[2]) > dist) continue;
-      for (let i = 1; i < 20; i++) {
-        const y = o.y0 + ((o.y1 - o.y0) * i) / 20, q = tela([cx, y, cz]);
-        if (!sem.some((c) => dentro(q, c))) continue; // sem o pilar, este ponto seria da silhueta
-        const xs = o.pol.map(([px, pz]) => tela([px, y, pz])[0]), x0 = Math.min(...xs), x1 = Math.max(...xs);
-        pilares.push({ id: o.id, largura: x1 - x0, sobre: preench.isPointInFill(P(...q)) || filete.isPointInStroke(P(...q)),
-          ladoE: preench.isPointInFill(P(x0 - 3, q[1])), ladoD: preench.isPointInFill(P(x1 + 3, q[1])) });
-        break;
-      }
-    }
-    return pilares;
-  });
-  assert.ok(m.length >= 1, 'um pilar na frente da parte à vista');
-  for (const p of m) {
-    assert.ok(!p.sobre, `${p.id}: a silhueta passa por cima do pilar ${JSON.stringify(p)}`);
-    assert.ok(p.ladoE || p.ladoD, `${p.id}: ao lado do pilar a unidade continua marcada ${JSON.stringify(p)}`);
+    const P = document.querySelector('.palco').getBoundingClientRect();
+    tela = (p) => { const [x, y] = aco.paraTela(proj(p)); return [x * k + tx + P.left - sr.left, y * k + ty + P.top - sr.top]; };
+    cam = pose.pos;
   }
-  assert.deepEqual(pg.erros, []);
-  await pg.context().close();
+  const faces = U.facesVisiveis(u, cam), fq = faces.map((f) => f.quad.map(tela));
+  const dentro = ([x, y], pol) => { let c = false; for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) if ((pol[i][1] > y) !== (pol[j][1] > y) && x < ((pol[j][0] - pol[i][0]) * (y - pol[i][1])) / (pol[j][1] - pol[i][1]) + pol[i][0]) c = !c; return c; };
+  const preench = svg.querySelector('.sel-preench'), mascara = svg.querySelector('[data-teste="mascara-pilares"]');
+  const P = (x, y) => new DOMPoint(x, y), noPreench = (x, y) => preench.isPointInFill(P(x, y));
+  const mascarado = (x, y) => !!mascara.getAttribute('d') && (mascara.isPointInFill(P(x, y)) || mascara.isPointInStroke(P(x, y)));
+  // atrás de um muro: o raio câmera → ponto cruza a linha do meio do muro abaixo do topo dele
+  const muros = U.oclusoresDaCena(d).filter((x) => x.tipo === 'muro');
+  const atrasDoMuro = (p) => muros.some((m) => {
+    const a = [(m.pol[0][0] + m.pol[3][0]) / 2, (m.pol[0][1] + m.pol[3][1]) / 2], b = [(m.pol[1][0] + m.pol[2][0]) / 2, (m.pol[1][1] + m.pol[2][1]) / 2];
+    const r = [p[0] - cam[0], p[2] - cam[2]], s = [b[0] - a[0], b[1] - a[1]], den = r[0] * s[1] - r[1] * s[0];
+    if (Math.abs(den) < 1e-12) return false;
+    const t = ((a[0] - cam[0]) * s[1] - (a[1] - cam[2]) * s[0]) / den, w = ((a[0] - cam[0]) * r[1] - (a[1] - cam[2]) * r[0]) / den;
+    return t > 0 && t < 1 && w >= 0 && w <= 1 && cam[1] + (p[1] - cam[1]) * t < m.y1;
+  });
+  const pilares = [], pontos = [];
+  for (const o of U.oclusoresDaCena(d).filter((x) => x.tipo === 'pilar')) {
+    const cx = (o.pol[0][0] + o.pol[2][0]) / 2, cz = (o.pol[0][1] + o.pol[2][1]) / 2;
+    const r = { id: o.id, n: 0, mascarados: 0, ladoMarcado: 0, largura: 0 };
+    for (let i = 1; i < 40; i++) {
+      const y = o.y0 + ((o.y1 - o.y0) * i) / 40, q = tela([cx, y, cz]);
+      const fi = fq.findIndex((f) => dentro(q, f));
+      if (fi < 0 || !noPreench(...q)) continue;
+      // na frente: o raio câmera → ponto do eixo chega ao plano da face depois do pilar
+      const [a, b, c] = faces[fi].quad, n = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])];
+      const dir = [cx - cam[0], y - cam[1], cz - cam[2]], den = n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2];
+      const t = den ? (n[0] * (a[0] - cam[0]) + n[1] * (a[1] - cam[1]) + n[2] * (a[2] - cam[2])) / den : Infinity;
+      if (!(t > 1.02) || atrasDoMuro([cx, y, cz])) continue;
+      const xs = o.pol.map(([px, pz]) => tela([px, y, pz])[0]), x0 = Math.min(...xs), x1 = Math.max(...xs);
+      r.n++; r.largura = x1 - x0;
+      if (mascarado(...q)) r.mascarados++;
+      if ([x0 - 3, x1 + 3].some((x) => noPreench(x, q[1]) && !mascarado(x, q[1]))) r.ladoMarcado++;
+      pontos.push([q[0] + sr.left, q[1] + sr.top]);
+    }
+    if (r.n) pilares.push({ ...r, largura: +r.largura.toFixed(1) });
+  }
+  return { pilares, pontos, comMascara: svg.querySelector('.sel-camada')?.getAttribute('mask') ?? null };
+}, [id, nivel]);
+/** Cor nos pontos (cliente, px) com a seleção e sem ela (antes de selecionar): diferença média e croma. */
+async function corNosPontos(pg, pontos) {
+  const dpr = await pg.evaluate(() => devicePixelRatio);
+  const ler = async () => {
+    const { data, info } = await sharp(await pg.screenshot()).raw().toBuffer({ resolveWithObject: true });
+    return pontos.map(([x, y]) => { const i = (Math.round(y * dpr) * info.width + Math.round(x * dpr)) * info.channels; return [data[i], data[i + 1], data[i + 2]]; });
+  };
+  const com = await ler();
+  await pg.evaluate(() => { const s = document.createElement('style'); s.id = 'teste-sem-selecao'; s.textContent = '.juridico-selecao { display: none !important; }'; document.head.append(s); });
+  await pg.waitForTimeout(300);
+  const sem = await ler();
+  await pg.evaluate(() => document.getElementById('teste-sem-selecao')?.remove());
+  const croma = (l) => l.reduce((s, c) => s + Math.max(...c) - Math.min(...c), 0) / l.length;
+  const dif = com.reduce((s, c, i) => s + (Math.abs(c[0] - sem[i][0]) + Math.abs(c[1] - sem[i][1]) + Math.abs(c[2] - sem[i][2])) / 3, 0) / com.length;
+  return { dif, croma: croma(com), cromaSem: croma(sem) };
+}
+
+test('Jurídico: pilares da cobertura das vagas na frente da unidade (B4-106; B3-104 no 3D em alta) — uma peça só; o pilar fica com a cor da cena (máscara), no Leve e no 3D em alta, no computador e no iPhone', { timeout: 600000 }, async (t) => {
+  for (const nivel of ['leve', 'alta']) for (const ap of [COMPUTADOR, IPHONE]) {
+    const nome = `${nivel}/${ap === IPHONE ? 'iPhone' : 'computador'}`;
+    const pg = await abrirJuridico(ap, { historico: {} });
+    if (nivel === 'alta' && !(await ligarAlta(pg))) { t.diagnostic(`${nome}: 3D em alta indisponível`); await pg.context().close(); continue; }
+    for (const [bl, apto] of nivel === 'alta' ? [[4, '106'], [3, '104']] : [[4, '106']]) {
+      const id = `B${bl}-${apto}`;
+      await buscar(pg, bl, apto);
+      const r = await conferir(pg, id, nome);
+      assert.equal(r.subcaminhos, 1, `${nome} ${id}: uma peça, um caminho`);
+      const m = await pilaresNaFrente(pg, id, nivel);
+      assert.ok(m.pilares.length >= 1, `${nome} ${id}: um pilar na frente da parte à vista`);
+      assert.equal(m.comMascara, 'url(#juridico-sel-pilares)', `${nome} ${id}: a camada da seleção mascarada pelos pilares`);
+      for (const p of m.pilares) {
+        assert.equal(p.mascarados, p.n, `${nome} ${id}: ${p.id} — o eixo do pilar fora da máscara ${JSON.stringify(p)}`);
+        assert.ok(p.ladoMarcado >= p.n * 0.8, `${nome} ${id}: ${p.id} — ao lado do pilar a unidade continua marcada ${JSON.stringify(p)}`);
+      }
+      // o pixel no eixo do pilar fica como na cena (a camada da seleção não pinta o pilar; o véu tem o furo da silhueta)
+      const c = await corNosPontos(pg, m.pontos);
+      t.diagnostic(`${nome} ${id}: ${m.pontos.length} pontos, larguras ${m.pilares.map((p) => p.largura).join('/')} px, diferença média ${c.dif.toFixed(1)}, croma ${c.croma.toFixed(0)} (sem a seleção ${c.cromaSem.toFixed(0)})`);
+      assert.ok(c.dif < 6 && Math.abs(c.croma - c.cromaSem) < 6, `${nome} ${id}: a cor do pilar muda com a seleção ${JSON.stringify(c)}`);
+    }
+    assert.deepEqual(pg.erros, []);
+    await pg.context().close();
+  }
 });
 
 test('Jurídico: tema escuro e movimento reduzido (Leve) — cores da seleção do tema, sem animação, e a mesma área livre', { timeout: 240000 }, async () => {

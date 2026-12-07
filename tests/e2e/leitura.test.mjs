@@ -2,7 +2,8 @@
 // arquivo não chama limpar()). Valores longos e pendências são SIMULADOS no próprio navegador (page.route), fictícios.
 //   • telas de setor que terminam de carregar fora de ordem: a chegada é sempre a da tela que entrou;
 //   • fim do Explorar: foco de leitura sobre o título da Central, retirado no giro;
-//   • dado do setor que chega depois do pouso: o véu é recalibrado e o texto final fica legível;
+//   • dado do setor que chega depois do pouso: o véu é recalibrado e o texto final fica legível, com o reforço local
+//     pequeno (≤ 0,12 a mais, uma elipse só) e o véu somado ≤ 0,40;
 //   • cartões da Central entre 760 e 1000 px: número principal e período inteiros, sem reticências;
 //   • faixa "Pede atenção": precedência do urgente e o "+N" contado por largura, que abre o resto.
 import { after, before, test } from 'node:test';
@@ -161,6 +162,13 @@ test('Dado do setor que chega depois do pouso: o véu é recalibrado com o texto
   assert.ok(veus.some((v) => v.dado === '…') && veus.some((v) => v.dado !== '…'), `calibrado no pouso e de novo com o dado: ${JSON.stringify(veus)}`);
   await pg.waitForTimeout(400);
   for (const c of await contrastes(pg, '[data-teste="chegada-setor"]', '.chegada > :not(.chegada-acoes)')) assert.ok(c.p05 >= c.alvo, `"${c.texto}": ${c.p05} (alvo ${c.alvo})`);
+  // o que o véu leve não resolve fica com o halo junto das letras; o reforço local é só uma correção pequena
+  const camada = await pg.evaluate(() => {
+    const l = document.querySelector('[data-teste="leitura"]'), r = [...l.querySelectorAll('.leitura-reforco')];
+    return { veu: Number(l.dataset.veu), n: r.length, reforco: Math.max(0, ...r.map((x) => parseFloat(x.style.getPropertyValue('--reforco-veu')) / 100)) };
+  });
+  assert.ok(camada.n <= 1 && camada.reforco <= 0.12 + 1e-6, `reforço ${JSON.stringify(camada)}`);
+  assert.ok(1 - (1 - camada.veu) * (1 - camada.reforco) <= 0.40 + 1e-6, `véu somado ${JSON.stringify(camada)}`);
   assert.deepEqual(pg.erros, []);
   await pg.context().close();
 });

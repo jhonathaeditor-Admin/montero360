@@ -6,9 +6,14 @@
 //   • troca de destino no meio do arco: o quadro congela e a chegada nova dissolve a partir dele; o repouso da sala
 //     abandonada nunca aparece;
 //   • de uma sala para a outra pela ligação pré-renderizada, sem passar pela órbita (sem ela, arco + trecho comum);
+//   • pôster dos trechos: o 1º quadro de um arco é a vista da órbita que já está na tela, e o de uma ligação sala → sala,
+//     o repouso da sala de origem — nenhum '-inicio.webp' desses trechos é pedido (nem 404 algum da cena);
 //   • contraste junto das letras ≥ 4,5:1 (3:1 no título) em Obras, Administrativo, Manutenções e Financeiro, no
-//     computador e no iPhone, claro e escuro; véu 0 quando sobra, teto baixo, desfoque calibrado entre 3 e 5 px;
-//   • a camada só acende calibrada e o halo das letras esmaece na saída.
+//     computador e no iPhone, claro e escuro; véu 0 quando sobra, teto baixo, reforço local ≤ 0,12 e véu somado ≤ 0,40,
+//     desfoque calibrado entre 3 e 5 px;
+//   • a camada só acende calibrada e o halo das letras esmaece na saída;
+//   • a saída do foco é suave (~250 ms) também na troca de setor e na volta à Central (o palco muda de pai); com
+//     movimento reduzido, sem transição.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -28,6 +33,13 @@ const ativos = (pg) => pg.evaluate(async () => {
   const formato = innerWidth >= 760 && innerWidth / innerHeight >= 1 ? 'paisagem' : 'retrato';
   return m.leve?.[tema]?.[formato]?.tomadas ?? {};
 });
+/** Pedidos de arquivos da cena (e respostas com erro) a partir de agora. */
+const vigiarRede = (pg) => {
+  const r = { pedidos: [], erros: [] };
+  pg.on('request', (q) => { if (/\/cena\//.test(q.url())) r.pedidos.push(q.url()); });
+  pg.on('response', (q) => { if (/\/cena\//.test(q.url()) && q.status() >= 400) r.erros.push(`${q.status()} ${q.url()}`); });
+  return r;
+};
 const pousou = (pg, setor, timeout = 30000) => pg.waitForFunction((s) => {
   const l = document.querySelector('[data-teste="leitura"]');
   return l?.dataset.ativa === 'true' && l.dataset.setor === s && !document.querySelector('.palco-cena')?.dataset.clip;
@@ -73,16 +85,33 @@ const linha = (pg) => pg.evaluate(() => window.__linha);
 test('Leve: emenda arco → trecho comum sem furo, quadro final só no pouso; título e dado na desaceleração, atalhos desde o clique', async () => {
   const pg = await entrarNoApp('sindico', PC, { tema: 'claro' });
   const a = await ativos(pg);
+  const rede = vigiarRede(pg);
   await pg.waitForSelector('[data-teste="entrar-administrativo"]');
   await vista(pg, 'return p.vista.mostrar(31, true);');
   await pg.waitForTimeout(600);
   await gravarLinha(pg);
+  // pôster de cada trecho no momento em que ele é posto no vídeo
+  await pg.evaluate(() => {
+    window.__posters = [];
+    for (const v of document.querySelectorAll('.palco-cena video')) {
+      new MutationObserver(() => { const s = v.getAttribute('src'); if (s) window.__posters.push({ src: s.split('/').pop(), poster: (v.getAttribute('poster') ?? '').split('/').pop() }); })
+        .observe(v, { attributes: true, attributeFilter: ['src'] });
+    }
+  });
   await pg.click('[data-teste="entrar-administrativo"]');
   await pousou(pg, 'administrativo');
   const { ev, quadros } = await linha(pg);
   const clipes = ev.filter((e) => 'clip' in e && e.clip).map((e) => e.clip).filter((c, i, l) => l[i - 1] !== c);
   const arco = 'chegada-administrativo-de-30';
-  if (a[arco]?.video) assert.deepEqual(clipes, [arco, 'chegada-administrativo'], 'arco do início 30 e trecho comum');
+  if (a[arco]?.video) {
+    assert.deepEqual(clipes, [arco, 'chegada-administrativo'], 'arco do início 30 e trecho comum');
+    // o 1º quadro do arco é a vista 30 da órbita, já na tela: ela é o pôster; o trecho comum continua com o -inicio dele
+    const posters = await pg.evaluate(() => window.__posters);
+    assert.deepEqual(posters.find((x) => x.src === `${arco}.mp4`)?.poster, 'orbita-30.webp', JSON.stringify(posters));
+    assert.deepEqual(posters.find((x) => x.src === 'chegada-administrativo.mp4')?.poster, 'chegada-administrativo-inicio.webp');
+  }
+  assert.deepEqual(rede.pedidos.filter((u) => /-de-\d\d-inicio\.webp$/.test(u)), [], 'nenhum -inicio.webp de arco é pedido');
+  assert.deepEqual(rede.erros, [], 'nenhum arquivo da cena falta (404)');
 
   // nenhum quadro sem vídeo depois que o 1º trecho apareceu (a troca só tira o 1º com o 2º já pintado), e o quadro final
   // só aparece no pouso, coberto pelo congelado (que dissolve para ele)
@@ -178,11 +207,23 @@ test('Leve: de uma sala para a outra pela ligação pré-renderizada, sem passar
     const sobre = document.querySelector('.vista-quadro.sobre'), cena = document.querySelector('.palco-cena');
     new MutationObserver(() => { if (!sobre.classList.contains('pronto') && !cena.dataset.clip) window.__saiuCedo = true; }).observe(sobre, { attributes: true, attributeFilter: ['class'] });
   });
+  const rede = vigiarRede(pg);
+  await pg.evaluate(() => {
+    window.__posters = [];
+    for (const v of document.querySelectorAll('.palco-cena video')) {
+      new MutationObserver(() => { const s = v.getAttribute('src'); if (s) window.__posters.push({ src: s.split('/').pop(), poster: (v.getAttribute('poster') ?? '').split('/').pop() }); })
+        .observe(v, { attributes: true, attributeFilter: ['src'] });
+    }
+  });
   await ir(pg, '#/s/manutencoes');
   await pousou(pg, 'manutencoes');
   const { ev } = await linha(pg);
   const clipes = ev.filter((e) => e.clip).map((e) => e.clip).filter((c, i, l) => l[i - 1] !== c);
   assert.deepEqual(clipes, [ligacao], 'só a ligação, sem arco nem órbita');
+  // o 1º quadro da ligação é o repouso da Administração, que já está na tela: ele é o pôster (nada de -inicio.webp)
+  assert.equal((await pg.evaluate(() => window.__posters)).find((x) => x.src === `${ligacao}.mp4`)?.poster, 'chegada-administrativo-final.webp');
+  assert.deepEqual(rede.pedidos.filter((u) => u.endsWith(`${ligacao}-inicio.webp`)), [], 'o -inicio.webp da ligação não é pedido');
+  assert.deepEqual(rede.erros, [], 'nenhum arquivo da cena falta (404)');
   assert.equal(await pg.evaluate(() => window.__saiuCedo), false, 'sem dissolver para a órbita antes da ligação');
   assert.equal(await vista(pg, 'return p.vista.img.getAttribute("src");'), base, 'a vista da órbita por baixo não mudou');
   assert.match(await vista(pg, 'return p.vista.sobre.getAttribute("src") ?? "";'), /chegada-manutencoes-final\.webp$/, 'pouso no repouso comum da sala');
@@ -254,7 +295,7 @@ async function contrastes(pg, raiz, esconder) {
   });
 }
 
-test('Foco de leitura: contraste junto das letras em 4 setores, computador e iPhone, claro e escuro; véu só quando falta, desfoque 3–5 px', async () => {
+test('Foco de leitura: contraste junto das letras em 4 setores, computador e iPhone, claro e escuro; véu só quando falta, reforço pequeno, desfoque 3–5 px', async () => {
   const VEU_MAX = { claro: 0.26, escuro: 0.28 };
   const falhas = [], desfoques = new Set();
   for (const [aparelho, opcoes] of [['computador', PC], ['iPhone', IPHONE_ALTO]]) {
@@ -266,6 +307,7 @@ test('Foco de leitura: contraste junto das letras em 4 setores, computador e iPh
         await pg.waitForFunction(() => !/…/.test(document.querySelector('[data-teste="dado-setor"]')?.textContent ?? '…'), null, { timeout: 15000 }).catch(() => {});
         await pg.waitForTimeout(900); // recalibragem com o dado e transições de .25 s
         const est = await vista(pg, `const l = p.leitura; return { veu: Number(l.dataset.veu), desfoque: Number(l.dataset.desfoque), energia: Number(l.dataset.energia),
+          reforco: Math.max(0, ...[...l.querySelectorAll('.leitura-reforco')].map((r) => parseFloat(r.style.getPropertyValue('--reforco-veu')) / 100)), reforcos: l.querySelectorAll('.leitura-reforco').length,
           base: parseFloat(getComputedStyle(p.el).getPropertyValue('--leitura-desfoque')), filtro: getComputedStyle(l).backdropFilter,
           pedidos: p.foco?.pedidos ?? [], entrando: document.querySelector('.chegada')?.classList.contains('entrando') };`);
         const onde = `${setor}, ${aparelho}, ${tema}`;
@@ -280,6 +322,9 @@ test('Foco de leitura: contraste junto das letras em 4 setores, computador e iPh
         const esperado = Math.round(Math.min(5, Math.max(3, est.base + ajuste + (tema === 'escuro' ? 0.5 : 0))) * 2) / 2;
         assert.ok(Math.abs(est.desfoque - esperado) <= 0.5, `${onde}: desfoque ${est.desfoque} × esperado ${esperado} (energia ${est.energia})`);
         assert.equal(est.filtro, `blur(${est.desfoque}px)`, `${onde}: a camada usa o desfoque calibrado`);
+        // reforço local: no máximo uma elipse, com no máximo 0,12 a mais; véu somado atrás de qualquer linha ≤ 0,40
+        assert.ok(est.reforcos <= 1 && est.reforco <= 0.12 + 1e-6, `${onde}: reforço ${est.reforco} (${est.reforcos} elipses)`);
+        assert.ok(1 - (1 - est.veu) * (1 - est.reforco) <= 0.40 + 1e-6, `${onde}: véu somado ${1 - (1 - est.veu) * (1 - est.reforco)}`);
         desfoques.add(est.desfoque);
         for (const c of await contrastes(pg, '[data-teste="chegada-setor"]', '.chegada > :not(.chegada-acoes)')) {
           if (c.p05 < c.alvo) falhas.push(`${onde}: "${c.texto}" ${c.p05} (alvo ${c.alvo})`);
@@ -336,6 +381,66 @@ test('Foco de leitura: a camada acende já calibrada e o halo das letras esmaece
   assert.equal(halo.at(-1).a, 0, 'halo apagado ao fim da saída');
   assert.equal(await pg.evaluate(() => document.querySelector('[data-teste="leitura"]').dataset.ativa), 'false');
   assert.equal(await pg.locator('.central-titulo .leitura-halo').count(), 0, 'o contorno sai depois de transparente');
+  assert.deepEqual(pg.erros, []);
+  await pg.context().close();
+});
+
+/**
+ * Amostra, a cada quadro de animação, a opacidade calculada da camada do foco, data-ativa e quantas vezes o palco mudou
+ * de pai (troca de tela: encaixarPalco) — em window.__saida.
+ */
+const amostrarSaida = (pg) => pg.evaluate(() => {
+  const palco = document.querySelector('[data-teste="palco-360"]'), l = palco.querySelector('[data-teste="leitura"]'), t0 = performance.now();
+  let pai = palco.parentElement, trocas = 0;
+  window.__saida = [];
+  const passo = () => {
+    if (palco.parentElement !== pai) { pai = palco.parentElement; trocas++; }
+    window.__saida.push({ t: performance.now() - t0, op: Number(getComputedStyle(l).opacity), ativa: l.dataset.ativa, trocas });
+    if (performance.now() - t0 < 900) requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
+});
+
+test('Foco de leitura: a saída é suave (~250 ms) também na troca de setor e na volta à Central, quando o palco muda de pai', async () => {
+  for (const [caso, destino] of [['troca de setor', '#/s/obras'], ['volta à Central', '#/']]) {
+    const pg = await entrarNoApp('sindico', PC, { tema: 'claro' });
+    await pg.waitForSelector('[data-teste="entrar-manutencoes"]');
+    await pg.click('[data-teste="entrar-manutencoes"]');
+    await pousou(pg, 'manutencoes');
+    await pg.waitForTimeout(700);
+    await amostrarSaida(pg);
+    await pg.evaluate((d) => { location.hash = d; }, destino);
+    await pg.waitForTimeout(1000);
+    const q = await pg.evaluate(() => window.__saida);
+    const i0 = q.findIndex((x) => x.ativa === 'false');
+    const zero = q.findIndex((x, i) => i >= i0 && x.op === 0);
+    assert.ok(i0 >= 0 && zero > i0, `${caso}: a camada apaga (${JSON.stringify(q.slice(0, 8))})`);
+    const curva = JSON.stringify(q.slice(i0, zero + 1).map((x) => [Math.round(x.t - q[i0].t), +x.op.toFixed(2), x.trocas]));
+    // o palco mudou de pai (a tela nova entrou) e, antes disso ou depois, a camada continuou esmaecendo: nenhum quadro
+    // chega a 0 antes de ~170 ms (antes, a troca de pai a levava de uma vez a 0, 20–40 ms depois de apagar)
+    const troca = q.findIndex((x) => x.trocas > 0);
+    assert.ok(troca >= 0, `${caso}: o palco mudou de pai`);
+    assert.ok(q.slice(i0).filter((x) => x.t - q[i0].t < 170).every((x) => x.op > 0.05), `${caso}: a camada não corta na troca de pai: ${curva}`);
+    if (q[troca].t - q[i0].t < 200) assert.ok(q.slice(troca).some((x) => x.op > 0.05 && x.op < 0.95), `${caso}: valores intermediários depois da troca de pai: ${curva}`);
+    const dur = q[zero].t - q[i0].t;
+    assert.ok(dur > 170 && dur < 480, `${caso}: saída em ${Math.round(dur)} ms (${curva})`);
+    // só desce, sem degrau grande entre dois quadros (o maior salto ≪ 1)
+    const saltos = q.slice(i0, zero + 1).map((x, i, a) => (i ? a[i - 1].op - x.op : 0));
+    assert.ok(saltos.every((d) => d > -0.02), `${caso}: a opacidade só desce`);
+    assert.ok(Math.max(...saltos) < 0.6, `${caso}: maior salto entre quadros ${Math.max(...saltos).toFixed(2)}`);
+    assert.deepEqual(pg.erros, []);
+    await pg.context().close();
+  }
+  // movimento reduzido: sem transição (de 1 a 0 de uma vez)
+  const pg = await entrarNoApp('sindico', { ...PC, reducedMotion: 'reduce' }, { tema: 'claro' });
+  await ir(pg, '#/s/manutencoes'); await pousou(pg, 'manutencoes'); await pg.waitForTimeout(500);
+  await amostrarSaida(pg);
+  await pg.evaluate(() => { location.hash = '#/s/obras'; });
+  await pg.waitForTimeout(800);
+  const q = await pg.evaluate(() => window.__saida);
+  const i0 = q.findIndex((x) => x.ativa === 'false');
+  assert.ok(i0 >= 0, 'apagou');
+  assert.deepEqual(q.slice(i0).filter((x) => x.op > 0.01 && x.op < 0.99 && x.ativa === 'false'), [], 'movimento reduzido: sem valores intermediários');
   assert.deepEqual(pg.erros, []);
   await pg.context().close();
 });
