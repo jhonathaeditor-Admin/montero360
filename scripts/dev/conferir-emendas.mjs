@@ -3,7 +3,9 @@
 //   • último quadro do arco × 1º quadro do trecho comum (chegada-<setor>.mp4): emenda sem salto;
 //   • último quadro do trecho comum × repouso (chegada-<setor>-final.webp);
 //   • ligação sala → sala (chegada-<destino>-de-<origem>.mp4): 1º quadro × repouso da origem, último × repouso do destino;
-//   • fecho na bancada (manutencoes-obras.mp4): 1º quadro × repouso da base da zeladora.
+//   • fecho na bancada (manutencoes-obras.mp4): 1º quadro × repouso da base da zeladora;
+//   • todos os demais trechos com repouso próprio (Jurídico, Obras, Explorar, Financeiro, juridico-ir-*, fecho):
+//     último quadro × <nome>-final.webp.
 // Diferença média absoluta (0–255) depois de levar as duas imagens ao mesmo tamanho, e o deslocamento que melhor as
 // alinha (±6 px) — um salto de câmera aparece como deslocamento; ruído de amostragem, como diferença sem deslocamento.
 //   node scripts/dev/conferir-emendas.mjs → saida/emendas/relatorio.json (+ folhas das piores emendas)
@@ -67,6 +69,15 @@ for (const tema of ['claro', 'escuro']) for (const formato of ['paisagem', 'retr
   }
   const fecho = join(dir, 'manutencoes-obras.mp4');
   if (existsSync(fecho)) relatorio.push({ tema, formato, setor: 'obras', de: 'manutencoes', emenda: 'repouso da base da zeladora × 1º quadro do fecho', ...(await comparar(rep('manutencoes'), quadro(fecho, false, join(tmp, `${tema}-${formato}-fecho-0.png`)))) });
+}
+const { readdirSync } = await import('node:fs');
+for (const tema of ['claro', 'escuro']) for (const formato of ['paisagem', 'retrato']) {
+  const dir = join(LEVE, tema, formato);
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.mp4'))) {
+    const nome = f.replace(/\.mp4$/, ''), fin = join(dir, `${nome}-final.webp`);
+    if (/^chegada-(administrativo|manutencoes)$/.test(nome) || !existsSync(fin)) continue; // as salas já foram acima
+    relatorio.push({ tema, formato, setor: nome, emenda: 'último quadro × repouso', ...(await comparar(quadro(join(dir, f), true, join(tmp, `${tema}-${formato}-${nome}-1.png`)), fin)) });
+  }
 }
 writeFileSync(join(SAIDA, 'relatorio.json'), JSON.stringify(relatorio, null, 1));
 const medidos = relatorio.filter((r) => r.emenda);

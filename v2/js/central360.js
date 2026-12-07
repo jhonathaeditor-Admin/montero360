@@ -488,7 +488,7 @@ const VEU_MAX = { claro: 0.26, escuro: 0.28 };
 const REFORCO_MAX = 0.12;
 // Halo das letras: um contorno da cor do véu POR TRÁS do traço (paint-order: stroke fill) e uma sombra curta, em
 // quatro níveis (largura do contorno, central360.css: 3 / 4 / 4,5 / 5 px). Quanto ele age junto das letras foi MEDIDO
-// no navegador (rodada 3): com a cena trocada por um cinza uniforme e o halo em todas as linhas dos cinco setores e da
+// no navegador (rodada 2, segunda revisão): com a cena trocada por um cinza uniforme e o halo em todas as linhas dos cinco setores e da
 // Central, nos dois temas, cada pixel do traço + faixa de 2 px (o mesmo recorte de leitura.test.mjs) dá a parte do
 // halo nele (alfa da cor do véu). Aqui ficam os 20 quantis desse alfa (cada um vale 5% dos pixels; em %), o menor
 // medido quantil a quantil em cada classe — por densidade da tela ('baixa': medida na densidade 1; 'alta', de 2 para
@@ -672,6 +672,7 @@ function linhasDoFoco(f, base) {
  * dele o Chromium desenha uma faixa borrada com borda dura —, e a elipse continua centrada no texto: o véu e a máscara
  * recebem centro e raios em px (--leitura-elipse), em vez de ocupar a caixa inteira.
  */
+const FAIXA_RAMPA = 32; // px de degradê acima da primeira linha, na camada em faixa (texto da largura do palco)
 function posicionarLeitura() {
   const p = palco, f = p?.foco;
   if (!f || !document.contains(f.titulo)) return;
@@ -686,11 +687,21 @@ function posicionarLeitura() {
   const rx = f.texto.w / 2 / 0.5 + 20, ry = f.texto.h / 2 / 0.5 + 20;
   const cx = x0 + f.texto.w / 2, cy = y0 + f.texto.h / 2;
   const W = p.el.clientWidth, H = p.el.clientHeight;
-  const L = Math.max(0, Math.round(cx - rx)), T = Math.max(0, Math.round(cy - ry));
-  const R = Math.max(L, Math.min(W, Math.round(cx + rx))), B = Math.max(T, Math.min(H, Math.round(cy + ry)));
+  // Texto que ocupa quase toda a largura (iPhone em pé): a elipse, alta como o bloco de texto, cobriria o palco inteiro
+  // e desfocaria também o destino do olhar, que o pouso põe na faixa de cima. Ali a camada é uma faixa da largura do
+  // palco que começa FAIXA_RAMPA px acima da primeira linha e entra em degradê (sem canto: os lados são os do palco).
+  const faixa = f.texto.w > 0.72 * W;
+  p.leitura.dataset.forma = faixa ? 'faixa' : 'elipse';
+  let L, T, R, B;
+  if (faixa) { L = 0; R = W; T = Math.max(0, Math.round(y0 - FAIXA_RAMPA - 6)); B = H; }
+  else {
+    L = Math.max(0, Math.round(cx - rx)); T = Math.max(0, Math.round(cy - ry));
+    R = Math.max(L, Math.min(W, Math.round(cx + rx))); B = Math.max(T, Math.min(H, Math.round(cy + ry)));
+  }
   f.caixa = { x: L, y: T, w: R - L, h: B - T };
   Object.assign(p.leitura.style, { left: `${L}px`, top: `${T}px`, width: `${R - L}px`, height: `${B - T}px` });
   p.leitura.style.setProperty('--leitura-elipse', `${Math.round(rx)}px ${Math.round(ry)}px at ${Math.round(cx - L)}px ${Math.round(cy - T)}px`);
+  p.leitura.style.setProperty('--leitura-rampa', `${FAIXA_RAMPA}px`);
   desenharReforcos(f);
 }
 

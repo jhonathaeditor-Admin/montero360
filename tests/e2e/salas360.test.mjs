@@ -7,7 +7,8 @@
 //   • ações do quadro de chegada por perfil, respondendo mesmo com a cena ainda em movimento;
 //   • 3D em alta: de 4 ângulos, a chegada parte da pose atual (sem salto), a porta abre, o pouso é o da sala; da
 //     Administração para a base da zeladora a câmera sai pela porta; troca no meio do caminho sem atravessar paredes;
-//   • velocidade contínua na emenda arco → aproximação (sem parada brusca), pela própria conta das câmeras.
+//   • velocidade contínua na emenda arco → aproximação (sem parada brusca), pela própria conta das câmeras;
+//   • com os vídeos e quadros do modo leve atrasados, os atalhos aparecem e levam à seção mesmo assim.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DESKTOP, entrarNoApp, fecharNavegador, IPHONE, ir, pronto, subirApp } from './apoio-e2e.mjs';
@@ -148,6 +149,25 @@ test('Ações do quadro de chegada por perfil, respondendo antes de a cena parar
   assert.ok(await pt.locator('[data-teste="acao-chamados"]').first().isVisible(), 'portaria: Chamados');
   assert.equal(await pt.locator('[data-teste="acao-preventivas"]').count(), 0, 'portaria sem Preventivas');
   await pt.context().close();
+});
+
+test('Ativo visual atrasado (vídeos e quadros do modo leve lentos): os atalhos aparecem e respondem mesmo assim', async () => {
+  const pg = await entrarNoApp('sindico', DESKTOP);
+  await pg.waitForSelector('[data-teste="entrar-administrativo"]');
+  // a partir daqui, cada vídeo e quadro do modo leve demora 6 s para chegar
+  await pg.route(/\/v2\/cena\/leve\/.*\.(mp4|webp)$/, async (r) => { await new Promise((ok) => setTimeout(ok, 6000)); await r.continue().catch(() => {}); });
+  const t0 = Date.now();
+  await pg.click('[data-teste="entrar-administrativo"]');
+  await pg.locator('[data-teste="acao-contratos"]').first().waitFor({ state: 'visible', timeout: 3000 });
+  assert.ok(Date.now() - t0 < 2500, `atalhos à vista em ${Date.now() - t0} ms, sem esperar o vídeo`);
+  await pg.locator('[data-teste="acao-contratos"]').first().click();
+  await pg.waitForURL(/#\/s\/administrativo\?aba=contratos/, { timeout: 4000 });
+  assert.ok(Date.now() - t0 < 4000, 'o atalho leva à seção antes de o vídeo atrasado chegar');
+  await pronto(pg);
+  assert.equal(await pg.getAttribute('.aba[aria-current="page"]', 'data-aba'), 'contratos');
+  assert.deepEqual(pg.erros, []);
+  await pg.unrouteAll({ behavior: 'ignoreErrors' });
+  await pg.context().close();
 });
 
 test('3D em alta: a chegada parte da pose atual, abre a porta e pousa; entre as salas sai pela porta', async (t) => {

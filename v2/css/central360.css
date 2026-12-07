@@ -165,6 +165,12 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   mask-image: radial-gradient(var(--leitura-elipse, closest-side), #000 0, #000 68%, rgba(0, 0, 0, .8) 78%, rgba(0, 0, 0, .38) 89%, transparent 100%);
   -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
   transition: opacity .25s ease, visibility 0s linear .25s; }
+/* texto da largura do palco (iPhone em pé): faixa da largura do palco, do degradê logo acima da primeira linha até
+   embaixo — a faixa de cima (o destino do olhar do pouso) fica nítida; os lados coincidem com os do palco (sem canto) */
+.palco-leitura[data-forma="faixa"] {
+  background: linear-gradient(to bottom, transparent 0, var(--leitura-cor) var(--leitura-rampa, 40px));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .45) calc(var(--leitura-rampa, 40px) * .5), #000 var(--leitura-rampa, 40px));
+  mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .45) calc(var(--leitura-rampa, 40px) * .5), #000 var(--leitura-rampa, 40px)); }
 /* acesa: só a opacidade entra (os valores calibrados já estão lá); recalibrações com o foco aceso esmaecem o véu e o
    desfoque em vez de pular. Na saída, se o palco muda de pai no meio (troca de tela), o JS retoma a mesma curva de
    .25 s de onde ela estava (central360.js: continuarSaida) */
@@ -204,6 +210,9 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .leitura-halo, .leitura-halo * { -webkit-text-stroke: var(--halo-traco, 3px) var(--halo); paint-order: stroke fill;
   text-shadow: 0 0 2px var(--halo), 0 0 4px var(--halo), 0 0 7px var(--halo-suave); }
 [data-leitura="acesa"] :is(.leitura-halo, .leitura-halo *) { color: var(--leitura-halo-texto, var(--texto)) !important; }
+/* a ordem ("4 DE 5": 12 px, maiúsculas espaçadas): com 3–5 px de contorno cada letra virava um bloco escuro; ali o
+   contorno fica fino e a sombra curta faz o resto */
+:is(.chegada-ordem.leitura-halo, .leitura-halo .chegada-ordem) { -webkit-text-stroke-width: 1.5px; }
 .chegada[data-polaridade="invertida"], .central-titulo[data-polaridade="invertida"] { --leitura-halo-texto: var(--leitura-texto-inv); }
 [data-leitura="acesa"] :is(.leitura-halo .verm, .leitura-halo.verm, .leitura-halo .verm b) { color: var(--chegada-verm) !important; }
 .palco-leitura[data-polaridade="invertida"] .leitura-reforco { --reforco-cor: color-mix(in srgb, var(--leitura-fundo-inv) var(--reforco-veu, 0%), transparent); }

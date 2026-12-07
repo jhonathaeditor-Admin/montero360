@@ -154,9 +154,11 @@ const CAMINHOS = {
     ],
     // pouso: a caixa "Arquivo do mês" na ponta da mesa mais próxima da porta (mobília do modelo do síndico)
     // pouso: a caixa "Arquivo do mês" na ponta da mesa mais próxima da porta, na zona livre do quadro — no computador
+    // (no iPhone de 390 × 664, o bloco de texto do Administrativo, com os quatro atalhos em 2 × 2, começa a ~18% da
+    // altura do palco: a caixa fica em (0,45; 0,09) do quadro retrato, acima dele e à esquerda da escolha Leve/3D)
     // no terço direito, acima da altura do texto (que fica embaixo à esquerda); no iPhone na faixa de cima (o texto
     // ocupa ~30–72% do palco). Inclinação moderada + lente deslocada (desvio: as verticais ficam retas).
-    pouso: { retrato: { pos: [61.75, 1.55, -93.5], alvo: [60.3, 0.0, -91.0], desvio: [0.011, 0.334], fov: 66 },
+    pouso: { retrato: { pos: [61.75, 1.55, -93.5], alvo: [60.3, 0.0, -91.0], desvio: [0.158, 0.419], fov: 66 },
       paisagem: { pos: [61.7, 1.42, -93.35], alvo: [60.2, 0.15, -90.9], desvio: [-0.14, 0.151], fov: 56 } },
     fov: { retrato: [46, 64], paisagem: [42, 56] }, exposicao: [1, 1.45],
   },

@@ -14,7 +14,7 @@ dado real de ocorrência aparece nas gravações, capturas ou na prévia.
 - **Prévia anterior (rodada 1), preservada para comparação**: https://claude.ai/artifact/KkZwhcV8RPVRehwf4Z22La — não
   foi alterada (ela está compartilhada por link público).
 - **Branch** `claude/central-360` (revisão de desenvolvimento); a versão anterior também está no branch
-  `claude/central-360-r1` (commit 5047b63). Nada foi para produção.
+  `claude/central-360-r1` do repositório remoto (commit 5047b63). Nada foi para produção.
 - **Local**: `supabase start`, `npm run mes-ficticio`, `npm run dev` → http://127.0.0.1:8360/v2/ (conta de teste do síndico).
 - **No repositório**: gravações e pares antes/depois em `docs/entrega/` (as mesmas da prévia).
 
@@ -57,6 +57,23 @@ Nenhuma posição de porta ficou faltando: não foi preciso tomada provisória p
 | Base da zeladora | bancada de madeira com estrutura metálica, painel de ferramentas com contornos, estante com latas e caixas, balde, escada, refletor de tripé e luminária de bancada | **ambientação provisória** do uso atual (SIN); sem foto |
 | Base da zeladora | retalho do mesmo perfil I da cobertura das vagas sobre a bancada, com dois parafusos e a chave combinada (antes numa viga isolada) | provisório; elo visual com Obras |
 
+### Refinos de material nos planos próximos
+
+Só nas superfícies que entram nas novas tomadas próximas (corredor entre Apoios e Telecom, faixa leste da Telecom,
+fachadas dos dois prédios e a fileira coberta F08 ao lado do corredor), sem mudar os materiais globais (a vista aérea
+e a órbita ficam iguais) — `v2/js/cena/modelo/salas.mjs`, "refinos do entorno imediato":
+
+- **sombra de contato** no pé das paredes do corredor e da faixa leste (interrompida nos vãos das portas) e ao pé dos
+  pilares da cobertura da F08 — uma faixa fina de oclusão abaixo da resolução do mapa de sombra;
+- **rugosidade dos pisos**: uma camada local sobre o passeio pintado, com as mesmas texturas (juntas e grão casam), em
+  que a rugosidade varia em manchas (onde se pisa a pintura fica mais lisa), um leve encardido junto às paredes e
+  soleiras e borda que some a 0,8 m; dentro das salas, porcelanato 60 × 60 acetinado com rejunte;
+- **reflexo das esquadrias**: o vidro das janelas das duas salas com reflexo do céu por Fresnel (de fora vê-se o
+  interior; o da Telecom é impresso translúcido, como na foto) e reboco de perto nas espaletas.
+
+Sombras de contato sob as coberturas das vagas no plano geral (fora destes planos próximos) não foram mexidas nesta
+rodada.
+
 ## 2. Chegadas às salas (câmera)
 
 Cálculo único em `v2/js/cena/chegadas.mjs`, usado pelo pré-render e pelo 3D em alta:
@@ -79,7 +96,11 @@ desacelerando até parar (0,45 s), com a porta já aberta. A caixa de sombra do 
 **Pouso composto para o texto.** O assunto (a caixa "Arquivo do mês" com a nota; o retalho do perfil com a chave na
 bancada) fica fora da área do título e dos dados: no computador no terço direito, com o texto à esquerda; no iPhone na
 faixa de cima, com o texto e as ações embaixo. Isso é feito com deslocamento da lente (como um "shift" de câmera, sem
-inclinar as verticais) que entra aos poucos depois do vão, e um pouco de inclinação do olhar.
+inclinar as verticais) que entra aos poucos depois do vão, e um pouco de inclinação do olhar. No iPhone de 390 × 664
+(Safari com as barras) o bloco de texto do Administrativo, com os quatro atalhos em 2 × 2, começa a ~18% da altura do
+palco; a primeira composição deixava a caixa na mesma altura do texto, sob o desfoque. A caixa foi levada a ~9% do
+quadro em pé, acima do texto e à esquerda da escolha Leve/3D, e ali a camada de leitura é uma faixa que começa logo
+acima da primeira linha (§3): a caixa fica nítida.
 
 Na base da zeladora, a folha da porta (que abre para dentro, com a dobradiça do lado +Z, como na foto) fica encostada
 na mesma parede da bancada, entre a bancada e a porta: de qualquer ponto do lado da porta ela aparece à esquerda da
@@ -94,17 +115,17 @@ nos dois temas e formatos.
 |---|---|---|
 | Arco (do início mais próximo ao oposto) | 0,4–1,1 s | 0,4–1,1 s |
 | Aproximação (revelação → porta → pouso) | 2,0 s | 2,1 s |
-| **Total** | **2,4–3,1 s** | **2,5–3,2 s** |
-| De uma sala para a outra (sai pela porta, arco curto por cima, entra) | 3,8 s | 3,9 s |
+| **Total** | **2,4–3,1 s** | **2,5–3,1 s** |
+| De uma sala para a outra (sai pela porta, arco curto por cima, entra) | 3,8 s | 3,8 s |
 
-O total ficou **acima dos ~2 s pedidos**: a aproximação sozinha percorre 31–33 m na altura do corredor/gramado, e a
+O total ficou **acima dos ~2 s pedidos**: a aproximação sozinha percorre 33–35 m, quase toda na altura do corredor/gramado, e a
 6 m/s na porta. Encurtar para 2 s exigiria passar pelo corredor a mais de 40 m/s (fica vertiginoso a 1,5 m do chão)
 ou começar a aproximação mais perto (a sala deixa de ser reconhecível antes de entrar). As velocidades são duas
 constantes (`V_REVELACAO`, `V_PORTA` em `chegadas.mjs`); mudar exige refazer os vídeos do modo leve.
 
 | | 3D em alta | Leve |
 |---|---|---|
-| Partida | a pose atual, qualquer que seja (com o zoom/deslocamento da pessoa absorvido em 0,1 s) | a vista da órbita na tela: gira até o início de arco pré-renderizado mais próximo (00, 05, …, 55 — no máximo 12°, ~0,15 s) |
+| Partida | a pose atual, qualquer que seja (o zoom/deslocamento que a pessoa tinha feito é absorvido no começo da trajetória, ~0,3–0,4 s) | a vista da órbita na tela: gira até o início de arco pré-renderizado mais próximo (00, 05, …, 55 — no máximo 12°, ~0,15 s) |
 | Arco | calculado na hora | 12 arcos por sala, um por início, renderizados com a mesma conta |
 | Trecho comum | calculado | um vídeo por sala, emendado no fim do arco sem dissolver (dois vídeos: o seguinte já carregado e parado no 1º quadro) |
 | De outro setor | parte de onde a câmera está | dissolve curto do quadro do setor para a vista da órbita de onde a pessoa saiu, e segue |
@@ -116,8 +137,9 @@ constantes (`V_REVELACAO`, `V_PORTA` em `chegadas.mjs`); mudar exige refazer os 
 Jurídico e Obras no Leve (as tomadas começam na vista aérea do ângulo 0) agora **giram até lá passando pelas vistas
 intermediárias** em vez de pular para a câmera padrão. Financeiro continua no estúdio (corte por desenho).
 
-**Manutenções → Obras**: da base da zeladora, a câmera fecha na ponta do retalho do perfil I sobre a bancada, com a
-chave sobre a porca; o enquadramento relativo à ponta é o mesmo do close da viga da cobertura e a luz de trabalho vem
+**Manutenções → Obras**: da base da zeladora, a câmera fecha na ponta do retalho do perfil I sobre a bancada (a chave
+fica sobre o perfil, mais atrás: ela aparece na aproximação e sai do quadro no fechamento; o elo do corte é a seção do
+perfil); o enquadramento relativo à ponta é o mesmo do close da viga da cobertura e a luz de trabalho vem
 do mesmo lado do sol daquele close (refletor de tripé no claro, luminária de bancada no escuro). Corte seco para a viga
 e recuo até a fileira coberta, como antes.
 
@@ -144,22 +166,29 @@ restante em `saida/cena360/colisoes-completo.json`).
   dado do setor errado). Movimento reduzido: pose final e estado legível imediatos.
 - **Título e dado na desaceleração**: no clique, os atalhos (Documentos, A classificar…; Chamados, Preventivas,
   Equipamentos) já entram e respondem; ordem, nome e dado ficam reservados e entram quando faltam ~0,8 s da trajetória
-  (Leve: pelo tempo do último trecho de vídeo; 3D em alta: pelo próprio visor). Medido: 0,7–1,1 s antes do fim nos
-  dois níveis — inclusive saindo de uma sala (antes, no 3D em alta, a saída curta pela porta avisava logo no começo e o
+  (Leve: pelo tempo do último trecho de vídeo; 3D em alta: pelo próprio visor). No Leve, o teste automatizado exige o
+  aviso com 0,5–0,85 s restantes; no 3D em alta foi medido à parte (script fora do repositório, Chromium sem GPU):
+  0,7–1,1 s antes do fim — inclusive saindo de uma sala (antes, no 3D em alta, a saída curta pela porta avisava logo no começo e o
   título entrava no clique) e no fecho na bancada antes do corte para Obras. Financeiro (estúdio) e movimento reduzido:
   na hora.
 - **Saída suave em todos os casos (~250 ms)**: ao girar, Explorar, trocar de setor ou voltar à Central, a camada
   (desfoque + véu) esmaece em ~250 ms. Na troca de setor e na volta à Central o palco único muda de pai (a tela nova o
   recebe), o que reiniciava o estilo e cortava a transição — a camada ia de 1 a 0 entre dois quadros, 20–40 ms depois
   de apagar. Agora a saída anota quando começou e de que opacidade e, reinserido o palco, retoma a mesma curva do
-  ponto em que estava. Medido a cada quadro: setor → setor e setor → Central passam por 8 a 16 valores intermediários e
-  chegam a 0 em 240–325 ms (máquina carregada) (como o giro no lugar, 250 ms); antes, 1 → 0 em 40 ms. O texto da tela seguinte entra pelo
+  ponto em que estava. O teste automatizado exige a saída entre 170 e 480 ms com valores intermediários; medido a cada
+  quadro (à parte): 8 a 16 valores intermediários e 0 em 240–325 ms, com a máquina carregada (como o giro no lugar,
+  250 ms); antes, 1 → 0 em 40 ms. O texto da tela seguinte entra pelo
   próprio mecanismo de chegada; o título antigo sai com a tela dele. Um gesto que não move a câmera só suspende o foco,
   que volta no fim do gesto. Movimento reduzido: sem transição.
 - **Desfoque**: 3 a 5 px, **calibrado em cada pouso**: a base vem da largura da tela (3 / 4 / 5 px) e a calibragem
   soma ou tira até 1 px pela textura do fundo atrás do texto (energia de alta frequência: detalhe miúdo — janelas,
-  grades — pede mais; fundo liso pede menos e a cena fica mais reconhecível) e meio pixel no tema escuro. Máscara
-  elíptica ampla com bordas graduais, recortada ao palco (sem recorte retangular no canto do título).
+  grades — pede mais; fundo liso pede menos e a cena fica mais reconhecível) e meio pixel no tema escuro. A densidade
+  de pixels da tela não entra na conta (o desfoque é em px CSS). Máscara elíptica ampla com bordas graduais, recortada
+  ao palco (sem recorte retangular no canto do título). Quando o texto ocupa quase toda a largura do palco (iPhone em
+  pé), a elipse — alta como o bloco de texto — cobriria o palco inteiro e desfocaria também o destino do olhar; ali a
+  camada é uma faixa da largura do palco que entra em degradê de 32 px logo acima da primeira linha: a faixa de cima,
+  onde o pouso põe o assunto, fica nítida, e os lados coincidem com os do palco (sem canto). Entre o pouso e a camada
+  acesa há até 0,4 s de calibragem (ela só acende calibrada), e então os 250 ms de entrada.
 - **Véu leve**: da cor de fundo do tema, 0 quando todas as linhas já passam e no máximo **26% (claro) / 28%
   (escuro)**, calibrado pelo quadro final do pouso (Leve) ou pelo próprio render (3D em alta).
 - **Halo junto das letras**: a linha que o véu leve não resolve ganha um contorno da cor do véu **por trás do traço**
@@ -176,6 +205,9 @@ restante em `saida/cena360/colisoes-completo.json`).
   pousos, até 0,47 (0,62 somado, Financeiro no iPhone escuro), com manchas escuras visíveis atrás de "1 DE 5"
   (Administrativo, escuro, 1024) e "4 DE 5" (Manutenções, escuro, 1440). Agora: em 12 de 60, no máximo 0,12, sem
   mancha nesses recortes.
+- **Ordem do setor ("4 DE 5")**: com o contorno de 3–5 px, as letras pequenas, em maiúsculas espaçadas, viravam blocos
+  escuros no iPhone escuro; ali o contorno do halo fica em 1,5 px e a sombra curta faz o resto (o contraste da linha
+  continua medido e no alvo).
 - **Polaridade**: quando o fundo pede, o texto troca de polaridade (claro sobre véu escuro no tema claro; escuro sobre
   véu claro no escuro). Fica a do tema, a não ser que a invertida resolva mais linhas ou poupe véu, reforço e halo de
   verdade — p. ex. texto claro pequeno sobre a parede clara da Administração e da base da zeladora no tema escuro
@@ -190,7 +222,9 @@ restante em `saida/cena360/colisoes-completo.json`).
   com o dado, a largura e o texto ampliado, e um quadro tratado teria de supor onde ele fica (erraria quando o dado muda
   ou quebra em mais linhas); (3) com a câmera parada a camada é composta uma vez e nada é redesenhado a cada quadro: o
   custo é o de um filtro estático, não o de uma animação.
-- **Central**: números e valores inteiros sem reticências de 360 a 1440 px (cartões estreitos de 760–1000 px com
+- **Central**: nos cartões do Financeiro e de Obras (os que o pedido cita), números e valores inteiros sem reticências
+  de 360 a 1440 px; nos demais cartões, uma descrição longa ainda pode terminar em reticências (ex.: o objeto do
+  contrato no Administrativo a 1440 px), mas o número principal fica inteiro em todos (cartões estreitos de 760–1000 px com
   número de ordem acima do nome e fonte ajustada; pendências quebram dentro do cartão; forma curta no celular
   estreito); uma informação de decisão por cartão; a faixa "Pede atenção" põe urgentes e vencidos primeiro e conta o
   "+N" pela largura (nada some no celular). Telas que terminam de carregar fora de ordem não trocam mais a chegada
