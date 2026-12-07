@@ -147,17 +147,22 @@ do mesmo lado do sol daquele close (refletor de tripé no claro, luminária de b
 e recuo até a fileira coberta, como antes.
 
 **Colisões** (`node scripts/cena360/colisoes.mjs`; esfera de folga em 26 direções, trecho entre quadros sem
-atravessar nada, câmera sempre acima do piso; portas abrindo como na tomada): **45 trajetórias, 0 problema**. As 12
-que passam pela base da zeladora foram refeitas depois da troca do pouso (saída local, fora do git: `saida/cena360/colisoes-zeladoria.json`; o
-restante em `saida/cena360/colisoes-completo.json`).
+atravessar nada, câmera sempre acima do piso; portas abrindo como na tomada): **45 trajetórias no formato do computador
+e 45 no do iPhone em pé (`--formato retrato`), 0 problema** (saída local, fora do git: `saida/cena360/colisoes.json` e
+`colisoes-retrato.json`). As câmeras do iPhone são outras (o pouso e a composição mudam com o quadro em pé) e só foram
+conferidas na conferência final: ali, as 11 trajetórias que entram na base da zeladora passavam a 0,13 m do batente de
+alumínio da porta (exigido 0,20) — a curva até o pouso em pé, mais para −Z, virava para o batente ainda dentro da
+espessura da parede. Um ponto de entrada logo depois da parede, no eixo do vão (só no formato em pé), faz a câmera
+atravessar a porta pelo meio; os vídeos em pé desse trecho e das duas ligações foram refeitos (o pouso não mudou).
 
-| Trajetórias | Folga mínima (exigida) | Menor altura sobre o piso |
+| Trajetórias (computador / iPhone em pé) | Folga mínima (exigida) | Menor altura sobre o piso |
 |---|---|---|
-| Chegada à Administração / à base da zeladora (trecho comum) | 0,32 / 0,22 m (0,20) | 1,57 / 1,50 m |
+| Chegada à Administração (trecho comum) | 0,32 / 0,32 m (0,20) | 1,57 / 1,55 m |
+| Chegada à base da zeladora (trecho comum) | 0,22 / 0,22 m (0,20) | 1,50 / 1,51 m |
 | 24 arcos do modo leve (12 por sala) | > 2 m (0,20) | 7,5 m |
-| 2 clipes sala → sala (sai de ré pela porta, arco por cima, entra na outra) | 0,22 m (0,20) | 1,50 m |
-| 14 chegadas do 3D em alta: do fim do Explorar, da órbita em 3 ângulos, de dentro da outra sala e de duas vistas do Jurídico | 0,21 m (0,20) | 1,50 m |
-| Fecho na bancada (Manutenções → Obras) | 0,18 m (0,06) | 0,78 m |
+| 2 clipes sala → sala (sai de ré pela porta, arco por cima, entra na outra) | 0,22 / 0,22 m (0,20) | 1,50 / 1,51 m |
+| 14 chegadas do 3D em alta: do fim do Explorar, da órbita em 3 ângulos, de dentro da outra sala e de duas vistas do Jurídico | 0,21 / 0,22 m (0,20) | 1,50 / 1,51 m |
+| Fecho na bancada (Manutenções → Obras) | 0,18 / 0,16 m (0,06) | 0,78 m |
 | Percurso a pé e Explorar (rodada 1, conferidos de novo) | 0,49 m (corpo) | olhos a 1,43–2,52 m |
 
 
@@ -233,11 +238,16 @@ restante em `saida/cena360/colisoes-completo.json`).
   com o dado, a largura e o texto ampliado, e um quadro tratado teria de supor onde ele fica (erraria quando o dado muda
   ou quebra em mais linhas); (3) com a câmera parada a camada é composta uma vez e nada é redesenhado a cada quadro: o
   custo é o de um filtro estático, não o de uma animação.
-- **Central**: nos cartões do Financeiro e de Obras (os que o pedido cita), números e valores inteiros sem reticências
-  de 390 a 1440 px; nos demais cartões, uma descrição longa ainda pode terminar em reticências (ex.: o objeto do
-  contrato no Administrativo a 1440 px), mas o número principal fica inteiro em todos (cartões estreitos de 760–1000 px com
-  número de ordem acima do nome e fonte ajustada; pendências quebram dentro do cartão; forma curta no celular
-  estreito); uma informação de decisão por cartão; a faixa "Pede atenção" põe urgentes e vencidos primeiro e conta o
+- **Central**: os cinco cartões sem reticências e sem nada passando da borda de 360 a 1440 px (também 414 px, com a
+  forma longa das pílulas), nos dois temas, inclusive com textos fictícios longos: o resumo quebra em mais linhas em
+  vez de ser cortado, e no celular o cartão mostra a forma curta — Administrativo "até vencer em 27/12/2026" (o objeto
+  do contrato só a partir de 760 px), Manutenções a situação do chamado (o local só a partir de 760 px); a chegada ao
+  setor mostra o texto inteiro (objeto e fornecedor; local e situação). No celular a pílula de pendência ganhou uma
+  linha própria sob o nome, e o resumo não passa mais por baixo dela (antes, "até vencer em…" cobria "1 contrato
+  vencendo"; a 360 px, "Com nota pendente" cobria "3 notas pendentes"). O título "Central 360°" e o subtítulo, em
+  repouso sobre a cena, ganharam um véu suave em volta das letras: ≥ 3:1 e ≥ 4,5:1 em 12 ângulos do giro, em pé e
+  deitado (antes, no tema claro, o subtítulo chegava a 1,1:1 a 760 px e o título a 2,2:1). O número principal fica
+  inteiro em todos (cartões estreitos de 760–1000 px com número de ordem acima do nome e fonte ajustada); uma informação de decisão por cartão; a faixa "Pede atenção" põe urgentes e vencidos primeiro e conta o
   "+N" pela largura (nada some no celular). Telas que terminam de carregar fora de ordem não trocam mais a chegada
   de setor (cada tela leva a sua).
 
@@ -263,6 +273,14 @@ restante em `saida/cena360/colisoes-completo.json`).
   mesma moldura.
 - Testado (Leve e 3D em alta, computador e iPhone): B3-204, as vizinhas 202 e 206, os fundos 203, uma sem histórico,
   as pontas 208/201 e o 1º pavimento (104 e B4-106, com pilares na frente).
+- **Rótulos "Bloco N" na vista geral** (só no modo leve, como antes): nasciam no centro do telhado, sem conferir o que
+  havia ali — no iPhone em pé o "Bloco 1" ficava sob a escolha Leve/3D (o toque ia para ela) e "Bloco 2" e "Bloco 3"
+  se sobrepunham. Agora cada rótulo desliza para o ponto livre mais perto (de preferência ainda no telhado, senão sobre
+  o próprio bloco, nunca sobre outro bloco), longe dos controles do palco, dos atalhos e, quando há lugar, do texto da
+  chegada; a conta não depende da rolagem da página e o rótulo fica numa linha só. Conferido em 320 a 1440 px, em pé e
+  deitado, nos dois temas, com a página rolada e redimensionada.
+- Celular deitado e baixo (ex.: 750 × 342): a busca sobe para o alto do palco e cobria a linha "3 DE 5" da chegada;
+  ali a chegada começa no nome do setor.
 
 
 ## 5. Testes e conferências
@@ -279,7 +297,7 @@ banco/Storage 19, funções 14, ponta a ponta no navegador 77, migração 5. Ent
 
 **Conferências medidas**
 
-- **Colisões**: 45 trajetórias, 0 problema (§2).
+- **Colisões**: 45 trajetórias × 2 formatos (computador e iPhone em pé), 0 problema (§2).
 - **Emendas do modo leve**, quadro a quadro nos 4 temas/formatos (`scripts/dev/conferir-emendas.mjs`): **272
   emendas, nenhum salto de câmera** (deslocamento 0 px em todas). Nas 220 das salas — órbita × 1º quadro de cada arco,
   fim do arco × trecho comum, fim do trecho comum × repouso, as duas ligações sala → sala nas duas pontas e o 1º quadro
@@ -312,7 +330,18 @@ banco/Storage 19, funções 14, ponta a ponta no navegador 77, migração 5. Ent
   cortava na troca de setor, o reforço de contraste que deixava manchas atrás de "1 DE 5"/"4 DE 5", e os pilares que
   dividiam a silhueta e ficavam violetas. Uma conferência final, item a item contra o pedido, apontou a caixa da
   Administração sob o desfoque no iPhone, o contorno em blocos na ordem do setor e afirmações deste relatório sem base
-  ou com números que não batiam; tudo isso foi corrigido aqui.
+  ou com números que não batiam; tudo isso foi corrigido aqui. Uma segunda conferência, com três agentes independentes
+  (os números deste relatório contra os arquivos; a prévia servida, aberta como o síndico no computador e no iPhone; a
+  privacidade e as restrições do pedido), achou e levou a corrigir: as câmeras do iPhone que passavam rente ao batente
+  da porta da base da zeladora (não conferidas antes, §2), a borda de baixo da caixa da Administração ainda no
+  degradê da faixa, os rótulos "Bloco N" sob a escolha Leve/3D e sobrepostos, o cartão do Administrativo com texto
+  sobre a pílula e reticências, o subtítulo e o título da Central abaixo do contraste em repouso, o selo fixo da prévia
+  cobrindo conteúdo, o topo da página de entrada pouco legível no iPhone claro, a Inter fora do `package.json`, o
+  texto das licenças e uma dúzia de frases imprecisas deste relatório. As correções de interface passaram por um
+  verificador próprio, que reprovou a primeira versão (rótulos que dependiam da rolagem da página; pílula cortada a
+  414 px; subtítulo a 4,3:1 com o celular deitado) — corrigidas e conferidas de novo. Nenhuma credencial, link do
+  Drive, caminho privado nem dado real foi achado na prévia; as senhas das contas de teste locais (fictícias, só no
+  banco local, recusadas no projeto remoto) continuam no código de teste, por escolha.
 
 **Gravações e comparações** (na página de entrada da prévia):
 
@@ -358,6 +387,11 @@ vídeos e quadros do modo leve atrasados 6 s: os atalhos aparecem e levam à se�
 | Aparelho real | nenhum iPhone físico nem Safari (§6) |
 | Gravação do iPhone | 390 × 664 pontos (o Chromium sem GPU não grava nos pixels do aparelho) |
 | Prévia | arcos a cada 60° e bibliotecas pelo jsDelivr (limite de 512 arquivos; "Onde abrir") |
+| Assunto de chamado muito longo | o assunto do chamado urgente (1ª frase da descrição) ainda é cortado em 72 caracteres com "…", no cartão de Manutenções e na chegada (regra antiga de `chamados.js`, não mexida); com os dados fictícios atuais ele cabe inteiro |
+| Cartões no celular | a forma curta tira do cartão o objeto do contrato e o local do chamado (ficam na chegada ao setor e no computador), para a primeira tela do iPhone continuar mostrando os cinco cartões |
+| Navegadores sem subgrid (Safari < 16, Chrome < 117) | a pílula de pendência continua posta sob o nome; o resumo reserva a altura dela (o cartão fica ~24 px mais alto) para não passar por baixo |
+| Texto ampliado a 200% no iPhone | o nome do setor ainda encosta no número principal em alguns cartões (já era assim; ficou melhor: sem reticências) |
+| Rótulos "Bloco N" no 3D em alta | não existem (só no modo leve, como antes); no 3D em alta a busca e o toque na fachada continuam valendo |
 
 ## 8. Referências físicas que ainda faltam
 
