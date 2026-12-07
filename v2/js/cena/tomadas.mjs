@@ -171,6 +171,10 @@ const CAMINHOS = {
       { pos: [65.7, 1.15, -97.0], alvo: [61.0, 0.95, -97.0] },
       { pos: [64.3, 1.12, -96.99], alvo: [61.5, 0.9, -96.9] },
     ],
+    // iPhone em pé: o pouso fica mais para −Z (para o retalho caber na faixa de cima), e a curva até ele virava para o
+    // batente −Z ainda dentro da espessura da parede (0,13 m do alumínio do batente, < 0,20). Um ponto logo depois da
+    // parede, no eixo do vão, faz a câmera atravessar a porta pelo meio e só então seguir para o pouso.
+    entrada: { retrato: { pos: [64.02, 1.11, -97.05], alvo: [62.0, 0.5, -96.95] } },
     // pouso: o retalho do perfil com a chave na ponta da bancada, na zona livre (como na Administração). A folha da
     // porta abre para dentro encostada na parede +Z, entre a bancada e a porta: de qualquer ponto do lado da porta ela
     // fica à ESQUERDA da bancada — justamente o lado do texto. Por isso a lente é mais fechada (40° / 50°: ~28 mm no
@@ -195,7 +199,7 @@ export function salaCam(nome, formato = 'paisagem') {
   const centro = d.comodo.reduce((s2, p) => [s2[0] + p[0] / d.comodo.length, s2[1] + p[1] / d.comodo.length], [0, 0]);
   const pouso = c.pouso[formato] ?? c.pouso.paisagem, fov = c.fov[formato] ?? c.fov.paisagem;
   const sala = {
-    nome, caminho: [...c.comum, { pos: pouso.pos, alvo: pouso.alvo }], fov: [fov[0], pouso.fov ?? fov[1]], exposicao: c.exposicao, desvioPouso: pouso.desvio ?? [0, 0],
+    nome, caminho: [...c.comum, ...(c.entrada?.[formato] ? [c.entrada[formato]] : []), { pos: pouso.pos, alvo: pouso.alvo }], fov: [fov[0], pouso.fov ?? fov[1]], exposicao: c.exposicao, desvioPouso: pouso.desvio ?? [0, 0],
     porta: { id: d.porta.id, centro: meio, normal },
     sombra: { centro: v3([centro[0], d.piso_y, centro[1]]), raio: 14 },
   };
