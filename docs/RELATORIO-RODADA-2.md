@@ -272,26 +272,36 @@ banco/Storage 19, funções 14, ponta a ponta no navegador 76, migração 5. Ent
 **Conferências medidas**
 
 - **Colisões**: 45 trajetórias, 0 problema (§2).
-- **Emendas do modo leve**, quadro a quadro nos 4 temas/formatos (`scripts/dev/conferir-emendas.mjs`): **220 emendas, 0
-  saltos** — órbita × 1º quadro de cada arco, fim do arco × trecho comum, fim do trecho comum × repouso, as duas
-  ligações sala → sala nas duas pontas e o 1º quadro do fecho na bancada. Deslocamento 0 px; diferença média de 2,2 a
-  3,7 em 0–255 (ruído de amostragem).
+- **Emendas do modo leve**, quadro a quadro nos 4 temas/formatos (`scripts/dev/conferir-emendas.mjs`): **272
+  emendas, nenhum salto de câmera** (deslocamento 0 px em todas). Nas 220 das salas — órbita × 1º quadro de cada arco,
+  fim do arco × trecho comum, fim do trecho comum × repouso, as duas ligações sala → sala nas duas pontas e o 1º quadro
+  do fecho na bancada — a diferença média fica entre 1,6 e 5,1 em 0–255 (ruído de amostragem). Nas outras 52 (último
+  quadro × repouso de todos os demais trechos: Jurídico, Obras, Explorar, Financeiro, fecho), entre 1,8 e 6,9: os seis
+  acima de 6 são os trechos noturnos `juridico-ir-*` da rodada 1 no tema escuro, diferença de brilho/ruído (vídeo com
+  menos passadas × repouso em resolução cheia), sem deslocamento; o app passa do último quadro ao repouso com uma
+  dissolução de 0,25 s. Esta conferência pegou um salto real depois da troca do pouso em pé da Administração (a
+  ligação Administração → Manutenções ainda partia do pouso antigo), refeito.
 - **Renders do modo leve**: completos nos 4 temas/formatos (claro/escuro × paisagem/retrato) — por formato, 60 vistas
   da órbita, 24 arcos, os 2 trechos comuns, as 2 ligações sala → sala e o fecho na bancada, todos refeitos depois da
   última mudança de câmera. Os arcos e as ligações não têm mais pôster nem repouso próprios (são quadros que o app já
   tem na tela): 112 arquivos a menos.
-- **Contraste do texto no pouso**: grade de 60 pousos (§3), 0 linha abaixo do alvo; menor folga 1,06×.
-- **Tempos** (gravações abaixo, Chromium sem GPU, modo leve, do clique na Central girada):
+- **Contraste do texto no pouso**: grade de 60 pousos (§3), 0 linha abaixo do alvo; menor folga 1,01× ("3 DE 5",
+  Jurídico, iPhone claro).
+- **Tempos** (gravações abaixo, Chromium sem GPU, modo leve, tema claro, do clique na Central girada; no 3D em alta
+  não foram medidos — sem GPU ele não é representativo):
 
 | | Primeiro movimento | Controles respondendo | Pouso legível (foco aceso) |
 |---|---|---|---|
 | Computador 1440 × 900 — Administrativo / Manutenções | 109 / 72 ms | 129 / 109 ms | 3,1 / 3,1 s |
 | iPhone 13 emulado — Administrativo / Manutenções | 92 / 62 ms | 174 / 81 ms | 2,8 / 3,3 s |
 
-- **Verificação independente**: cada correção desta rodada passou por um segundo agente encarregado de provar que ela
-  não estava resolvida. Ele reprovou — e foi corrigido e verificado de novo — o título que no 3D em alta entrava no
-  clique ao sair de uma sala, a saída do foco que ainda cortava na troca de setor, o reforço de contraste que deixava
-  manchas atrás de "1 DE 5"/"4 DE 5", e os pilares que dividiam a silhueta e ficavam violetas.
+- **Verificação independente** (processo; os registros ficaram fora do repositório): cada correção desta rodada passou
+  por um segundo agente encarregado de provar que ela não estava resolvida. Ele reprovou — e foi corrigido e
+  verificado de novo — o título que no 3D em alta entrava no clique ao sair de uma sala, a saída do foco que ainda
+  cortava na troca de setor, o reforço de contraste que deixava manchas atrás de "1 DE 5"/"4 DE 5", e os pilares que
+  dividiam a silhueta e ficavam violetas. Uma conferência final, item a item contra o pedido, apontou a caixa da
+  Administração sob o desfoque no iPhone, o contorno em blocos na ordem do setor e afirmações deste relatório sem base
+  ou com números que não batiam; tudo isso foi corrigido aqui.
 
 **Gravações e comparações** (na página de entrada da prévia):
 
@@ -305,9 +315,12 @@ banco/Storage 19, funções 14, ponta a ponta no navegador 76, migração 5. Ent
 - Dados fictícios em tudo; nenhum dado real de ocorrência.
 
 **Lista do pedido**: modo leve e 3D em alta, temas claro e escuro, movimento reduzido, toque duplo de destino e volta
-durante uma órbita (testes acima); primeiro e último quadros dos clipes (emendas); texto nítido durante e depois do
-pouso (o texto, os atalhos e os marcadores ficam fora do filtro, que fica atrás deles); continuidade do destaque
-(seleção do Jurídico nos dois níveis, ao girar e estreitar); tempo até os controles responderem (tabela).
+durante uma órbita (testes acima); "Ir à Central", "Voltar à exploração" e navegação por teclado preservados
+(`tests/e2e/central360.test.mjs`); primeiro e último quadros dos clipes (emendas); texto nítido durante e depois do
+pouso — por construção, não por medida: o texto, os atalhos e os marcadores são HTML por cima da camada, e o
+`backdrop-filter` desfoca só o que está atrás dela; continuidade do destaque (seleção do Jurídico nos dois níveis, ao
+girar e estreitar); tempo até os controles responderem (tabela); controles com ativo visual atrasado (teste com os
+vídeos e quadros do modo leve atrasados 6 s: os atalhos aparecem e levam à seção mesmo assim).
 
 ## 6. Aparelhos e emuladores usados
 
@@ -323,7 +336,19 @@ pouso (o texto, os atalhos e os marcadores ficam fora do filtro, que fica atrás
   transições ali só pode ser conferida num aparelho com GPU. A retomada da saída suave do foco usa a Web Animations
   API (Safari 13.1 ou mais novo), não testada no Safari.
 
-## 7. Referências físicas que ainda faltam
+## 7. O que ficou parcial ou de fora
+
+| Item | Situação |
+|---|---|
+| Trajetória de ~2 s (Administrativo) | 2,4–3,1 s (§2): mais curta, a passagem pelo corredor fica vertiginosa |
+| Troca rápida de destino no modo leve | o trecho em curso congela e dissolve para a nova chegada (a partir da vista da órbita), sem nada do destino abandonado; não retoma da pose exata do quadro visível, que só o 3D em alta conhece |
+| Sombras de contato sob as coberturas das vagas no plano geral | não mexidas (os refinos ficaram nos planos próximos novos, §1) |
+| Medidas no 3D em alta | foco, contraste e tempos medidos à parte e sem GPU; suavidade das transições não medida |
+| Aparelho real | nenhum iPhone físico nem Safari (§6) |
+| Gravação do iPhone | 390 × 664 pontos (o Chromium sem GPU não grava nos pixels do aparelho) |
+| Prévia | arcos a cada 60° e bibliotecas pelo jsDelivr (limite de 512 arquivos; "Onde abrir") |
+
+## 8. Referências físicas que ainda faltam
 
 | Falta | Onde pesa | O que resolve |
 |---|---|---|
