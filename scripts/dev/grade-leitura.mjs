@@ -1,6 +1,7 @@
 // Grade de contraste do foco de leitura no pouso: 5 setores × claro/escuro × iPhone 390 e computador 820, 1024, 1280,
 // 1440 e 1920 px (60 pousos), no modo leve, com o mesmo método de tests/e2e/leitura.test.mjs: a tela com e sem as
-// letras; o contraste de cada linha é medido no traço + 2 px em volta (5º percentil), contra o alvo (título 3:1,
+// letras (só a cor da letra sai: o halo — contorno por trás do traço e sombra — fica, porque é parte do fundo que a
+// letra tem); o contraste de cada linha é medido no traço + 2 px em volta (5º percentil), contra o alvo (título 3:1,
 // demais 4,5:1). Também registra o estado do foco (véu, reforço, véu somado, halos, polaridade, desfoque, forma).
 //   node scripts/dev/grade-leitura.mjs [--larguras 390,820,…] [--temas claro,escuro] [--setores …] [--movimento]
 //     → saida/grade-leitura/grade.jsonl (uma linha por pouso) e resumo.json
@@ -42,7 +43,7 @@ async function contrastes(pg) {
     return out;
   });
   const comLetras = await pg.screenshot();
-  const tag = await pg.addStyleTag({ content: '.chegada > :not(.chegada-acoes), .chegada > :not(.chegada-acoes) * { color: transparent !important; -webkit-text-fill-color: transparent !important; -webkit-text-stroke-color: transparent !important; text-shadow: none !important; } .chegada .chegada-acoes { visibility: hidden !important; }' });
+  const tag = await pg.addStyleTag({ content: '.chegada > :not(.chegada-acoes), .chegada > :not(.chegada-acoes) * { color: transparent !important; -webkit-text-fill-color: transparent !important; } .chegada .chegada-acoes { visibility: hidden !important; }' });
   await pg.waitForTimeout(150);
   const semLetras = await pg.screenshot();
   await tag.evaluate((t) => t.remove());
