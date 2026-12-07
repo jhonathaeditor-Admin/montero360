@@ -72,10 +72,13 @@ function lotesDe(tema, formato) {
     video('salas', `chegada-${s}`, seg(`chegada-${s}`, rapido ? 16 : quadrosDe(duracaoChegadaSala(s, formato))));
     // de dentro da outra sala, saindo pela porta (o leve toca direto, sem passar pela órbita)
     const outra = SALAS.find((x) => x !== s), ss = `chegada-${s}-de-${outra}`;
-    video('salas', ss, seg(ss, rapido ? 20 : quadrosDe(salaParaSala(outra, s, formato).duracao)));
+    // a ligação começa no repouso da sala de origem e termina no da sala de destino: o app usa esses dois quadros
+    // (pôster e pouso), então ela não tem -inicio.webp nem -final.webp próprios
+    video('salas', ss, seg(ss, rapido ? 20 : quadrosDe(salaParaSala(outra, s, formato).duracao)), { semFinal: true, semInicio: true });
     for (const i of INICIOS) {
       const nome = `chegada-${s}-de-${dois(i)}`, n = Math.max(rapido ? 5 : 9, Math.round((rapido ? 12 : 24) * duracaoArcoSala(s, i, formato)));
-      video('salas', nome, seg(nome, n), { semFinal: true, n: rapido ? 3 : 5 }); // em movimento: menos passadas bastam
+      // em movimento: menos passadas bastam. Sem -inicio.webp: o 1º quadro do arco é o quadro NN da órbita, já na tela
+      video('salas', nome, seg(nome, n), { semFinal: true, semInicio: true, n: rapido ? 3 : 5 });
     }
   }
   // 4. Manutenções → Obras: da bancada da sala da zeladora (fecho no retalho do perfil I com a chave) e, em corte seco,
@@ -125,8 +128,8 @@ function escreverManifesto(poses) {
       const nome = f.replace(/-final\.webp$/, '');
       tomadas[nome] = { final: tam(f), video: arqs.includes(`${nome}.mp4`) ? tam(`${nome}.mp4`) : 0 };
     }
-    // arcos das salas: só vídeo (o repouso é o do trecho comum)
-    for (const f of arqs.filter((x) => /-de-\d\d\.mp4$/.test(x))) tomadas[f.replace(/\.mp4$/, '')] ??= { final: 0, video: tam(f) };
+    // arcos das salas e ligações sala → sala: só vídeo (o repouso é o do trecho comum da sala)
+    for (const f of arqs.filter((x) => /-de-(\d\d|administrativo|manutencoes)\.mp4$/.test(x))) tomadas[f.replace(/\.mp4$/, '')] ??= { final: 0, video: tam(f) };
     const p = { ...(anterior[tema]?.[formato]?.poses ?? {}), ...(poses?.[tema]?.[formato] ?? {}) };
     (leve[tema] ??= {})[formato] = { orbita, tomadas, poses: p };
   }
@@ -180,10 +183,10 @@ async function principal() {
       if (job.tipo === 'mp4') {
         video = codificarVideo(dir, join(web, `${job.saida}.mp4`), FPS);
         if (video.quadros !== job.quadros.length) console.log(`ATENÇÃO ${job.saida}: ${video.quadros} quadros no vídeo × ${job.quadros.length} renderizados`);
-        await sharp(join(dir, 'q0000.png')).webp({ quality: 76 }).toFile(join(web, `${job.saida}-inicio.webp`));
+        if (!job.semInicio) await sharp(join(dir, 'q0000.png')).webp({ quality: 76 }).toFile(join(web, `${job.saida}-inicio.webp`));
       }
       // quadro final (repouso) em resolução cheia: a última pose da tomada (ou a tomada de repouso indicada)
-      if (job.semFinal) { /* arco das salas: emenda no trecho comum, sem repouso próprio */ } else {
+      if (job.semFinal) { /* arco das salas e ligação sala → sala: sem repouso próprio (é o da sala) */ } else {
       const arqF = join(dir, 'final.png');
       const ultima = job.final.tomada ? { tomada: job.final.tomada, t: 1 } : job.quadros.at(-1);
       if (!existsSync(arqF)) writeFileSync(arqF, await e.png({ tema: job.tema, tomada: ultima.tomada, t: ultima.t, formato: job.formato, l: job.final.l, a: job.final.a, n: job.final.n }));
