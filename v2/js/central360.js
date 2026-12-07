@@ -1365,6 +1365,15 @@ export async function chegarAoSetor(setor, { titulo }) {
 // ordem dos cinco, sem troca de setor e sem a escolha de qualidade.
 const CONTROLES_SEM_CENA = 2500;
 const SALAS_SETOR = new Set(['administrativo', 'manutencoes']);
+// Os botões ‹ › da troca de setor são os MESMOS elementos de uma tela para a outra (passam para a tela que entra): um
+// toque cujo pressionar cai na tela que sai e o soltar na que entra (a troca acontece no meio do toque) continua sendo
+// um clique. Com dois botões diferentes, o navegador não dispara o clique e o toque se perdia (toques rápidos seguidos).
+const botoesSetor = {};
+function botaoSetor(qual, rotulo, acao, simbolo) {
+  const b = (botoesSetor[qual] ??= h('button', { class: 'giro-btn', type: 'button', 'data-teste': `setor-${qual}` }, icone(simbolo, { tamanho: 20 })));
+  b.setAttribute('aria-label', rotulo); b.onclick = acao;
+  return b;
+}
 const DA_ORBITA = new Set(['chegada-juridico', 'chegada-obras']);
 export function heroiSetor(setor, { conteudo, dado, acoes, navegacao = true } = {}) {
   const p = obterPalco();
@@ -1407,10 +1416,10 @@ export function heroiSetor(setor, { conteudo, dado, acoes, navegacao = true } = 
   };
   area.addEventListener('pointerup', soltar); area.addEventListener('pointercancel', () => { ini = null; p.cena.style.removeProperty('--arrasto'); });
   const nav = navegacao ? h('nav', { class: 'setores-nav', 'aria-label': 'Setores, em ordem' },
-    h('button', { class: 'giro-btn', type: 'button', 'aria-label': `Setor anterior: ${NOMES[vizinho(-1)]}`, 'data-teste': 'setor-anterior', onclick: () => ir(-1) }, icone('seta-esquerda', { tamanho: 20 })),
+    botaoSetor('anterior', `Setor anterior: ${NOMES[vizinho(-1)]}`, () => ir(-1), 'seta-esquerda'),
     h('ol', {}, ORDEM.map((s, k) => h('li', {}, h('a', { href: `#/s/${s}`, 'aria-current': s === setor ? 'page' : null, 'data-setor': s, 'data-teste': `nav-${s}` },
       h('span', { class: 'ponto', 'aria-hidden': 'true' }), h('span', { class: 'nome' }, `${k + 1}. ${CURTOS[s]}`))))),
-    h('button', { class: 'giro-btn', type: 'button', 'aria-label': `Próximo setor: ${NOMES[vizinho(1)]}`, 'data-teste': 'setor-proximo', onclick: () => ir(1) }, icone('avancar', { tamanho: 20 }))) : null;
+    botaoSetor('proximo', `Próximo setor: ${NOMES[vizinho(1)]}`, () => ir(1), 'avancar')) : null;
   const ui = navegacao ? h('div', { class: 'palco-ui' }, h('div', { class: 'palco-acoes' }, seletorQualidade())) : null;
   const lugar = h('div', { class: 'palco-lugar', 'data-palco': '' }, titulo);
   const heroi = h('div', { class: `heroi-setor${navegacao ? '' : ' sem-navegacao'}`, 'data-setor': setor }, lugar, nav);

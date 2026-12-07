@@ -339,7 +339,11 @@ banco/Storage 19, funções 14, ponta a ponta no navegador 77, migração 5. Ent
   cobrindo conteúdo, o topo da página de entrada pouco legível no iPhone claro, a Inter fora do `package.json`, o
   texto das licenças e uma dúzia de frases imprecisas deste relatório. As correções de interface passaram por um
   verificador próprio, que reprovou a primeira versão (rótulos que dependiam da rolagem da página; pílula cortada a
-  414 px; subtítulo a 4,3:1 com o celular deitado) — corrigidas e conferidas de novo. Nenhuma credencial, link do
+  414 px; subtítulo a 4,3:1 com o celular deitado) — corrigidas e conferidas de novo. A suíte completa pegou ainda
+  um toque perdido nos toques rápidos de troca de setor (1 em 4 a 8 repetições): quando a troca de tela acontecia
+  entre o pressionar e o soltar, os dois caíam em botões diferentes (o da tela que sai e o da que entra) e o navegador
+  não gerava o clique. Os botões ‹ › agora são os mesmos elementos de uma tela para a outra; 16 de 16 repetições
+  certas depois. Nenhuma credencial, link do
   Drive, caminho privado nem dado real foi achado na prévia; as senhas das contas de teste locais (fictícias, só no
   banco local, recusadas no projeto remoto) continuam no código de teste, por escolha.
 
