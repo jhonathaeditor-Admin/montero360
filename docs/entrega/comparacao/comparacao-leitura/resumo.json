@@ -1,0 +1,86 @@
+{
+ "anterior": "http://127.0.0.1:8361/v2/",
+ "atual": "http://127.0.0.1:8360/v2/",
+ "casos": [
+  {
+   "caso": "financeiro-computador-claro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "obras-computador-claro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "administrativo-computador-claro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "manutencoes-computador-claro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "financeiro-computador-escuro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "obras-computador-escuro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "administrativo-computador-escuro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "manutencoes-computador-escuro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "financeiro-iphone-claro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "obras-iphone-claro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "administrativo-iphone-claro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "manutencoes-iphone-claro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "financeiro-iphone-escuro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "obras-iphone-escuro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "administrativo-iphone-escuro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  },
+  {
+   "caso": "manutencoes-iphone-escuro",
+   "anterior": "esquerda",
+   "atual": "direita"
+  }
+ ]
+}

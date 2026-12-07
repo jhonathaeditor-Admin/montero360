@@ -1,6 +1,6 @@
 {
  "leve": {
-  "gerado_em": "2026-12-07T01:27:24.548Z",
+  "gerado_em": "2026-12-07T02:07:46.808Z",
   "claro": {
    "retrato": {
     "orbita": [
@@ -68,63 +68,78 @@
     "tomadas": {
      "chegada-administrativo": {
       "final": 24278,
-      "video": 695295
+      "video": 695295,
+      "inicio": 43362
      },
      "chegada-financeiro": {
       "final": 24264,
-      "video": 183879
+      "video": 183879,
+      "inicio": 12930
      },
      "chegada-juridico": {
       "final": 54742,
-      "video": 498540
+      "video": 498540,
+      "inicio": 23550
      },
      "chegada-manutencoes": {
       "final": 28526,
-      "video": 948359
+      "video": 948359,
+      "inicio": 38744
      },
      "chegada-obras": {
       "final": 91140,
-      "video": 491455
+      "video": 491455,
+      "inicio": 20404
      },
      "explorar": {
       "final": 36320,
-      "video": 1565306
+      "video": 1565306,
+      "inicio": 23506
      },
      "juridico-ir-B1-frente": {
       "final": 72070,
-      "video": 294551
+      "video": 294551,
+      "inicio": 32832
      },
      "juridico-ir-B1-fundos": {
       "final": 54668,
-      "video": 388657
+      "video": 388657,
+      "inicio": 32832
      },
      "juridico-ir-B2-frente": {
       "final": 77202,
-      "video": 287419
+      "video": 287419,
+      "inicio": 32410
      },
      "juridico-ir-B2-fundos": {
       "final": 53640,
-      "video": 388809
+      "video": 388809,
+      "inicio": 32410
      },
      "juridico-ir-B3-frente": {
       "final": 81782,
-      "video": 262142
+      "video": 262142,
+      "inicio": 32486
      },
      "juridico-ir-B3-fundos": {
       "final": 89514,
-      "video": 392177
+      "video": 392177,
+      "inicio": 32486
      },
      "juridico-ir-B4-frente": {
       "final": 88650,
-      "video": 362438
+      "video": 362438,
+      "inicio": 32528
      },
      "juridico-ir-B4-fundos": {
       "final": 44652,
-      "video": 197784
+      "video": 197784,
+      "inicio": 32528
      },
      "manutencoes-obras": {
       "final": 91118,
-      "video": 1047252
+      "video": 1047252,
+      "inicio": 16138
      },
      "chegada-administrativo-de-00": {
       "final": 0,
@@ -462,63 +477,78 @@
     "tomadas": {
      "chegada-administrativo": {
       "final": 30782,
-      "video": 1915583
+      "video": 1915583,
+      "inicio": 99092
      },
      "chegada-financeiro": {
       "final": 35384,
-      "video": 361926
+      "video": 361926,
+      "inicio": 23540
      },
      "chegada-juridico": {
       "final": 86860,
-      "video": 815603
+      "video": 815603,
+      "inicio": 55828
      },
      "chegada-manutencoes": {
       "final": 44478,
-      "video": 2119760
+      "video": 2119760,
+      "inicio": 86060
      },
      "chegada-obras": {
       "final": 98508,
-      "video": 1332093
+      "video": 1332093,
+      "inicio": 54868
      },
      "explorar": {
       "final": 83790,
-      "video": 3219426
+      "video": 3219426,
+      "inicio": 55742
      },
      "juridico-ir-B1-frente": {
       "final": 78072,
-      "video": 548555
+      "video": 548555,
+      "inicio": 65450
      },
      "juridico-ir-B1-fundos": {
       "final": 91674,
-      "video": 701495
+      "video": 701495,
+      "inicio": 65450
      },
      "juridico-ir-B2-frente": {
       "final": 67784,
-      "video": 452409
+      "video": 452409,
+      "inicio": 64720
      },
      "juridico-ir-B2-fundos": {
       "final": 111692,
-      "video": 742023
+      "video": 742023,
+      "inicio": 64720
      },
      "juridico-ir-B3-frente": {
       "final": 66266,
-      "video": 443769
+      "video": 443769,
+      "inicio": 64918
      },
      "juridico-ir-B3-fundos": {
       "final": 97890,
-      "video": 709922
+      "video": 709922,
+      "inicio": 64918
      },
      "juridico-ir-B4-frente": {
       "final": 84210,
-      "video": 677480
+      "video": 677480,
+      "inicio": 65750
      },
      "juridico-ir-B4-fundos": {
       "final": 69654,
-      "video": 423165
+      "video": 423165,
+      "inicio": 65750
      },
      "manutencoes-obras": {
       "final": 98660,
-      "video": 2115411
+      "video": 2115411,
+      "inicio": 33094
      },
      "chegada-administrativo-de-00": {
       "final": 0,
@@ -858,63 +888,78 @@
     "tomadas": {
      "chegada-administrativo": {
       "final": 26308,
-      "video": 638483
+      "video": 638483,
+      "inicio": 39244
      },
      "chegada-financeiro": {
       "final": 21220,
-      "video": 142932
+      "video": 142932,
+      "inicio": 11926
      },
      "chegada-juridico": {
       "final": 31722,
-      "video": 397643
+      "video": 397643,
+      "inicio": 11048
      },
      "chegada-manutencoes": {
       "final": 25670,
-      "video": 656175
+      "video": 656175,
+      "inicio": 17008
      },
      "chegada-obras": {
       "final": 56456,
-      "video": 439030
+      "video": 439030,
+      "inicio": 10944
      },
      "explorar": {
       "final": 35030,
-      "video": 1382700
+      "video": 1382700,
+      "inicio": 11024
      },
      "juridico-ir-B1-frente": {
       "final": 65926,
-      "video": 282337
+      "video": 282337,
+      "inicio": 17256
      },
      "juridico-ir-B1-fundos": {
       "final": 45852,
-      "video": 329394
+      "video": 329394,
+      "inicio": 17256
      },
      "juridico-ir-B2-frente": {
       "final": 72386,
-      "video": 287745
+      "video": 287745,
+      "inicio": 17250
      },
      "juridico-ir-B2-fundos": {
       "final": 45228,
-      "video": 323723
+      "video": 323723,
+      "inicio": 17250
      },
      "juridico-ir-B3-frente": {
       "final": 58276,
-      "video": 247504
+      "video": 247504,
+      "inicio": 17226
      },
      "juridico-ir-B3-fundos": {
       "final": 57888,
-      "video": 325855
+      "video": 325855,
+      "inicio": 17226
      },
      "juridico-ir-B4-frente": {
       "final": 57364,
-      "video": 317844
+      "video": 317844,
+      "inicio": 17542
      },
      "juridico-ir-B4-fundos": {
       "final": 30170,
-      "video": 202182
+      "video": 202182,
+      "inicio": 17542
      },
      "manutencoes-obras": {
       "final": 56638,
-      "video": 987594
+      "video": 987594,
+      "inicio": 14420
      },
      "chegada-administrativo-de-00": {
       "final": 0,
@@ -1252,63 +1297,78 @@
     "tomadas": {
      "chegada-administrativo": {
       "final": 33668,
-      "video": 1397504
+      "video": 1397504,
+      "inicio": 62230
      },
      "chegada-financeiro": {
       "final": 31506,
-      "video": 277497
+      "video": 277497,
+      "inicio": 21558
      },
      "chegada-juridico": {
       "final": 60388,
-      "video": 799150
+      "video": 799150,
+      "inicio": 27618
      },
      "chegada-manutencoes": {
       "final": 42522,
-      "video": 1533510
+      "video": 1533510,
+      "inicio": 50548
      },
      "chegada-obras": {
       "final": 78618,
-      "video": 1305766
+      "video": 1305766,
+      "inicio": 28208
      },
      "explorar": {
       "final": 53238,
-      "video": 3132472
+      "video": 3132472,
+      "inicio": 27724
      },
      "juridico-ir-B1-frente": {
       "final": 88474,
-      "video": 609849
+      "video": 609849,
+      "inicio": 46214
      },
      "juridico-ir-B1-fundos": {
       "final": 75486,
-      "video": 671142
+      "video": 671142,
+      "inicio": 46214
      },
      "juridico-ir-B2-frente": {
       "final": 79800,
-      "video": 533527
+      "video": 533527,
+      "inicio": 45746
      },
      "juridico-ir-B2-fundos": {
       "final": 84378,
-      "video": 687877
+      "video": 687877,
+      "inicio": 45746
      },
      "juridico-ir-B3-frente": {
       "final": 74886,
-      "video": 503924
+      "video": 503924,
+      "inicio": 45206
      },
      "juridico-ir-B3-fundos": {
       "final": 69514,
-      "video": 657282
+      "video": 657282,
+      "inicio": 45206
      },
      "juridico-ir-B4-frente": {
       "final": 65030,
-      "video": 654830
+      "video": 654830,
+      "inicio": 44922
      },
      "juridico-ir-B4-fundos": {
       "final": 48774,
-      "video": 444586
+      "video": 444586,
+      "inicio": 44922
      },
      "manutencoes-obras": {
       "final": 79050,
-      "video": 2190402
+      "video": 2190402,
+      "inicio": 31328
      },
      "chegada-administrativo-de-00": {
       "final": 0,
@@ -1584,13 +1644,13 @@
   "inicial": 63176
  },
  "alta": {
-  "bytes": 4557270,
-  "bytes_celular": 2064628,
+  "bytes": 4557299,
+  "bytes_celular": 2064657,
   "bytes_estudio": 14150,
-  "gerado_em": "2026-12-07T01:21:04.304Z",
+  "gerado_em": "2026-12-07T01:51:52.004Z",
   "id": "6f376b591ec2",
   "partes": {
-   "pacote": 845017,
+   "pacote": 845046,
    "dados": 264234,
    "texturas": 3441476,
    "texturas_celular": 948834,
@@ -1598,16 +1658,16 @@
   },
   "arquivos": {
    "principal": [
-    "pedaco-RK4AW2HY.js",
+    "pedaco-ECVUQGY3.js",
     "pedaco-4MCA7UIG.js",
-    "pedaco-JMXRY5WA.js",
-    "pedaco-YKZAUQTA.js",
+    "pedaco-SOW2JKDQ.js",
+    "pedaco-Z5V2V7SM.js",
     "visor3d.min.js"
    ],
-   "motor": "pedaco-RK4AW2HY.js",
+   "motor": "pedaco-ECVUQGY3.js",
    "estudio": [
-    "pedaco-4VZPPGUK.js",
-    "pedaco-6PXQOV6X.js"
+    "pedaco-NPCOB55E.js",
+    "pedaco-C5UYX3JT.js"
    ],
    "texturas_pre_assadas": true
   }

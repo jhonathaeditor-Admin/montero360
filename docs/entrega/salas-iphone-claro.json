@@ -1,0 +1,70 @@
+{
+ "aparelho": "iPhone 13 emulado (390 × 664, DPR 3, Chromium/Playwright, sem GPU)",
+ "tema": "claro",
+ "qualidade": "leve",
+ "roteiro": [
+  {
+   "nome": "primeiro quadro da Central",
+   "s": 0
+  },
+  {
+   "nome": "Central girada",
+   "s": 3.9
+  },
+  {
+   "nome": "Administrativo (clique direto, da vista girada)",
+   "s": 3.9
+  },
+  {
+   "nome": "Administrativo (clique direto, da vista girada): pouso legível",
+   "s": 6.7
+  },
+  {
+   "nome": "ação: Contratos",
+   "s": 8.3
+  },
+  {
+   "nome": "Central girada (outro lado)",
+   "s": 13.8
+  },
+  {
+   "nome": "Manutenções — antiga TELECOM (clique direto)",
+   "s": 13.9
+  },
+  {
+   "nome": "Manutenções — antiga TELECOM (clique direto): pouso legível",
+   "s": 17.1
+  },
+  {
+   "nome": "ação: Equipamentos",
+   "s": 18.8
+  },
+  {
+   "nome": "Jurídico: B3 · 204",
+   "s": 24.8
+  },
+  {
+   "nome": "Jurídico: B3 · 203 (face dos fundos)",
+   "s": 28.1
+  },
+  {
+   "nome": "fim",
+   "s": 30.7
+  }
+ ],
+ "medidas": [
+  {
+   "setor": "administrativo",
+   "primeiro_movimento_ms": 92,
+   "controles_ms": 174,
+   "pouso_com_leitura_ms": 2827
+  },
+  {
+   "setor": "manutencoes",
+   "primeiro_movimento_ms": 62,
+   "controles_ms": 81,
+   "pouso_com_leitura_ms": 3288
+  }
+ ],
+ "erros": []
+}

@@ -50,7 +50,7 @@ export function anteciparSetor(setor) {
   const a = ativosAtuais(), nome = `chegada-${setor}`;
   if (!a?.tomadas?.[nome]) return;
   const base = `${RAIZ}leve/${tema()}/${formatoTela()}/${nome}`;
-  for (const u of [`${base}-inicio.webp`, `${base}-final.webp`]) if (!antecipados.has(u)) { antecipados.add(u); const i = new Image(); i.decoding = 'async'; i.src = u; }
+  for (const u of [a.tomadas[nome].inicio ? `${base}-inicio.webp` : null, `${base}-final.webp`]) if (u && !antecipados.has(u)) { antecipados.add(u); const i = new Image(); i.decoding = 'async'; i.src = u; }
 }
 /** O que existe para o tema e o formato atuais (null enquanto o manifesto não chegou: nesse caso tenta-se carregar). */
 function ativosAtuais() { return manifestoPronto ? (manifestoPronto.leve?.[tema()]?.[formatoTela()] ?? {}) : null; }
@@ -122,7 +122,10 @@ class VistaLeve {
     if (arco) { const k = Number(arco[1]) % PASSOS; return this.disponivel(k) === k ? this.url(k) : null; }
     const ligacao = /^chegada-[a-z]+-de-([a-z]+)$/.exec(nome);
     if (ligacao) return `${this.base}chegada-${ligacao[1]}-final.webp`;
-    return `${this.base}${nome}-inicio.webp`;
+    // os demais: o '-inicio.webp' só se o manifesto o lista (um trecho sem ele fica transparente sobre o quadro que já
+    // está na tela — a vista da órbita ou o repouso de onde ele parte — até o 1º quadro decodificar)
+    // (manifesto ainda não chegou: nenhum pôster — não se adivinha arquivo)
+    return ativosAtuais()?.tomadas?.[nome]?.inicio ? `${this.base}${nome}-inicio.webp` : null;
   }
   /** Põe o pôster do trecho `nome` no vídeo `v` (ou nenhum). */
   porPoster(v, nome) { const u = this.poster(nome); if (u) v.poster = u; else v.removeAttribute('poster'); }
@@ -365,8 +368,12 @@ class VistaLeve {
     if (this.atual === `chegada-${outra}` && a?.tomadas?.[ligacao]?.video) return this.tocar(ligacao, { cancelar, final: comum });
     await this.voltarAOrbita();
     if (cancelar?.aborted) return 'cancelado';
-    const k = (Math.round(this.i / PASSO_ARCO) * PASSO_ARCO) % PASSOS, arco = `${comum}-de-${String(k).padStart(2, '0')}`;
-    if (a && !a.tomadas?.[arco]?.video) return this.tocar(comum, { cancelar });
+    // o início de arco mais próximo da vista atual entre os que existem (a cada PASSO_ARCO vistas; se faltar algum, o
+    // seguinte mais perto — o giro até ele fica um pouco mais longo)
+    const nome = (k) => `${comum}-de-${String(k).padStart(2, '0')}`, dist = (k) => { const d = Math.abs(k - this.i) % PASSOS; return Math.min(d, PASSOS - d); };
+    const inicios = Array.from({ length: PASSOS / PASSO_ARCO }, (_, j) => j * PASSO_ARCO).filter((k) => !a || a.tomadas?.[nome(k)]?.video);
+    if (!inicios.length) return this.tocar(comum, { cancelar });
+    const k = inicios.reduce((m, k) => (dist(k) < dist(m) ? k : m)), arco = nome(k);
     await this.girarPara(k / PASSOS, { duracao: 160 });
     if (cancelar?.aborted) return 'cancelado';
     return this.tocarSequencia([arco, comum], { cancelar });

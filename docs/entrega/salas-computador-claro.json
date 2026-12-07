@@ -1,0 +1,70 @@
+{
+ "aparelho": "Computador 1440 × 900 (Chromium/Playwright, sem GPU)",
+ "tema": "claro",
+ "qualidade": "leve",
+ "roteiro": [
+  {
+   "nome": "primeiro quadro da Central",
+   "s": 0
+  },
+  {
+   "nome": "Central girada",
+   "s": 4
+  },
+  {
+   "nome": "Administrativo (clique direto, da vista girada)",
+   "s": 4
+  },
+  {
+   "nome": "Administrativo (clique direto, da vista girada): pouso legível",
+   "s": 7.1
+  },
+  {
+   "nome": "ação: Contratos",
+   "s": 8.7
+  },
+  {
+   "nome": "Central girada (outro lado)",
+   "s": 14.2
+  },
+  {
+   "nome": "Manutenções — antiga TELECOM (clique direto)",
+   "s": 14.3
+  },
+  {
+   "nome": "Manutenções — antiga TELECOM (clique direto): pouso legível",
+   "s": 17.3
+  },
+  {
+   "nome": "ação: Equipamentos",
+   "s": 18.9
+  },
+  {
+   "nome": "Jurídico: B3 · 204",
+   "s": 25
+  },
+  {
+   "nome": "Jurídico: B3 · 203 (face dos fundos)",
+   "s": 28.3
+  },
+  {
+   "nome": "fim",
+   "s": 30.9
+  }
+ ],
+ "medidas": [
+  {
+   "setor": "administrativo",
+   "primeiro_movimento_ms": 109,
+   "controles_ms": 129,
+   "pouso_com_leitura_ms": 3112
+  },
+  {
+   "setor": "manutencoes",
+   "primeiro_movimento_ms": 72,
+   "controles_ms": 109,
+   "pouso_com_leitura_ms": 3100
+  }
+ ],
+ "erros": []
+}

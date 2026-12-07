@@ -3,7 +3,7 @@
 // versão anterior (saida/comparacao-leitura/ e saida/comparacao-selecao/) e a câmera C. Só material de fachada/terreno e
 // dados FICTÍCIOS — nada da pasta privada (plantas, prancha de conferência) entra aqui. Chamado por previa360.mjs ao
 // montar a prévia. Com { docs: false } não copia nada para docs/entrega/ (para conferir a página fora da entrega).
-import { existsSync, mkdirSync, readFileSync, copyFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, copyFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
@@ -13,7 +13,9 @@ const sharp = require('sharp');
 const RAIZ = new URL('../../', import.meta.url).pathname;
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export async function montarEntrega(SAIDA, { docs = true } = {}) {
+// `compacto` (prévia publicada como artefato, que aceita até 512 arquivos por versão): os mestres só na versão de tela
+// (o link abre ela mesma) e cada par antes/depois vira uma imagem só — o par inteiro em cima, o recorte ampliado embaixo.
+export async function montarEntrega(SAIDA, { docs = true, compacto = false } = {}) {
   const E = join(SAIDA, 'entrega');
   mkdirSync(E, { recursive: true });
   const M = join(RAIZ, 'saida/cena360/mestres');
@@ -22,9 +24,9 @@ export async function montarEntrega(SAIDA, { docs = true } = {}) {
     ['mestre-vertical-claro', 'Composição vertical, tema claro', 1080, 1920], ['mestre-vertical-escuro', 'Composição vertical, tema escuro', 1080, 1920]]) {
     const f = join(M, `${arq}.png`);
     if (!existsSync(f)) continue;
-    await sharp(f).jpeg({ quality: 92, mozjpeg: true }).toFile(join(E, `${arq}.jpg`));
+    if (!compacto) await sharp(f).jpeg({ quality: 92, mozjpeg: true }).toFile(join(E, `${arq}.jpg`));
     await sharp(f).resize(l > a ? 1600 : 720).jpeg({ quality: 84, mozjpeg: true }).toFile(join(E, `${arq}-tela.jpg`));
-    mestres.push({ arq, titulo, l, a });
+    mestres.push({ arq, titulo, l, a, link: compacto ? `${arq}-tela` : arq });
   }
   const videos = [];
   const G = join(RAIZ, 'saida/gravacao');
@@ -55,6 +57,18 @@ export async function montarEntrega(SAIDA, { docs = true } = {}) {
       const [, setor, aparelho, tema] = /^(.+)-(computador|iphone)-(claro|escuro)$/.exec(c.caso) ?? [];
       const legenda = c.unidade ? `${c.unidade} (${FACE[c.face] ?? c.face}) · ${APARELHO[c.aparelho] ?? c.aparelho} · tema ${c.tema}`
         : `${SETOR[setor] ?? setor ?? c.caso} · ${APARELHO[aparelho] ?? aparelho ?? ''} · tema ${tema ?? ''}`;
+      if (compacto) { // uma imagem por caso: o par em cima, o recorte embaixo, na mesma largura
+        const partes = arquivos.filter((a) => existsSync(join(C, a)));
+        if (!partes.length) continue;
+        const L = 1800, bufs = [];
+        for (const a of partes) bufs.push(await sharp(join(C, a)).resize({ width: L }).png().toBuffer());
+        const alturas = await Promise.all(bufs.map(async (b) => (await sharp(b).metadata()).height));
+        const base = partes[0].replace(/\.png$/, ''), destino = join(E, 'comparacao', grupo, `${base}.jpg`);
+        let y = 0; const comp = bufs.map((b, i) => { const o = { input: b, left: 0, top: y }; y += alturas[i] + 12; return o; });
+        await sharp({ create: { width: L, height: y - 12, channels: 3, background: '#ffffff' } }).composite(comp).jpeg({ quality: 82, mozjpeg: true }).toFile(destino);
+        itens.push({ arq: `comparacao/${grupo}/${base}`, legenda: partes.length > 1 ? `${legenda} · com o recorte ampliado embaixo` : legenda, l: L, a: y - 12 });
+        continue;
+      }
       for (const arq of arquivos) {
         if (!existsSync(join(C, arq))) continue;
         const base = arq.replace(/\.png$/, ''), recorte = /-(texto|selecao)$/.test(base);
@@ -71,8 +85,8 @@ export async function montarEntrega(SAIDA, { docs = true } = {}) {
   if (temPercurso) execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', perc, '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(E, 'percurso-claro.mp4')]);
 
   const heroi = mestres.find((m) => m.arq === 'mestre-4k-claro'), heroiN = mestres.find((m) => m.arq === 'mestre-4k-escuro');
-  const cartaoMestre = (m) => `<figure class="cartao${m.l < m.a ? ' alto' : ''}"><a href="entrega/${m.arq}.jpg"><img src="entrega/${m.arq}-tela.jpg" alt="${esc(m.titulo)}" loading="lazy" width="${m.l}" height="${m.a}"></a>
-      <figcaption><b>${esc(m.titulo)}</b><span>${m.l} × ${m.a} · <a href="entrega/${m.arq}.jpg">abrir em tamanho real</a></span></figcaption></figure>`;
+  const cartaoMestre = (m) => `<figure class="cartao${m.l < m.a ? ' alto' : ''}"><a href="entrega/${m.link ?? m.arq}.jpg"><img src="entrega/${m.arq}-tela.jpg" alt="${esc(m.titulo)}" loading="lazy" width="${m.l}" height="${m.a}"></a>
+      <figcaption><b>${esc(m.titulo)}</b><span>${m.l} × ${m.a}${m.link && m.link !== m.arq ? ' (nesta prévia, em tamanho de tela; o original fica no projeto)' : ` · <a href="entrega/${m.arq}.jpg">abrir em tamanho real</a>`}</span></figcaption></figure>`;
   const cartaoVideo = (v) => `<figure class="video${v.vertical ? ' alto' : ''}"><video src="entrega/${v.nome}.mp4" controls playsinline preload="metadata"></video>
       <figcaption><b>${esc(v.titulo)} · ${v.vertical ? 'iPhone 13 emulado (390 × 664)' : 'computador 1440 × 900'}</b><span>${esc(v.info?.aparelho ?? '')}</span>
       ${v.info ? `<ol class="roteiro">${v.info.roteiro.map((r) => `<li><span class="t">${esc(r.s.toFixed(1).replace('.', ','))} s</span>${esc(r.nome)}</li>`).join('')}</ol>` : ''}</figcaption></figure>`;
@@ -191,11 +205,15 @@ ${temPercurso ? `<section class="band" id="percurso"><div class="max">
   // câmera C — sobrevivem ao ambiente
   const DOCS = join(RAIZ, 'docs/entrega');
   mkdirSync(DOCS, { recursive: true });
-  for (const m of mestres) copyFileSync(join(E, `${m.arq}.jpg`), join(DOCS, `${m.arq}.jpg`));
+  for (const m of mestres) { // no modo compacto a prévia só tem a versão de tela: o JPEG cheio sai direto do original
+    if (existsSync(join(E, `${m.arq}.jpg`))) copyFileSync(join(E, `${m.arq}.jpg`), join(DOCS, `${m.arq}.jpg`));
+    else await sharp(join(M, `${m.arq}.png`)).jpeg({ quality: 92, mozjpeg: true }).toFile(join(DOCS, `${m.arq}.jpg`));
+  }
   for (const v of videos) {
     copyFileSync(join(E, `${v.nome}.mp4`), join(DOCS, `${v.nome}.mp4`));
     if (existsSync(join(G, `${v.nome}.json`))) copyFileSync(join(G, `${v.nome}.json`), join(DOCS, `${v.nome}.json`));
   }
+  rmSync(join(DOCS, 'comparacao'), { recursive: true, force: true }); // sem pares de uma montagem anterior
   for (const c of comparacoes) {
     mkdirSync(join(DOCS, 'comparacao', c.grupo), { recursive: true });
     for (const i of c.itens) copyFileSync(join(E, `${i.arq}.jpg`), join(DOCS, `${i.arq}.jpg`));

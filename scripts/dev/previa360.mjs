@@ -183,6 +183,22 @@ ${[['three.js', 'three', 'MIT'], ['supabase-js', '@supabase/supabase-js', 'MIT']
 `);
 }
 
+function enxugarLeve() {
+  const manArq = join(SAIDA, 'v2/cena/manifesto.json'), man = JSON.parse(readFileSync(manArq, 'utf8'));
+  let fora = 0;
+  for (const tema of ['claro', 'escuro']) for (const formato of ['paisagem', 'retrato']) {
+    const dir = join(SAIDA, 'v2/cena/leve', tema, formato), tomadas = man.leve?.[tema]?.[formato]?.tomadas ?? {};
+    for (const f of readdirSync(dir)) {
+      const arcoImpar = /^chegada-(administrativo|manutencoes)-de-(05|15|25|35|45|55)\.mp4$/.exec(f);
+      if (f.endsWith('-inicio.webp') || arcoImpar) { rmSync(join(dir, f)); fora++; }
+      if (arcoImpar) delete tomadas[f.replace(/\.mp4$/, '')];
+    }
+    for (const t of Object.values(tomadas)) if (t.inicio) t.inicio = 0;
+  }
+  writeFileSync(manArq, JSON.stringify(man, null, 1));
+  console.log(`prévia: ${fora} arquivos do modo leve a menos (pôsteres e arcos ímpares)`);
+}
+
 function montar() {
   const g = JSON.parse(readFileSync(GRAVACAO, 'utf8'));
   rmSync(SAIDA, { recursive: true, force: true });
@@ -232,7 +248,11 @@ function montar() {
   html = html.replace('</body>', '<div style="position:fixed;right:8px;bottom:calc(var(--atalhos-h, 0px) + 8px + env(safe-area-inset-bottom));z-index:30;font:600 11px/1.3 system-ui,sans-serif;padding:3px 8px;border-radius:999px;background:#c2410c;color:#fff;pointer-events:none">Prévia · dados fictícios · nada é gravado</div>\n</body>');
   writeFileSync(join(SAIDA, 'v2/index.html'), html);
   // página de entrada: abrir a Central, renders mestres, gravações, antes/depois e câmera C (sem material privado)
-  return montarEntrega(SAIDA).then((r) => {
+  // o artefato aceita até 512 arquivos por versão: na prévia, sem os pôsteres '-inicio.webp' (o app os dispensa quando o
+  // manifesto não os lista: o vídeo fica transparente sobre o quadro que já está na tela até o 1º quadro decodificar) e
+  // com os arcos até as salas a cada 10 vistas (60°) em vez de 5 — o app pega o início disponível mais próximo
+  enxugarLeve();
+  return montarEntrega(SAIDA, { compacto: true }).then((r) => {
     // a página de entrada também usa as fontes do app: os mesmos arquivos, no jsDelivr
     let ent = readFileSync(join(SAIDA, 'index.html'), 'utf8');
     for (const [f, u] of Object.entries(FONTES_CDN)) ent = ent.replaceAll(`v2/fontes/${f}`, u);

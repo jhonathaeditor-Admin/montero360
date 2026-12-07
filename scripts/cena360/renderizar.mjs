@@ -126,7 +126,7 @@ function escreverManifesto(poses) {
     const tomadas = {};
     for (const f of arqs.filter((x) => x.endsWith('-final.webp'))) {
       const nome = f.replace(/-final\.webp$/, '');
-      tomadas[nome] = { final: tam(f), video: arqs.includes(`${nome}.mp4`) ? tam(`${nome}.mp4`) : 0 };
+      tomadas[nome] = { final: tam(f), video: arqs.includes(`${nome}.mp4`) ? tam(`${nome}.mp4`) : 0, inicio: arqs.includes(`${nome}-inicio.webp`) ? tam(`${nome}-inicio.webp`) : 0 };
     }
     // arcos das salas e ligações sala → sala: só vídeo (o repouso é o do trecho comum da sala)
     for (const f of arqs.filter((x) => /-de-(\d\d|administrativo|manutencoes)\.mp4$/.test(x))) tomadas[f.replace(/\.mp4$/, '')] ??= { final: 0, video: tam(f) };

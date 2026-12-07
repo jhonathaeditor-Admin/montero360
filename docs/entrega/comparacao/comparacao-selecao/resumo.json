@@ -1,0 +1,233 @@
+{
+ "anterior": "http://127.0.0.1:8361/v2/",
+ "atual": "http://127.0.0.1:8360/v2/",
+ "modo": "leve",
+ "bloco": 3,
+ "gerado_em": "2026-12-07T01:48:18.275Z",
+ "casos": [
+  {
+   "caso": "B3-204-computador-claro",
+   "unidade": "B3 · 204",
+   "face": "frente",
+   "aparelho": "computador",
+   "tema": "claro",
+   "anterior": "esquerda",
+   "atual": "direita",
+   "arquivos": [
+    "B3-204-computador-claro.png",
+    "B3-204-computador-claro-selecao.png"
+   ],
+   "antes": {
+    "desenho": "regiao",
+    "ficha": "aberta",
+    "titulo": "Bloco 3 · Apto 204",
+    "vista": "cena/leve/claro/paisagem/juridico-ir-B3-frente-final.webp",
+    "erros": []
+   },
+   "depois": {
+    "desenho": "silhueta",
+    "etiqueta": "B3 · 204",
+    "ficha": "aberta",
+    "titulo": "Bloco 3 · Apto 204",
+    "vista": "cena/leve/claro/paisagem/juridico-ir-B3-frente-final.webp",
+    "erros": []
+   }
+  },
+  {
+   "caso": "B3-204-computador-escuro",
+   "unidade": "B3 · 204",
+   "face": "frente",
+   "aparelho": "computador",
+   "tema": "escuro",
+   "anterior": "esquerda",
+   "atual": "direita",
+   "arquivos": [
+    "B3-204-computador-escuro.png",
+    "B3-204-computador-escuro-selecao.png"
+   ],
+   "antes": {
+    "desenho": "regiao",
+    "ficha": "aberta",
+    "titulo": "Bloco 3 · Apto 204",
+    "vista": "cena/leve/escuro/paisagem/juridico-ir-B3-frente-final.webp",
+    "erros": []
+   },
+   "depois": {
+    "desenho": "silhueta",
+    "etiqueta": "B3 · 204",
+    "ficha": "aberta",
+    "titulo": "Bloco 3 · Apto 204",
+    "vista": "cena/leve/escuro/paisagem/juridico-ir-B3-frente-final.webp",
+    "erros": []
+   }
+  },
+  {
+   "caso": "B3-204-iphone-claro",
+   "unidade": "B3 · 204",
+   "face": "frente",
+   "aparelho": "iphone",
+   "tema": "claro",
+   "anterior": "esquerda",
+   "atual": "direita",
+   "arquivos": [
+    "B3-204-iphone-claro.png",
+    "B3-204-iphone-claro-selecao.png"
+   ],
+   "antes": {
+    "desenho": "regiao",
+    "ficha": "parcial",
+    "titulo": "Bloco 3 · Apto 204",
+    "vista": "cena/leve/claro/retrato/juridico-ir-B3-frente-final.webp",
+    "erros": []
+   },
+   "depois": {
+    "desenho": "silhueta",
+    "etiqueta": "B3 · 204",
+    "ficha": "parcial",
+    "titulo": "Bloco 3 · Apto 204",
+    "vista": "cena/leve/claro/retrato/juridico-ir-B3-frente-final.webp",
+    "erros": []
+   }
+  },
+  {
+   "caso": "B3-204-iphone-escuro",
+   "unidade": "B3 · 204",
+   "face": "frente",
+   "aparelho": "iphone",
+   "tema": "escuro",
+   "anterior": "esquerda",
+   "atual": "direita",
+   "arquivos": [
+    "B3-204-iphone-escuro.png",
+    "B3-204-iphone-escuro-selecao.png"
+   ],
+   "antes": {
+    "desenho": "regiao",
+    "ficha": "parcial",
+    "titulo": "Bloco 3 · Apto 204",
+    "vista": "cena/leve/escuro/retrato/juridico-ir-B3-frente-final.webp",
+    "erros": []
+   },
+   "depois": {
+    "desenho": "silhueta",
+    "etiqueta": "B3 · 204",
+    "ficha": "parcial",
+    "titulo": "Bloco 3 · Apto 204",
+    "vista": "cena/leve/escuro/retrato/juridico-ir-B3-frente-final.webp",
+    "erros": []
+   }
+  },
+  {
+   "caso": "B3-203-computador-claro",
+   "unidade": "B3 · 203",
+   "face": "fundos",
+   "aparelho": "computador",
+   "tema": "claro",
+   "anterior": "esquerda",
+   "atual": "direita",
+   "arquivos": [
+    "B3-203-computador-claro.png",
+    "B3-203-computador-claro-selecao.png"
+   ],
+   "antes": {
+    "desenho": "regiao",
+    "ficha": "aberta",
+    "titulo": "Bloco 3 · Apto 203",
+    "vista": "cena/leve/claro/paisagem/juridico-ir-B3-fundos-final.webp",
+    "erros": []
+   },
+   "depois": {
+    "desenho": "silhueta",
+    "etiqueta": "B3 · 203",
+    "ficha": "aberta",
+    "titulo": "Bloco 3 · Apto 203",
+    "vista": "cena/leve/claro/paisagem/juridico-ir-B3-fundos-final.webp",
+    "erros": []
+   }
+  },
+  {
+   "caso": "B3-203-computador-escuro",
+   "unidade": "B3 · 203",
+   "face": "fundos",
+   "aparelho": "computador",
+   "tema": "escuro",
+   "anterior": "esquerda",
+   "atual": "direita",
+   "arquivos": [
+    "B3-203-computador-escuro.png",
+    "B3-203-computador-escuro-selecao.png"
+   ],
+   "antes": {
+    "desenho": "regiao",
+    "ficha": "aberta",
+    "titulo": "Bloco 3 · Apto 203",
+    "vista": "cena/leve/escuro/paisagem/juridico-ir-B3-fundos-final.webp",
+    "erros": []
+   },
+   "depois": {
+    "desenho": "silhueta",
+    "etiqueta": "B3 · 203",
+    "ficha": "aberta",
+    "titulo": "Bloco 3 · Apto 203",
+    "vista": "cena/leve/escuro/paisagem/juridico-ir-B3-fundos-final.webp",
+    "erros": []
+   }
+  },
+  {
+   "caso": "B3-203-iphone-claro",
+   "unidade": "B3 · 203",
+   "face": "fundos",
+   "aparelho": "iphone",
+   "tema": "claro",
+   "anterior": "esquerda",
+   "atual": "direita",
+   "arquivos": [
+    "B3-203-iphone-claro.png",
+    "B3-203-iphone-claro-selecao.png"
+   ],
+   "antes": {
+    "desenho": "regiao",
+    "ficha": "parcial",
+    "titulo": "Bloco 3 · Apto 203",
+    "vista": "cena/leve/claro/retrato/juridico-ir-B3-fundos-final.webp",
+    "erros": []
+   },
+   "depois": {
+    "desenho": "silhueta",
+    "etiqueta": "B3 · 203",
+    "ficha": "parcial",
+    "titulo": "Bloco 3 · Apto 203",
+    "vista": "cena/leve/claro/retrato/juridico-ir-B3-fundos-final.webp",
+    "erros": []
+   }
+  },
+  {
+   "caso": "B3-203-iphone-escuro",
+   "unidade": "B3 · 203",
+   "face": "fundos",
+   "aparelho": "iphone",
+   "tema": "escuro",
+   "anterior": "esquerda",
+   "atual": "direita",
+   "arquivos": [
+    "B3-203-iphone-escuro.png",
+    "B3-203-iphone-escuro-selecao.png"
+   ],
+   "antes": {
+    "desenho": "regiao",
+    "ficha": "parcial",
+    "titulo": "Bloco 3 · Apto 203",
+    "vista": "cena/leve/escuro/retrato/juridico-ir-B3-fundos-final.webp",
+    "erros": []
+   },
+   "depois": {
+    "desenho": "silhueta",
+    "etiqueta": "B3 · 203",
+    "ficha": "parcial",
+    "titulo": "Bloco 3 · Apto 203",
+    "vista": "cena/leve/escuro/retrato/juridico-ir-B3-fundos-final.webp",
+    "erros": []
+   }
+  }
+ ]
+}
