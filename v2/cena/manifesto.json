@@ -1,6 +1,6 @@
 {
  "leve": {
-  "gerado_em": "2026-12-07T02:07:46.808Z",
+  "gerado_em": "2026-12-07T02:55:27.819Z",
   "claro": {
    "retrato": {
     "orbita": [
@@ -67,8 +67,8 @@
     ],
     "tomadas": {
      "chegada-administrativo": {
-      "final": 24278,
-      "video": 695295,
+      "final": 24398,
+      "video": 699505,
       "inicio": 43362
      },
      "chegada-financeiro": {
@@ -191,7 +191,7 @@
      },
      "chegada-administrativo-de-manutencoes": {
       "final": 0,
-      "video": 1638105
+      "video": 1642207
      },
      "chegada-manutencoes-de-00": {
       "final": 0,
@@ -887,8 +887,8 @@
     ],
     "tomadas": {
      "chegada-administrativo": {
-      "final": 26308,
-      "video": 638483,
+      "final": 26506,
+      "video": 641031,
       "inicio": 39244
      },
      "chegada-financeiro": {
@@ -995,7 +995,7 @@
      },
      "chegada-administrativo-de-40": {
       "final": 0,
-      "video": 528353
+      "video": 262192
      },
      "chegada-administrativo-de-45": {
       "final": 0,
@@ -1011,7 +1011,7 @@
      },
      "chegada-administrativo-de-manutencoes": {
       "final": 0,
-      "video": 1298551
+      "video": 1303310
      },
      "chegada-manutencoes-de-00": {
       "final": 0,
@@ -1647,7 +1647,7 @@
   "bytes": 4557299,
   "bytes_celular": 2064657,
   "bytes_estudio": 14150,
-  "gerado_em": "2026-12-07T01:51:52.004Z",
+  "gerado_em": "2026-12-07T02:54:04.048Z",
   "id": "6f376b591ec2",
   "partes": {
    "pacote": 845046,
@@ -1658,13 +1658,13 @@
   },
   "arquivos": {
    "principal": [
-    "pedaco-ECVUQGY3.js",
+    "pedaco-IZZCK53X.js",
     "pedaco-4MCA7UIG.js",
     "pedaco-SOW2JKDQ.js",
     "pedaco-Z5V2V7SM.js",
     "visor3d.min.js"
    ],
-   "motor": "pedaco-ECVUQGY3.js",
+   "motor": "pedaco-IZZCK53X.js",
    "estudio": [
     "pedaco-NPCOB55E.js",
     "pedaco-C5UYX3JT.js"
