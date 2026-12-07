@@ -259,8 +259,8 @@ restante em `saida/cena360/colisoes-completo.json`).
 
 ## 5. Testes e conferências
 
-**Automatizados** (`npm test`, Supabase local com dados fictícios): **149 de 149** — unidade 35, regras de acesso no
-banco/Storage 19, funções 14, ponta a ponta no navegador 76, migração 5. Entre os de ponta a ponta, os desta rodada:
+**Automatizados** (`npm test`, Supabase local com dados fictícios): **150 de 150** — unidade 35, regras de acesso no
+banco/Storage 19, funções 14, ponta a ponta no navegador 77, migração 5. Entre os de ponta a ponta, os desta rodada:
 
 | Arquivo | O que confere |
 |---|---|
