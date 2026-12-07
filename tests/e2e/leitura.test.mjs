@@ -224,7 +224,7 @@ test('Cartões da Central entre 760 e 1000 px: número principal e período do F
   await pg.context().close();
 });
 
-test('Cartões da Central em 360, 390, 760–1000 e 1440 px: os cinco resumos inteiros, sem reticências e sem cobrir a pílula; subtítulo legível', async () => {
+test('Cartões da Central em 360, 390, 414, 760–1000 e 1440 px: os cinco resumos inteiros, sem reticências e sem cobrir a pílula (nem cortá-la); subtítulo legível', async () => {
   // textos longos FICTÍCIOS em todos os cartões: contrato vencendo (objeto e fornecedor longos), chamado urgente com um
   // local longo, obra acima do aprovado, várias pendências
   const vence = new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10);
@@ -234,7 +234,7 @@ test('Cartões da Central em 360, 390, 760–1000 e 1440 px: os cinco resumos in
       j.financeiro = { ...j.financeiro, total_pago_centavos: 12345678, periodo_rotulo: '01/12/2026 a hoje', notas_pendentes: 3, revisoes_abertas: 2 };
       j.administrativo = { ...j.administrativo, contratos_vencidos: 0, contratos_vencendo: 2, documentos_a_classificar: 7 };
       j.manutencoes = { ...j.manutencoes, abertos: 12, urgentes: 2 };
-      j.juridico = { ...j.juridico, ocorrencias_abertas: 14, notificacoes_acompanhar: 3 };
+      j.juridico = { ...j.juridico, ocorrencias_abertas: 14, notificacoes_acompanhar: 23 }; // forma longa da pílula a partir de 414 px
       j.obras = { lista: [{ id: '00000000-0000-0000-0000-000000000001', titulo: 'Impermeabilização da cobertura (fictícia)', aprovado_centavos: 87654321, pago_centavos: 98765432, saldo_centavos: -11111111 }], em_andamento: 1 };
       await r.fulfill({ response: resp, json: j });
     });
@@ -247,6 +247,7 @@ test('Cartões da Central em 360, 390, 760–1000 e 1440 px: os cinco resumos in
   const LARGURAS = [
     ['360 px', { viewport: { width: 360, height: 740 }, screen: { width: 360, height: 740 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }, true],
     ['390 px (iPhone)', IPHONE, true],
+    ['414 px', { viewport: { width: 414, height: 896 }, screen: { width: 414, height: 896 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }, false],
     ['760 px', { viewport: { width: 760, height: 1000 } }, false],
     ['1000 px', { viewport: { width: 1000, height: 1000 } }, false],
     ['1440 px', D1440, true],
@@ -280,6 +281,11 @@ test('Cartões da Central em 360, 390, 760–1000 e 1440 px: os cinco resumos in
             }
           }
           for (const p of pilulas) if (p.right > dir || p.bottom > cr.bottom + 0.5) out.push(`${st}: pendência passa da borda do cartão`);
+          // a pílula inteira dentro da própria faixa de pendências (que recorta o que passa dela)
+          for (const f of card.querySelectorAll('.setor-pendencias')) {
+            const fr = f.getBoundingClientRect();
+            for (const p of f.querySelectorAll('.pendencia')) { const q = p.getBoundingClientRect(); if (q.width && (q.right > fr.right + 0.5 || q.left < fr.left - 0.5)) out.push(`${st}: pendência cortada pela faixa (${Math.round(q.right - fr.right)} px)`); }
+          }
           // nada cortado: nem reticências (uma linha ou várias), nem conteúdo escondido pelo próprio elemento
           for (const e of card.querySelectorAll('.setor-link *')) {
             if (!e.getClientRects().length) continue;

@@ -72,12 +72,13 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
    mesmo recurso das chegadas em versão leve — um véu elíptico da cor do fundo, que se dissolve antes da borda (sem
    forma visível), e um halo suave junto das letras (sem o contorno) —, legíveis sobre o render claro, misto ou escuro
    em qualquer ângulo do giro. Com o foco de leitura aceso (data-leitura), o véu sai e vale o halo calibrado dele. */
-.central-titulo :is(.sobre, .operacoes-rotulo) { position: relative; width: fit-content; transition: color .25s ease, text-shadow .25s ease; } /* o véu centrado no texto */
-.central-titulo :is(.sobre, .operacoes-rotulo)::before { content: ''; position: absolute; inset: -10px -32px; z-index: -1; pointer-events: none; transition: opacity .25s ease;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--fundo) 45%, transparent) 0, color-mix(in srgb, var(--fundo) 45%, transparent) 55%,
-    color-mix(in srgb, var(--fundo) 20%, transparent) 80%, transparent 100%); }
-.central-titulo[data-leitura] :is(.sobre, .operacoes-rotulo)::before { opacity: 0; }
-.central-titulo:not([data-leitura]) :is(.sobre, .operacoes-rotulo) {
+.central-titulo :is(h1, .sobre, .operacoes-rotulo) { position: relative; width: fit-content; transition: color .25s ease, text-shadow .25s ease; } /* o véu centrado no texto */
+.central-titulo :is(h1, .sobre, .operacoes-rotulo)::before { content: ''; position: absolute; inset: -10px -32px; z-index: -1; pointer-events: none; transition: opacity .25s ease;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--fundo) 58%, transparent) 0, color-mix(in srgb, var(--fundo) 58%, transparent) 55%,
+    color-mix(in srgb, var(--fundo) 28%, transparent) 80%, transparent 100%); }
+.central-titulo[data-leitura] :is(h1, .sobre, .operacoes-rotulo)::before { opacity: 0; }
+/* o título (24 px) também: em repouso, depois de girar, ele ficava sobre os prédios claros (2:1 a 760–800 px e deitado) */
+.central-titulo:not([data-leitura]) :is(h1, .sobre, .operacoes-rotulo) {
   text-shadow: 0 0 2px color-mix(in srgb, var(--fundo) 90%, transparent), 0 0 4px color-mix(in srgb, var(--fundo) 90%, transparent), 0 0 7px color-mix(in srgb, var(--fundo) 50%, transparent); }
 .central360:has(.palco.operacoes) .central-titulo .operacoes-rotulo { display: block; }
 
@@ -150,8 +151,13 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
     .setor-linha.com-pendencia .seta { grid-area: 1 / 4 / -1 / 5; }
     /* overflow: clip (e não hidden) mantém a largura da pílula como mínimo da coluna; o alvo continua recortado ao desenho */
     .setor-linha.com-pendencia .setor-pendencias { position: relative; left: auto; bottom: auto; grid-area: 2 / 2; align-self: end; margin-top: 4px;
-      max-width: 40vw; overflow: clip; }
+      max-width: 52vw; overflow: clip; } /* 52%: a forma longa da pílula ("N notificações a acompanhar", ≥ 414 px) cabe inteira */
   }
+}
+/* celular sem subgrid (Safari < 16, Chrome < 117): a pílula fica posta sob o nome; o dado reserva embaixo a altura dela,
+   para o texto que quebra não passar por baixo da pílula larga */
+@supports not (grid-template-columns: subgrid) {
+  @media (max-width: 759px) { .setor-linha.com-pendencia .setor-dado { padding-bottom: 24px; } }
 }
 @media (min-width: 760px) { .central360 .so-estreito { display: none !important; } }
 .pendencia .pend-curto { display: none; }
