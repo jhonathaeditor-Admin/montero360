@@ -197,25 +197,28 @@ restante em `saida/cena360/colisoes-completo.json`).
   dois temas, nas densidades 1 e 2 (computador) e 3 (iPhone), cada pixel do traço + faixa de 2 px — o mesmo
   recorte da medida de contraste — dá a parte de halo nele. A calibragem combina esses quantis medidos com as amostras
   do fundo de cada linha e escolhe o menor nível que dá o contraste. O modelo anterior não contava com o halo no
-  texto pequeno ("texto: 0") e compensava com reforço local denso. Na grade abaixo, das 66 linhas que pedem halo, 60
-  ficam no nível 1, 4 no 2 e 2 no 3 (nenhuma no 4).
+  texto pequeno ("texto: 0") e compensava com reforço local denso.
 - **Reforço local pequeno**: só se, com o halo leve, ainda faltar contraste: uma correção de **no máximo 0,12** de alfa
   a mais, numa única elipse larga e muito suave sob as linhas que pedem, dentro da máscara principal (funde-se nela;
-  nada com a forma da linha). Véu somado atrás de qualquer linha: no máximo 0,37 (≤ 0,40). Antes: reforço em 31 de 60
-  pousos, até 0,47 (0,62 somado, Financeiro no iPhone escuro), com manchas escuras visíveis atrás de "1 DE 5"
-  (Administrativo, escuro, 1024) e "4 DE 5" (Manutenções, escuro, 1440). Agora: em 12 de 60, no máximo 0,12, sem
-  mancha nesses recortes.
+  nada com a forma da linha). Na grade abaixo: reforço em 12 de 60 pousos, no máximo 0,12; véu somado atrás de qualquer
+  linha no máximo 0,37 (≤ 0,40). Na verificação da correção anterior (medida fora do repositório) o reforço entrava em
+  cerca de 30 de 60 pousos, até 0,47 (0,62 somado, Financeiro no iPhone escuro), com manchas escuras atrás de
+  "1 DE 5" (Administrativo, escuro, 1024) e "4 DE 5" (Manutenções, escuro, 1440); nesses recortes não há mais mancha.
 - **Ordem do setor ("4 DE 5")**: com o contorno de 3–5 px, as letras pequenas, em maiúsculas espaçadas, viravam blocos
   escuros no iPhone escuro; ali o contorno do halo fica em 1,5 px e a sombra curta faz o resto (o contraste da linha
   continua medido e no alvo).
 - **Polaridade**: quando o fundo pede, o texto troca de polaridade (claro sobre véu escuro no tema claro; escuro sobre
   véu claro no escuro). Fica a do tema, a não ser que a invertida resolva mais linhas ou poupe véu, reforço e halo de
   verdade — p. ex. texto claro pequeno sobre a parede clara da Administração e da base da zeladora no tema escuro
-  (invertida em 17 dos 60 pousos; antes, 9).
-- **Contraste medido junto das letras** (traço + 2 px, com e sem a cor do texto, 5º percentil): título ≥ 3:1 e demais
-  linhas, inclusive descrição, valores e alertas, ≥ 4,5:1 em **todos os 60 pousos** da grade (5 setores × claro/escuro
-  × iPhone 390 e computador 820, 1024, 1280, 1440 e 1920 px), e também na densidade 2 (1280 px) e no 3D em alta
-  (Administração e Manutenções, escuro).
+  (invertida em 17 dos 60 pousos da grade).
+- **Contraste medido junto das letras** (traço + 2 px, com e sem a cor do texto — o halo fica no fundo, porque é parte
+  dele —, 5º percentil): título ≥ 3:1 e demais linhas, inclusive descrição, valores e alertas, ≥ 4,5:1 em **todos os
+  60 pousos** da grade `scripts/dev/grade-leitura.mjs` (5 setores × claro/escuro × iPhone 390 × 844 e computador 820,
+  1024, 1280, 1440 e 1920 px, modo leve; saída local em `saida/grade-leitura/`). Menor folga: "3 DE 5" do Jurídico no
+  iPhone claro, 4,55 para 4,5. A camada em faixa entra nos 6 pousos do iPhone em que o texto ocupa a largura
+  (Administrativo, Manutenções e Obras, nos dois temas). O teste automatizado (`leve-leitura2`) refaz 16 desses pousos a
+  cada execução. Na densidade 2 (1280 px) e no 3D em alta (Administração e Manutenções, escuro) a medida foi feita só
+  na verificação, fora do repositório.
 - **Decisão — `backdrop-filter` também no Leve**, em vez de um quadro final já tratado (desfocado e com véu atrás do
   texto, gerado no render): (1) um caminho só nos dois níveis — o 3D em alta não tem quadro pronto, e o mesmo código
   calibra, posiciona e retira o efeito; (2) nenhum ativo a mais por tomada, tema e formato — o texto sobre a cena varia
