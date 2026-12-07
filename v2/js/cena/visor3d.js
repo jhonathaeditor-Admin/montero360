@@ -556,8 +556,10 @@ export async function criarVisor(container, o = {}) {
     if (a.de) p = misturarPose(a.de, p, a.peso ? a.peso(t) : suave(Math.min(1, t / 0.6)));
     a.antes?.(t, p);
     atualizarCamera(p);
-    // título e dado entram na desaceleração: o app ouve 'desacelerando' no palco (faltando ~0,8 s da trajetória)
-    if (!a.desacelerou && a.duracao - (agora - a.inicio) <= 800) { a.desacelerou = true; avisarDesaceleracao(); }
+    // título e dado entram na desaceleração: o app ouve 'desacelerando' no palco (faltando ~0,8 s da trajetória). Um
+    // trecho intermediário de uma sequência (sair da sala antes de ir a outro lugar, o fecho na bancada antes do corte
+    // para Obras) não avisa: quem avisa é o último trecho, o que de fato pousa.
+    if (!a.desacelerou && !a.intermediaria && a.duracao - (agora - a.inicio) <= 800) { a.desacelerou = true; avisarDesaceleracao(); }
     if (t >= 1) {
       s.anim = null; s.emMovimento = false;
       a.fim?.();
@@ -618,7 +620,7 @@ export async function criarVisor(container, o = {}) {
     : nome.startsWith('juridico-ir-') ? DURACAO.ir : nome.startsWith('juridico') ? DURACAO.vista : DURACAO.chegada);
   const ehAnimada = (nome) => nome === 'explorar' || nome === 'obras-revelar' || nome === 'fecho-bancada' || nome.startsWith('chegada-') || nome.startsWith('juridico-ir-');
 
-  async function tomadaCondominio(nome, { sinal, direto, duracao, corte = false } = {}) {
+  async function tomadaCondominio(nome, { sinal, direto, duracao, corte = false, intermediaria = false } = {}) {
     try { poseDaTomada(nome, 1, s.formato, aspectoImagem()); } catch { return 'sem-tomada'; }
     // dentro de uma sala (ou a caminho dela): sai pela porta antes de ir a outro lugar; o fecho na bancada é ali mesmo
     if (s.lugarSala && nome !== 'fecho-bancada' && !corte && !direto && !movimentoReduzido() && s.ativa === 'condominio') {
@@ -639,7 +641,7 @@ export async function criarVisor(container, o = {}) {
     const p0 = tomadaComoQuadro(nome, 0);
     const de = vindoDoEstudio ? null : deOnde(animada ? p0 : null) ?? (animada ? null : { ...s.poseAtual });
     return animar({
-      duracao: duracao ?? duracaoDe(nome), sinal, de,
+      duracao: duracao ?? duracaoDe(nome), sinal, de, intermediaria,
       base: animada ? (t) => ({ tipo: 'tomada', nome, t }) : () => ({ tipo: 'tomada', nome, t: 0 }),
       peso: animada ? undefined : (t) => suave(t),
     });
@@ -706,7 +708,7 @@ export async function criarVisor(container, o = {}) {
     if (movimentoReduzido()) { s.lugarSala = null; return Promise.resolve('reduzido'); }
     const u0 = aqui.u;
     return animar({
-      duracao: Math.max(250, 800 * u0), sinal, de: { ...s.poseAtual }, peso: (t) => suave(Math.min(1, t / 0.15)),
+      duracao: Math.max(250, 800 * u0), sinal, de: { ...s.poseAtual }, peso: (t) => suave(Math.min(1, t / 0.15)), intermediaria: true,
       base: (t) => { const u = u0 * (1 - suave(t)); s.lugarSala = u > 0.001 ? { setor: aqui.setor, u } : null; return { tipo: 'fixa', pose: comoQuadro(poseAproximacao(aqui.setor, u, s.formato)) }; },
       fim: () => { s.lugarSala = null; },
     });
@@ -738,7 +740,7 @@ export async function criarVisor(container, o = {}) {
       // da sala da zeladora: fecho na ponta do retalho do perfil sobre a bancada e corte seco para a viga da cobertura
       // (mesma seção, tamanho, posição na tela e lado da luz)
       if (s.ativa === 'condominio' && s.lugarSala?.setor === 'manutencoes' && s.lugarSala.u > 0.999 && !s.anim && !direto && !movimentoReduzido()) {
-        const r = await tomadaCondominio('fecho-bancada', { sinal });
+        const r = await tomadaCondominio('fecho-bancada', { sinal, intermediaria: true });
         if (r === 'cancelado' || pedido !== s.pedidoTomada) return 'cancelado';
         return tomadaCondominio('obras-revelar', { sinal, corte: true });
       }
