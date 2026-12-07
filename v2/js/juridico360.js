@@ -16,8 +16,11 @@
 //
 // Oclusão (igual nos dois níveis, unidades.mjs: recortarFaces): a silhueta, o preenchimento, o furo do véu e as
 // regiões tocáveis cobrem só a parte da unidade À VISTA — o próprio bloco (a saliência da escada nos fundos), os outros
-// blocos visíveis, as coberturas das vagas e os pilares delas ficam por cima. Um pilar na frente corta a parte à vista
-// de cima a baixo: a silhueta vira mais de uma peça (cada uma com o seu filete; nada passa por cima do pilar). Se a
+// blocos visíveis e as coberturas das vagas ficam por cima. Os pilares das coberturas (10 cm; na tela, de 1,5 a 6 px)
+// não recortam a silhueta, que continua UMA peça com um filete só: os que ficam na frente da unidade mascaram a camada
+// de seleção inteira (preenchimento, filete, brilho, contorno tracejado e guia) — o pixel do pilar fica com a cor do
+// pilar, com 1 px de folga de cada lado, e o filete só se interrompe onde o pilar cruza o perímetro. O véu não é
+// mascarado: o furo dele é a silhueta (o pilar dentro dela fica como na cena; fora, escurece com o entorno). Se a
 // unidade fica quase toda escondida nesta vista, o contorno inteiro aparece tracejado (linha de "oculto", sem
 // preenchimento) e a ficha avisa numa linha discreta.
 //
@@ -30,7 +33,7 @@ import { h, brl, dataBR, selo, toastErro } from './ui.js';
 import { icone } from './icones.js';
 import { movimentoReduzido } from './arte.js';
 import { itemLista } from './molde.js';
-import { regioesDasUnidades, localizar, facesVisiveis, contornoDaUniao, contornosDaUniao, areaPoligono, oclusoresDaCena, recortarFaces } from './cena/unidades.mjs';
+import { regioesDasUnidades, localizar, facesVisiveis, contornoDaUniao, areaPoligono, oclusoresDaCena, recortarFaces, separarPilares } from './cena/unidades.mjs';
 import { projetor, acomodacao } from './cena/projecao.mjs';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -41,14 +44,6 @@ const MARGEM = 10;        // px entre a unidade (ou a etiqueta) e as bordas da �
 const AFASTAMENTO = 14;   // px entre a silhueta e a etiqueta (o filete-guia cobre essa distância)
 const ZOOM_MAX = 3;       // aproximação máxima do quadro leve
 const VISIVEL_MIN = 0.6;  // abaixo desta fração à vista: contorno inteiro tracejado e aviso na ficha
-const PECA_MIN = 0.03;    // peças da parte à vista menores que esta fração da maior ficam de fora (sobras)
-// vão máximo entre duas peças lado a lado da mesma silhueta (o pilar da cobertura das vagas, 10 cm, mais perto da
-// câmera que a fachada): uma fração da largura da unidade na tela, nunca menos que 4 px
-const FRESTA_PILAR = 0.08;
-const frestaPilar = (inteiras) => {
-  const xs = (inteiras ?? []).flat().map((q) => q[0]);
-  return Math.max(4, xs.length ? FRESTA_PILAR * (Math.max(...xs) - Math.min(...xs)) : 0);
-};
 const ESMAECER = 56;      // px de tela: a borda descoberta do quadro leve esmaece no fundo do tema
 // celular deitado ou janela baixa: a busca sobe para a linha do seletor de qualidade e a ficha vira painel lateral
 // (a mesma condição de juridico360.css)
@@ -65,9 +60,9 @@ async function carregarCadastro() {
   return cadastro;
 }
 /**
- * Faces da unidade à vista na pose de um quadro leve, recortadas pelo que fica na frente (o próprio bloco, as
- * coberturas das vagas e os pilares delas; os outros blocos ficam escondidos nas tomadas do Jurídico). As poses leves
- * são fixas: guardado.
+ * Faces da unidade à vista na pose de um quadro leve, recortadas pelo que fica na frente (o próprio bloco e as
+ * coberturas das vagas; os outros blocos ficam escondidos nas tomadas do Jurídico), e os pilares das coberturas na
+ * frente dela (`pilares`: os pontos de cada um, para a máscara da seleção). As poses leves são fixas: guardado.
  */
 const recortes = new Map();
 function recorteLeve(c, u, pose) {
@@ -76,7 +71,8 @@ function recorteLeve(c, u, pose) {
   if (!r) {
     const faces = facesVisiveis(u, pose.pos);
     const oc = c.oclusores.filter((o) => o.tipo !== 'torre' || o.bloco === u.bloco);
-    r = { faces, ...recortarFaces(faces, pose.pos, oc) };
+    const { pecas, area } = recortarFaces(faces, pose.pos, oc);
+    r = { faces, ...separarPilares(pecas), area };
     if (recortes.size > 600) recortes.clear();
     recortes.set(chave, r);
   }
@@ -85,9 +81,7 @@ function recorteLeve(c, u, pose) {
 /** Texto discreto da ficha quando a unidade está quase toda escondida nesta vista (ou null). */
 function textoOculta(area) {
   if (!area?.total || area.visivel / area.total >= VISIVEL_MIN) return null;
-  // os pilares fazem parte da cobertura das vagas
-  const cobertura = (area.escondida?.cobertura ?? 0) + (area.escondida?.pilar ?? 0);
-  const quem = cobertura >= (area.escondida?.torre ?? 0) ? 'da cobertura das vagas' : 'do próprio bloco';
+  const quem = (area.escondida?.cobertura ?? 0) >= (area.escondida?.torre ?? 0) ? 'da cobertura das vagas' : 'do próprio bloco';
   return `${area.visivel / area.total < 0.15 ? 'Quase toda' : 'Em boa parte'} atrás ${quem} nesta vista (contorno tracejado).`;
 }
 /** Sem o cadastro da cena (falha de rede), a busca textual continua: valida pela regra das pranchas (101 a 808). */

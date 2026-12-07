@@ -133,7 +133,7 @@ export function voltadaPara(face, cam) {
  * do outro lado do bloco, um retorno pode estar "de frente" para a câmera e escondido pelo próprio bloco). Faces com a
  * normal oposta à da unidade (paredes do recuo das pontas que olham para a outra fachada) ficam de fora, como no 3D.
  * Só a orientação: o que fica na frente (o próprio bloco, outros blocos, as coberturas das vagas) é recortado por
- * recortarFaces.
+ * recortarFaces, que também aponta os pilares das coberturas na frente da unidade (a máscara da seleção).
  */
 export function facesVisiveis(u, cam) {
   const n = u.normal;
@@ -143,9 +143,10 @@ export function facesVisiveis(u, cam) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // OCLUSÃO: o que fica entre a câmera e a unidade. Prismas verticais (planta + faixa de altura, no mundo): o volume de
-// cada bloco (contorno da torre, do térreo à platibanda), as coberturas das vagas (o mesmo plano de
-// modelo/garagens.mjs, em trechos curtos) e os pilares delas. Igual no modo leve (pose do quadro) e no 3D em alta
-// (câmera atual).
+// cada bloco (contorno da torre, do térreo à platibanda) e as coberturas das vagas (o mesmo plano de
+// modelo/garagens.mjs, em trechos curtos) RECORTAM a parte à vista da unidade. Os pilares das coberturas (finos, 10 cm)
+// NÃO recortam: a silhueta continua uma peça só, e os pilares que ficam na frente dela saem à parte (PontosDePilar),
+// para mascarar a camada de seleção por cima deles. Igual no modo leve (pose do quadro) e no 3D em alta (câmera atual).
 
 /** Relevo do terreno: a mesma interpolação de modelo/geo.mjs (criarRelevo), sem three.js. */
 export function relevoDe(niveis, referencia = COTA_REF) {
@@ -194,7 +195,8 @@ function fundoDaFileira(f, obstaculos, lote) {
  * de cada fileira (altura livre nos pilares, caimento de 5 % para a pista, beiral) em trechos de até 2,5 m × meia
  * profundidade, da face de baixo das terças ao topo da telha. Pilares da cobertura: prismas finos (10 × 10 cm) nas
  * MESMAS posições de modelo/garagens.mjs (um a cada módulo, a 0,15 m do fundo da fileira, do piso ao topo da viga;
- * o pilar compartilhado por duas fileiras entra uma vez só) — com a câmera baixa, eles ficam na frente da unidade.
+ * o pilar compartilhado por duas fileiras entra uma vez só) — com a câmera baixa, eles ficam na frente da unidade
+ * (recortarFaces não recorta por eles: aponta os que ficam na frente, para a máscara da seleção).
  */
 export function oclusoresDaCena(dados) {
   const lista = [], pilares = new Map();
@@ -309,15 +311,61 @@ function faixasVisiveis(y0, y1, escondidas) {
 const AFASTAR = 0.03; // m: o prumo sai 3 cm para fora da parede (a própria parede não esconde a si mesma)
 
 /**
+ * Pontos de um pilar da cobertura das vagas que fica NA FRENTE da unidade (recortarFaces): os 8 vértices do trecho à
+ * vista do prisma (as 4 quinas na base e no topo do trecho), no mundo. Não é um polígono: projetados, a envoltória
+ * convexa deles é o pilar na tela — a máscara da camada de seleção. É um Array com marca (`pilar`), e a marca
+ * sobrevive a `map` (a espécie do Array é a própria classe): os pontos continuam reconhecíveis depois de projetados
+ * por quem só projeta as peças de recortarFaces, uma a uma (o 3D em alta: visor3d.js, projetarFaces).
+ */
+class PontosDePilar extends Array {
+  get pilar() { return true; }
+}
+/**
+ * Separa, numa lista de peças de recortarFaces (no mundo ou já projetadas na tela), as peças da unidade dos pilares
+ * na frente dela: { pecas, pilares }.
+ */
+export function separarPilares(lista) {
+  const pecas = [], pilares = [];
+  for (const p of lista ?? []) (p?.pilar === true ? pilares : pecas).push(p);
+  return { pecas, pilares };
+}
+/**
+ * Trechos à vista, de C (planta) na altura hc, de um pilar: o eixo dele menos o que os blocos e as coberturas
+ * escondem (visto de cima, o próprio telhado esconde o pilar inteiro). Um PontosDePilar por trecho.
+ */
+function trechosDoPilar(o, C, hc, oclusores) {
+  const Q = [(o.caixa.x0 + o.caixa.x1) / 2, (o.caixa.z0 + o.caixa.z1) / 2];
+  const naFrente = oclusores.filter((p) => p.tipo !== 'pilar' && segmentoNaCaixa(C, Q, p.caixa));
+  return faixasVisiveis(o.y0, o.y1, escondidoNoPrumo(C, hc, Q, naFrente)).filter(([a, b]) => b - a > 0.02)
+    .map(([a, b]) => PontosDePilar.from([...o.pol.map(([x, z]) => [x, a, z]), ...o.pol.map(([x, z]) => [x, b, z])]));
+}
+/** O segmento a → b (planta) passa pela caixa { x0, x1, z0, z1 }? (recorte de Liang–Barsky) */
+function segmentoNaCaixa(a, b, c) {
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  let t0 = 0, t1 = 1;
+  const lado = (p, q) => {
+    if (Math.abs(p) < 1e-12) return q >= 0;
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+    return true;
+  };
+  return lado(-dx, a[0] - c.x0) && lado(dx, c.x1 - a[0]) && lado(-dz, a[1] - c.z0) && lado(dz, c.z1 - a[1]);
+}
+
+/**
  * Recorta as faces (paredes verticais: quad [base a, base b, topo b, topo a], mundo) pelo que fica na frente delas
  * vistas de `cam` (mundo): `oclusores` de oclusoresDaCena (os já escondidos pela tomada ficam de fora antes). Para cada
  * prumo da face, o trecho escondido é exato; entre prumos críticos (as projeções, a partir da câmera, dos vértices dos
  * prismas sobre a linha da face) a borda do trecho visível é reta, então os pedaços também saem exatos.
- * Devolve { pecas: [[[x, y, z], …], …] (mundo), area: { total, visivel, escondida: { torre, cobertura, pilar } } } (m²).
+ * Recortam os blocos e as coberturas das vagas; os pilares das coberturas não (a parte à vista continua uma peça só):
+ * os que ficam na frente da unidade — entre a câmera e a face, na altura dos raios até ela, e à vista (não escondidos
+ * pelo próprio telhado) — vêm no FIM de `pecas`, um PontosDePilar por trecho à vista (separarPilares os separa).
+ * Devolve { pecas: [[[x, y, z], …], …] (mundo), area: { total, visivel, escondida: { torre, cobertura } } } (m²).
  */
 export function recortarFaces(faces, cam, oclusores) {
   const C = [cam[0], cam[2]], hc = cam[1];
-  const pecas = [], area = { total: 0, visivel: 0, escondida: { torre: 0, cobertura: 0, pilar: 0 } };
+  const pecas = [], area = { total: 0, visivel: 0, escondida: { torre: 0, cobertura: 0 } };
+  const pilares = new Map(); // pilares na frente da unidade (um só, mesmo na frente de mais de uma face)
   for (const f of faces ?? []) {
     const q = f.quad, A = [q[0][0], q[0][2]], B = [q[1][0], q[1][2]], y0 = q[0][1], y1 = q[3][1];
     const L = Math.hypot(B[0] - A[0], B[1] - A[1]), alt = y1 - y0;
@@ -339,7 +387,9 @@ export function recortarFaces(faces, cam, oclusores) {
       if (tri.some((p) => dentroPol(p, o.pol))) tmin = 0;
       let h0 = Infinity, h1 = -Infinity;
       for (const r of [tmin / Dmax, Math.min(1, tmax / Dmin)]) for (const y of [y0, y1]) { const h = hc + (y - hc) * r; h0 = Math.min(h0, h); h1 = Math.max(h1, h); }
-      return o.y1 >= h0 && o.y0 <= h1;
+      if (!(o.y1 >= h0 && o.y0 <= h1)) return false;
+      if (o.tipo === 'pilar') { pilares.set(o.id ?? o, o); return false; } // na frente da face: máscara, não recorte
+      return true;
     });
     const ponto = (s, y) => [A[0] + (B[0] - A[0]) * s, y, A[1] + (B[1] - A[1]) * s];
     if (!perto.length) { pecas.push([ponto(0, y0), ponto(1, y0), ponto(1, y1), ponto(0, y1)]); area.visivel += L * alt; continue; }
@@ -359,7 +409,7 @@ export function recortarFaces(faces, cam, oclusores) {
       const Q = [Ao[0] + ux * s, Ao[1] + uz * s];
       const esc = escondidoNoPrumo(C, hc, Q, perto);
       const vis = faixasVisiveis(y0, y1, esc);
-      const porTipo = { torre: 0, cobertura: 0, pilar: 0 };
+      const porTipo = { torre: 0, cobertura: 0 };
       for (const e of esc) porTipo[e.tipo] = (porTipo[e.tipo] ?? 0) + Math.max(0, Math.min(y1, e.v1) - Math.max(y0, e.v0));
       return { s, vis, porTipo };
     };
@@ -373,7 +423,7 @@ export function recortarFaces(faces, cam, oclusores) {
     for (let k = 0; k + 1 < cols.length; k++) {
       const a = cols[k], b = cols[k + 1], ds = (b.s - a.s) * L;
       area.visivel += ((comp(a.vis) + comp(b.vis)) / 2) * ds;
-      for (const t of ['torre', 'cobertura', 'pilar']) area.escondida[t] += ((a.porTipo[t] + b.porTipo[t]) / 2) * ds;
+      for (const t of ['torre', 'cobertura']) area.escondida[t] += ((a.porTipo[t] + b.porTipo[t]) / 2) * ds;
       if (a.vis.length === 1 && b.vis.length === 1) {
         if (!corrida) corrida = [{ s: a.s, a: a.vis[0][0], b: a.vis[0][1] }];
         corrida.push({ s: b.s, a: b.vis[0][0], b: b.vis[0][1] });
@@ -390,13 +440,18 @@ export function recortarFaces(faces, cam, oclusores) {
     }
     fecharCorrida();
   }
+  for (const o of pilares.values()) pecas.push(...trechosDoPilar(o, C, hc, oclusores ?? []));
   return { pecas, area };
 }
 
-/** O ponto `p` (mundo), na parede de normal `normal`, está à vista de `cam`? (mesmo teste de recortarFaces) */
+/**
+ * O ponto `p` (mundo), na parede de normal `normal`, está à vista de `cam`? (mesmo teste de recortarFaces: blocos e
+ * coberturas escondem; os pilares das coberturas não — tocar um pilar fino na frente da unidade ainda a escolhe, como a
+ * região tocável do modo leve)
+ */
 export function pontoVisivel(p, normal, cam, oclusores) {
   const Q = [p[0] + normal[0] * AFASTAR, p[2] + normal[2] * AFASTAR];
-  const esc = escondidoNoPrumo([cam[0], cam[2]], cam[1], Q, oclusores ?? []);
+  const esc = escondidoNoPrumo([cam[0], cam[2]], cam[1], Q, (oclusores ?? []).filter((o) => o.tipo !== 'pilar'));
   return !esc.some((e) => p[1] >= e.v0 && p[1] <= e.v1);
 }
 
@@ -518,22 +573,17 @@ export function simplificar(pts, tol) {
 }
 
 /**
- * Contornos EXTERNOS das peças da união de polígonos de tela ([[x, y], …] cada um): uma lista de polígonos, da peça
- * maior para a menor, cada um no sentido horário da tela e começando pelo ponto mais alto (lista vazia se não sobra
- * nada). Furos ficam de fora; peças menores que `minimo` (fração da maior) ou que `minimoPx` (px²) também — sobras da
- * grade. Várias peças aparecem quando algo fino na frente (um pilar da cobertura das vagas) corta a parte à vista da
- * unidade de cima a baixo. Com `fresta` (px), só entram as peças LADO A LADO com uma já aceita (a começar pela maior):
- * alturas em comum na tela (metade da menor, ao menos) e um vão horizontal de até `fresta` — o corte de um pilar; os
- * pedaços soltos longe dela (uma faixa vista por baixo da cobertura) ficam de fora, como no contorno de uma peça só.
- * `passo` = lado da célula da grade (px; cresce se a figura for grande, até `maxCelulas` por lado); `tolerancia` =
- * Douglas–Peucker (px).
+ * Contorno EXTERNO da união de polígonos de tela ([[x, y], …] cada um): um polígono só, no sentido horário da tela,
+ * começando pelo ponto mais alto (ou null se não sobra nada). Furos e peças soltas (menores que a maior) ficam de
+ * fora. `passo` = lado da célula da grade (px; cresce se a figura for grande, até `maxCelulas` por lado);
+ * `tolerancia` = Douglas–Peucker (px).
  */
-export function contornosDaUniao(poligonos, { passo = 0.5, tolerancia = 0.8, maxCelulas = 640, minimo = 0.02, minimoPx = 16, fresta = Infinity } = {}) {
+export function contornoDaUniao(poligonos, { passo = 0.5, tolerancia = 0.8, maxCelulas = 640 } = {}) {
   const pols = poligonos.filter((p) => p && p.length >= 3 && p.every((q) => Number.isFinite(q[0]) && Number.isFinite(q[1])));
-  if (!pols.length) return [];
+  if (!pols.length) return null;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const pol of pols) for (const [x, y] of pol) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-  if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6) return [];
+  if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6) return null;
   const p = Math.max(passo, (x1 - x0) / maxCelulas, (y1 - y0) / maxCelulas);
   // amostras no centro das células (meia célula de deslocamento): o contorno não engorda para fora
   const borda = 3; // células vazias em volta (o contorno fecha dentro da grade)
@@ -542,49 +592,18 @@ export function contornosDaUniao(poligonos, { passo = 0.5, tolerancia = 0.8, max
   const g = new Uint8Array(nx * ny);
   for (const pol of pols) preencher(g, nx, ny, pol, ox, oy, p);
   fechar(g, nx, ny);
-  const lacos = lacosDaGrade(g, nx, ny).map((l) => ({ l, a: areaPoligono(l) }));
-  if (!lacos.length) return [];
-  // o laço de maior área é o contorno externo da maior peça; os outros contornos externos giram no mesmo sentido que
-  // ele (o canto de dentro fica sempre do mesmo lado) e os furos, no sentido contrário
-  const maior = lacos.reduce((m, x) => (Math.abs(x.a) > Math.abs(m.a) ? x : m));
-  const corte = Math.max(minimo * Math.abs(maior.a), minimoPx / (p * p));
-  let externos = lacos.filter((x) => x === maior || (Math.sign(x.a) === Math.sign(maior.a) && Math.abs(x.a) >= corte))
-    .sort((m, n) => Math.abs(n.a) - Math.abs(m.a));
-  if (Number.isFinite(fresta) && externos.length > 1) {
-    // caixas em px; aceita, a partir da maior, as peças lado a lado com uma aceita (até não mudar mais)
-    const cx = externos.map(({ l }) => {
-      let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
-      for (const [i, j] of l) { i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
-      return { x0: i0 * p, x1: i1 * p, y0: j0 * p, y1: j1 * p };
-    });
-    const ladoALado = (a, b) => {
-      const comum = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0), menor = Math.min(a.y1 - a.y0, b.y1 - b.y0);
-      return comum >= 0.5 * menor && Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1) <= fresta;
-    };
-    const aceitas = new Set([0]);
-    for (let mudou = true; mudou;) {
-      mudou = false;
-      for (let k = 1; k < externos.length; k++) if (!aceitas.has(k) && [...aceitas].some((m) => ladoALado(cx[m], cx[k]))) { aceitas.add(k); mudou = true; }
-    }
-    externos = externos.filter((_, k) => aceitas.has(k));
-  }
-  return externos.map(({ l }) => {
-    let pts = l.map(([i, j]) => [ox + i * p, oy + j * p]);
-    if (areaPoligono(pts) < 0) pts.reverse();
-    // a escada da grade tem a altura de uma célula: a tolerância nunca fica abaixo dela (senão os degraus ficam)
-    pts = simplificar(pts, Math.max(tolerancia, 1.1 * p));
-    let topo = 0;
-    for (let k = 1; k < pts.length; k++) if (pts[k][1] < pts[topo][1] - 1e-9 || (Math.abs(pts[k][1] - pts[topo][1]) <= 1e-9 && pts[k][0] < pts[topo][0])) topo = k;
-    return [...pts.slice(topo), ...pts.slice(0, topo)];
-  });
-}
-
-/**
- * Contorno EXTERNO da maior peça da união de polígonos de tela: um polígono só, no sentido horário da tela, começando
- * pelo ponto mais alto (ou null se não sobra nada). As outras peças e os furos ficam de fora (contornosDaUniao dá todas).
- */
-export function contornoDaUniao(poligonos, opcoes = {}) {
-  return contornosDaUniao(poligonos, { ...opcoes, minimo: Infinity })[0] ?? null;
+  const lacos = lacosDaGrade(g, nx, ny);
+  if (!lacos.length) return null;
+  // o laço de maior área é o contorno externo da maior peça (furos e peças soltas ficam de fora)
+  let melhor = null, am = 0;
+  for (const l of lacos) { const a = Math.abs(areaPoligono(l)); if (a > am) { am = a; melhor = l; } }
+  let pts = melhor.map(([i, j]) => [ox + i * p, oy + j * p]);
+  if (areaPoligono(pts) < 0) pts.reverse();
+  // a escada da grade tem a altura de uma célula: a tolerância nunca fica abaixo dela (senão os degraus ficam)
+  pts = simplificar(pts, Math.max(tolerancia, 1.1 * p));
+  let topo = 0;
+  for (let k = 1; k < pts.length; k++) if (pts[k][1] < pts[topo][1] - 1e-9 || (Math.abs(pts[k][1] - pts[topo][1]) <= 1e-9 && pts[k][0] < pts[topo][0])) topo = k;
+  return [...pts.slice(topo), ...pts.slice(0, topo)];
 }
 
 /** Procura a unidade pelo bloco e apartamento digitados ("3", "304" ou "B3-304"). */

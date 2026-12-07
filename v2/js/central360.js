@@ -109,6 +109,23 @@ class VistaLeve {
     this.caixa.dispatchEvent(new CustomEvent('base-trocada'));
   }
   url(i) { return `${this.base}orbita-${String(((i % PASSOS) + PASSOS) % PASSOS).padStart(2, '0')}.webp`; }
+  /**
+   * Pôster de um trecho (o que o vídeo mostra até o 1º quadro decodificar): o 1º quadro dele. Um ARCO até uma sala
+   * ('chegada-<sala>-de-NN') começa exatamente na vista NN da órbita, e uma LIGAÇÃO sala → sala
+   * ('chegada-<destino>-de-<origem>') no repouso da sala de origem ('chegada-<origem>-final.webp'): os dois já estão na
+   * tela (e no cache) quando o trecho começa, então nenhum '-inicio.webp' é pedido para eles. Os demais trechos usam o
+   * próprio '<nome>-inicio.webp'. Sem a vista NN no manifesto, nenhum pôster (o vídeo fica transparente sobre a vista
+   * que está por baixo até o 1º quadro).
+   */
+  poster(nome) {
+    const arco = /^chegada-[a-z]+-de-(\d\d)$/.exec(nome);
+    if (arco) { const k = Number(arco[1]) % PASSOS; return this.disponivel(k) === k ? this.url(k) : null; }
+    const ligacao = /^chegada-[a-z]+-de-([a-z]+)$/.exec(nome);
+    if (ligacao) return `${this.base}chegada-${ligacao[1]}-final.webp`;
+    return `${this.base}${nome}-inicio.webp`;
+  }
+  /** Põe o pôster do trecho `nome` no vídeo `v` (ou nenhum). */
+  porPoster(v, nome) { const u = this.poster(nome); if (u) v.poster = u; else v.removeAttribute('poster'); }
   /** Índice disponível mais próximo (o manifesto diz quais vistas da órbita existem). */
   disponivel(k) {
     const lista = ativosAtuais()?.orbita;
@@ -268,7 +285,7 @@ class VistaLeve {
       const teto = setTimeout(() => encerrar('tempo'), 20000); // vídeo que trava sem erro: vai ao quadro final
       cancelar?.addEventListener('abort', () => encerrar('cancelado'), { once: true });
       v.onended = () => encerrar('fim'); v.onerror = () => encerrar('sem-video');
-      v.poster = `${this.base}${nome}-inicio.webp`;
+      this.porPoster(v, nome);
       v.src = `${this.base}${nome}.mp4`;
       v.classList.add('tocando'); this.caixa.dataset.clip = nome;
       vigia = this.vigiarDesaceleracao(v, nome);
@@ -279,7 +296,7 @@ class VistaLeve {
   }
   /**
    * Toca uma sequência de tomadas sem emenda visível (buffer duplo): enquanto a primeira toca, a segunda já está
-   * carregada e parada no 1º quadro — que é o último da anterior —, com esse quadro (-inicio.webp) como pôster. A troca
+   * carregada e parada no 1º quadro — que é o último da anterior —, com esse quadro como pôster (poster()). A troca
    * acontece no primeiro quadro pintado do vídeo seguinte (requestVideoFrameCallback), por cima e sem transição; o
    * primeiro só sai no quadro de animação seguinte, com o segundo já pintado. Nada do quadro final aparece antes do
    * pouso (ele só acende no fim). A desaceleração é avisada pelo segundo trecho. Resolve como tocar().
@@ -302,7 +319,7 @@ class VistaLeve {
       const teto = setTimeout(() => encerrar('tempo'), 25000);
       cancelar?.addEventListener('abort', () => encerrar('cancelado'), { once: true });
       v1.onerror = () => encerrar('sem-video'); v2.onerror = () => encerrar('sem-video');
-      v2.poster = `${this.base}${n2}-inicio.webp`; v2.src = `${this.base}${n2}.mp4`; v2.load();
+      this.porPoster(v2, n2); v2.src = `${this.base}${n2}.mp4`; v2.load();
       v1.onended = () => {
         if (feito) return;
         vigia = this.vigiarDesaceleracao(v2, n2);
@@ -314,7 +331,7 @@ class VistaLeve {
         v2.play().catch(() => encerrar('sem-video'));
       };
       v2.onended = () => encerrar('fim');
-      v1.poster = `${this.base}${n1}-inicio.webp`; v1.src = `${this.base}${n1}.mp4`;
+      this.porPoster(v1, n1); v1.src = `${this.base}${n1}.mp4`;
       v1.classList.add('tocando'); this.caixa.dataset.clip = n1;
       aoPrimeiroQuadro(v1, () => { if (!feito) { this.atual = null; this.dissolverCongelado(); } });
       v1.play().catch(() => encerrar('sem-video'));
@@ -388,7 +405,7 @@ export function obterPalco() {
   const leitura = h('div', { class: 'palco-leitura', 'data-teste': 'leitura', 'data-ativa': 'false', 'aria-hidden': 'true' });
   const vivo = h('p', { class: 'oculto-visual', 'aria-live': 'polite' });
   const el = h('div', { class: 'palco', 'data-teste': 'palco-360', 'data-qualidade': qualidade.ler() }, cena, leitura, vivo);
-  palco = { el, cena, leitura, vivo, vista: null, estado: 'central', setor: null, controle: null, extra: null, geracao: 0, foco: null };
+  palco = { el, cena, leitura, vivo, vista: null, estado: 'central', setor: null, controle: null, extra: null, geracao: 0, foco: null, saida: null, animSaida: null };
   lerManifesto();
   palco.vista = new VistaLeve(cena);
   // uma escuta só (o palco é único): marca a qualidade escolhida em todos os seletores que estiverem nele
@@ -439,8 +456,9 @@ export function novaTrajetoria() {
 // clipe, sinal não abortado) e há texto sobre a cena, uma camada persistente do palco desfoca só o render ATRÁS do
 // texto pousado (a chegada de um setor, ou o título da Central no fim do Explorar): máscara elíptica de bordas graduais
 // (sem recorte retangular) e um véu da cor de fundo do tema, calibrado pelo quadro final daquele pouso (clareia atrás de
-// texto escuro no claro; escurece atrás de texto claro no escuro). Uma linha que nem o véu máximo deixa legível (ex.: um
-// valor em alerta sobre um trecho escuro) ganha um reforço local, mais denso, só atrás dela. É composição depois do
+// texto escuro no claro; escurece atrás de texto claro no escuro). Uma linha que o véu leve não deixa legível (ex.: um
+// valor em alerta sobre um trecho escuro) ganha o halo junto das letras e, só se ainda faltar, uma correção pequena de
+// luminância na área do texto (reforço local, imperceptível como forma). É composição depois do
 // render (backdrop-filter): vale igual para o quadro/vídeo do Leve e o canvas do 3D em alta, e o texto, os botões e os
 // marcadores ficam por cima, nítidos. Parado, nada é redesenhado a cada quadro.
 // Decisão (Leve): o mesmo backdrop-filter em tempo real sobre o quadro final, e não um quadro final já tratado
@@ -455,17 +473,26 @@ export function novaTrajetoria() {
 const POUSO = new Set(['fim', 'direto', 'reduzido', 'sem-video']);
 // Véu da elipse, por tema: só uma correção leve de luminância, e só quando alguma linha pede (0 quando todas já passam).
 // O teto fica baixo — os contornos da cena continuam reconhecíveis e a elipse não vira uma mancha leitosa —; o que ele
-// não resolve fica com o halo junto das letras e, se nem o halo bastar, com o reforço local atrás da linha.
+// não resolve fica com o que age junto das letras (o halo) e, se ainda faltar, com um reforço local pequeno.
 const VEU_MAX = { claro: 0.26, escuro: 0.28 };
-// Halo das letras (contorno e sombras da cor do véu) numa linha que o véu da elipse não deixa legível. Quanto ele vale
-// em véu foi MEDIDO no navegador junto do traço (faixa de 2 px em volta das letras, como em leitura.test.mjs): o
-// contorno cobre o primeiro 1,5 px, e a borda da faixa fica só com as sombras borradas do desenho da letra — fortes
-// atrás de um traço grosso, fracas atrás de um traço fino. Num título grande vale ~50% de véu; num dado de 24 px, 0,55
-// já deixou a linha em 4,49:1, e em rótulos de 12–14 px quase nada (2,6–3,9:1 com 0,55). Por isso o modelo é
-// conservador: só o título (h1) conta com o halo; nas outras linhas, o que a elipse não resolve vem do reforço local
-// (o halo continua por cima, como margem).
-const HALO = { titulo: 0.5, texto: 0 };
-const VEU_LOCAL = 0.92; // teto do véu somado (elipse + reforço) atrás de uma linha que o véu máximo não deixa legível
+// Reforço local: uma correção PEQUENA de luminância na área das linhas que ainda pedem (no máximo 0,12 de alfa a mais,
+// uma só elipse larga e muito suave sob elas, dentro da máscara principal, em que se funde): nada de mancha com a forma
+// da linha. Véu somado atrás de qualquer linha: 1 − (1 − 0,28)(1 − 0,12) ≈ 0,37 (≤ 0,40).
+const REFORCO_MAX = 0.12;
+// Halo das letras: um contorno da cor do véu POR TRÁS do traço (paint-order: stroke fill) e uma sombra curta, em
+// quatro níveis (largura do contorno, central360.css: 3 / 4 / 4,5 / 5 px). O ganho de cada nível — a parte do halo
+// (alfa da cor do véu) no pixel que decide o contraste junto das letras, o 5º percentil do traço + faixa de 2 px
+// (o mesmo método de leitura.test.mjs) — foi MEDIDO no navegador, com a cena trocada por um cinza uniforme e o halo em
+// todas as linhas dos cinco setores e da Central (rodada 3): por densidade da tela e tamanho do texto, o MENOR ganho
+// medido em cada classe. Na densidade 1 a faixa de 2 px tem só 2 pixels de largura e o contorno mais fino quase não
+// a cobre (texto pequeno: 0,07 no nível 1); com 4,5–5 px ele a cobre (0,28–0,50; na densidade 3, 0,61–0,86).
+//   classes: até 15 px · de 16 a 30 px · acima de 30 px (títulos); níveis 1–4.
+const HALO_GANHO = {
+  baixa: [[0.068, 0.102, 0.28, 0.5], [0.136, 0.195, 0.381, 0.568], [0.186, 0.288, 0.458, 0.644]], // densidade < 2
+  alta: [[0.085, 0.119, 0.61, 0.864], [0.136, 0.178, 0.441, 0.881], [0.136, 0.178, 0.441, 0.644]], // densidade ≥ 2
+};
+const HALO_NIVEIS = 4;
+const PRECISA_MAX = 0.96; // até onde a calibragem procura o véu que cada linha pediria (acima disso: não legível)
 // Desfoque atrás do texto, de 3 a 5 px. A base vem da largura da tela (CSS: 3 / 4 / 5 px); a calibragem soma ou tira
 // até 1 px pela textura do fundo atrás do texto (energia de alta frequência: detalhe miúdo — janelas, grades, carros —
 // pede mais desfoque; fundo liso pede menos, e a cena fica mais reconhecível) e pelo tema (no escuro, pontos de luz
@@ -511,7 +538,7 @@ function focarLeitura(texto, { sinal, lugar, tomada }) {
     if (p.foco !== foco || foco.aceso) return;
     foco.aceso = true; clearTimeout(foco.tAcender);
     getComputedStyle(p.leitura).opacity; // os valores calibrados entram já, sem transição; só a opacidade esmaece
-    p.leitura.dataset.ativa = 'true'; texto.dataset.leitura = 'acesa';
+    acenderCamada(p); texto.dataset.leitura = 'acesa';
   };
   if (p.leitura.dataset.ativa !== 'true') {
     p.leitura.replaceChildren(); // reforços de um pouso anterior não aparecem no lugar errado
@@ -538,13 +565,42 @@ function soltarFoco(p) {
 export function retirarLeitura() {
   if (!palco) return;
   soltarFoco(palco);
-  palco.leitura.dataset.ativa = 'false';
+  apagarCamada(palco);
 }
 // Gesto que só desloca a cena sob a camada: o foco sai durante o gesto e volta se nada mais mudou.
-const suspenderLeitura = () => { if (palco?.foco) palco.leitura.dataset.ativa = 'false'; };
+const suspenderLeitura = () => { if (palco?.foco) apagarCamada(palco); };
 function retomarLeitura() {
   const f = palco?.foco;
-  if (f && f.geracao === palco.geracao && document.contains(f.titulo)) palco.leitura.dataset.ativa = 'true';
+  if (f && f.geracao === palco.geracao && document.contains(f.titulo)) acenderCamada(palco);
+}
+// Saída da camada quando o palco muda de pai. Trocar de setor ou voltar à Central troca a tela, e o palco único passa
+// para o lugar da tela nova (encaixarPalco): fora do documento por um instante, ele perde o estilo calculado e a
+// transição em curso (a camada iria de uma vez a 0). Por isso a saída anota quando começou e de que opacidade; depois
+// de reinserido, o palco retoma a mesma curva (.25 s, ease) do ponto em que ela estava, até apagar. O texto da tela
+// nova entra pelo próprio mecanismo de chegada; o título antigo sai com a tela dele. Movimento reduzido: sem transição.
+const SAIDA = 250; // ms, o mesmo .25 s da transição de opacidade da .palco-leitura (central360.css)
+function apagarCamada(p) {
+  const l = p.leitura;
+  if (l.dataset.ativa === 'true') p.saida = { t0: performance.now(), de: l.isConnected ? Number(getComputedStyle(l).opacity) || 0 : 1 };
+  l.dataset.ativa = 'false';
+}
+function acenderCamada(p) {
+  p.saida = null; p.animSaida?.cancel(); p.animSaida = null;
+  p.leitura.dataset.ativa = 'true';
+}
+function continuarSaida(p) {
+  const s = p.saida, l = p.leitura;
+  p.saida = null;
+  if (!s || l.dataset.ativa === 'true' || !l.animate || movimentoReduzido()) return;
+  // de uma opacidade parcial (a camada ainda acendendo), a saída é proporcionalmente mais curta, como no CSS
+  const dur = SAIDA * Math.min(1, s.de), passou = performance.now() - s.t0;
+  if (!(s.de > 0) || passou >= dur) return;
+  p.animSaida?.cancel();
+  const a = l.animate([{ opacity: s.de, visibility: 'visible' }, { opacity: 0, visibility: 'visible' }], { duration: dur, easing: 'ease' });
+  a.currentTime = passou;
+  p.animSaida = a;
+  const fim = () => { if (p.animSaida === a) p.animSaida = null; };
+  a.onfinish = fim; a.oncancel = fim;
 }
 
 /**
@@ -1134,6 +1190,7 @@ export function encaixarPalco(raiz) {
   if (!lugar) { palco?.controle?.abort(); if (palco?.extra) { palco.extra.destruir?.(); palco.extra = null; } return; }
   if (!palco) return;
   lugar.prepend(palco.el);
+  continuarSaida(palco); // a saída do foco de leitura, cortada pela troca de pai, continua de onde estava
   const f = lugar.aoMontar; lugar.aoMontar = null;
   f?.();
 }
