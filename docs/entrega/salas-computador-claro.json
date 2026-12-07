@@ -9,15 +9,15 @@
   },
   {
    "nome": "Central girada",
-   "s": 4
+   "s": 3.9
   },
   {
    "nome": "Administrativo (clique direto, da vista girada)",
-   "s": 4
+   "s": 3.9
   },
   {
    "nome": "Administrativo (clique direto, da vista girada): pouso legível",
-   "s": 7.1
+   "s": 7
   },
   {
    "nome": "ação: Contratos",
@@ -25,45 +25,45 @@
   },
   {
    "nome": "Central girada (outro lado)",
-   "s": 14.2
+   "s": 14.1
   },
   {
    "nome": "Manutenções — antiga TELECOM (clique direto)",
-   "s": 14.3
+   "s": 14.2
   },
   {
    "nome": "Manutenções — antiga TELECOM (clique direto): pouso legível",
-   "s": 17.3
+   "s": 17.4
   },
   {
    "nome": "ação: Equipamentos",
-   "s": 18.9
+   "s": 19
   },
   {
    "nome": "Jurídico: B3 · 204",
-   "s": 25
+   "s": 25.3
   },
   {
    "nome": "Jurídico: B3 · 203 (face dos fundos)",
-   "s": 28.3
+   "s": 28.5
   },
   {
    "nome": "fim",
-   "s": 30.9
+   "s": 31.1
   }
  ],
  "medidas": [
   {
    "setor": "administrativo",
-   "primeiro_movimento_ms": 109,
-   "controles_ms": 129,
-   "pouso_com_leitura_ms": 3112
+   "primeiro_movimento_ms": 116,
+   "controles_ms": 194,
+   "pouso_com_leitura_ms": 3132
   },
   {
    "setor": "manutencoes",
-   "primeiro_movimento_ms": 72,
-   "controles_ms": 109,
-   "pouso_com_leitura_ms": 3100
+   "primeiro_movimento_ms": 82,
+   "controles_ms": 120,
+   "pouso_com_leitura_ms": 3212
   }
  ],
  "erros": []
