@@ -1,7 +1,9 @@
 // Confere as emendas do modo leve nas chegadas às salas, quadro a quadro:
 //   • 1º quadro de cada arco (chegada-<setor>-de-NN.mp4) × vista NN da órbita (orbita-NN.webp): a mesma pose;
 //   • último quadro do arco × 1º quadro do trecho comum (chegada-<setor>.mp4): emenda sem salto;
-//   • último quadro do trecho comum × repouso (chegada-<setor>-final.webp).
+//   • último quadro do trecho comum × repouso (chegada-<setor>-final.webp);
+//   • ligação sala → sala (chegada-<destino>-de-<origem>.mp4): 1º quadro × repouso da origem, último × repouso do destino;
+//   • fecho na bancada (manutencoes-obras.mp4): 1º quadro × repouso da base da zeladora.
 // Diferença média absoluta (0–255) depois de levar as duas imagens ao mesmo tamanho, e o deslocamento que melhor as
 // alinha (±6 px) — um salto de câmera aparece como deslocamento; ruído de amostragem, como diferença sem deslocamento.
 //   node scripts/dev/conferir-emendas.mjs → saida/emendas/relatorio.json (+ folhas das piores emendas)
@@ -53,6 +55,18 @@ for (const tema of ['claro', 'escuro']) for (const formato of ['paisagem', 'retr
     relatorio.push({ tema, formato, setor, inicio: nn, emenda: 'órbita × 1º quadro do arco', ...(await comparar(orb, a0)) });
     relatorio.push({ tema, formato, setor, inicio: nn, emenda: 'fim do arco × 1º quadro do trecho comum', ...(await comparar(a1, c0)) });
   }
+}
+for (const tema of ['claro', 'escuro']) for (const formato of ['paisagem', 'retrato']) {
+  const dir = join(LEVE, tema, formato), rep = (s) => join(dir, `chegada-${s}-final.webp`);
+  for (const [orig, dest] of [['administrativo', 'manutencoes'], ['manutencoes', 'administrativo']]) {
+    const lig = join(dir, `chegada-${dest}-de-${orig}.mp4`);
+    if (!existsSync(lig)) { relatorio.push({ tema, formato, setor: dest, de: orig, falta: 'ligação sala → sala' }); continue; }
+    const l0 = quadro(lig, false, join(tmp, `${tema}-${formato}-${dest}-de-${orig}-0.png`)), l1 = quadro(lig, true, join(tmp, `${tema}-${formato}-${dest}-de-${orig}-1.png`));
+    relatorio.push({ tema, formato, setor: dest, de: orig, emenda: 'repouso da origem × 1º quadro da ligação', ...(await comparar(rep(orig), l0)) });
+    relatorio.push({ tema, formato, setor: dest, de: orig, emenda: 'fim da ligação × repouso do destino', ...(await comparar(l1, rep(dest))) });
+  }
+  const fecho = join(dir, 'manutencoes-obras.mp4');
+  if (existsSync(fecho)) relatorio.push({ tema, formato, setor: 'obras', de: 'manutencoes', emenda: 'repouso da base da zeladora × 1º quadro do fecho', ...(await comparar(rep('manutencoes'), quadro(fecho, false, join(tmp, `${tema}-${formato}-fecho-0.png`)))) });
 }
 writeFileSync(join(SAIDA, 'relatorio.json'), JSON.stringify(relatorio, null, 1));
 const medidos = relatorio.filter((r) => r.emenda);
