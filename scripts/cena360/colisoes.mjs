@@ -5,7 +5,8 @@
 //   • cabeça: nada a menos de 0,50 m acima dos olhos (beirais, marquises, copas);
 //   • corpo: coluna de 0,35 m de raio (alturas 0,3 / 1,0 / 1,6 m) sem nada mais perto em 16 direções;
 //   • passo: o trecho entre um quadro e o seguinte não atravessa geometria (nas três alturas).
-//   node scripts/cena360/colisoes.mjs [tomada...]   → saida/cena360/colisoes.json (e resumo no terminal)
+//   node scripts/cena360/colisoes.mjs [tomada...] [--formato retrato]   → saida/cena360/colisoes.json (paisagem, 16:9:
+//     computador) ou colisoes-retrato.json (retrato, 3:4: o quadro do iPhone em pé — as câmeras do iPhone são outras)
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { abrirEstudio, RAIZ } from './estudio.mjs';
@@ -16,10 +17,13 @@ const SALAS = ['administrativo', 'manutencoes'].flatMap((s) => [`chegada-${s}`, 
 // dentro da outra sala, diante de uma fachada do Jurídico): alta-<destino>-de-<origem>
 const ORIGENS_ALTA = ['explorar', 'orbita-10', 'orbita-35', 'orbita-50', 'administrativo', 'manutencoes', 'juridico-B3-frente', 'juridico-B1-fundos'];
 const ALTA = ['administrativo', 'manutencoes'].flatMap((d) => ORIGENS_ALTA.filter((o) => o !== d).map((o) => `alta-${d}-de-${o}`));
-const tomadas = process.argv.slice(2).length ? process.argv.slice(2) : ['percurso', 'explorar', ...SALAS, 'fecho-bancada', ...ALTA];
+const argv = process.argv.slice(2), iF = argv.indexOf('--formato');
+const FORMATO = iF >= 0 ? argv[iF + 1] : 'paisagem', ASPECTO = FORMATO === 'retrato' ? 3 / 4 : 16 / 9;
+const nomes = argv.filter((a, i) => i !== iF && i !== iF + 1);
+const tomadas = nomes.length ? nomes : ['percurso', 'explorar', ...SALAS, 'fecho-bancada', ...ALTA];
 const e = await abrirEstudio({ largura: 320, altura: 180 });
 await e.chamar('carregar', 'claro', 'condominio');
-const resultado = await e.pagina.evaluate(async (lista) => {
+const resultado = await e.pagina.evaluate(async ([lista, FORMATO, ASPECTO]) => {
   const THREE = await import('three');
   const T = await import('/app/js/cena/tomadas.mjs');
   // alta-<destino>-de-<origem>: a chegada do 3D em alta (chegadaSalaDesde) a partir da pose final da origem
@@ -53,7 +57,7 @@ const resultado = await e.pagina.evaluate(async (lista) => {
     const N = 300, problemas = [], R = tomada === 'fecho-bancada' ? 0.06 : 0.2;
     let ant = null, minFolga = Infinity, minPiso = Infinity, comp = 0;
     for (let i = 0; i <= N; i++) {
-      const t = i / N, p = pose(tomada, t, 'paisagem', 16 / 9);
+      const t = i / N, p = pose(tomada, t, FORMATO, ASPECTO);
       modelo.antesDoQuadro?.({ tomada, t }, p); cena.updateMatrixWorld(true);
       const c = new THREE.Vector3(...p.pos);
       for (const d of DIRS) { const h = lanca(c, d, 2); if (h) { minFolga = Math.min(minFolga, h.distance); if (h.distance < R) problemas.push({ t: +t.toFixed(3), tipo: 'folga', distancia: +h.distance.toFixed(3), objeto: nome(h.object), ponto: h.point.toArray().map((v) => +v.toFixed(2)) }); } }
@@ -74,7 +78,7 @@ const resultado = await e.pagina.evaluate(async (lista) => {
     const faixa = tomada === 'explorar' ? [1.5, 2.6] : [1.35, 1.85];
     for (let i = 0; i <= N; i++) {
       const t = t0 + (1 - t0) * i / N;
-      const p = pose(tomada, t, 'paisagem', 16 / 9);
+      const p = pose(tomada, t, FORMATO, ASPECTO);
       const olho = new THREE.Vector3(...p.pos);
       // piso
       const baixo = lanca(olho, new THREE.Vector3(0, -1, 0), 10);
@@ -111,10 +115,10 @@ const resultado = await e.pagina.evaluate(async (lista) => {
       folga_minima_cabeca_m: Number.isFinite(minCabeca) ? +minCabeca.toFixed(2) : '> 0,5', problemas };
   }
   return saida;
-}, tomadas);
+}, [tomadas, FORMATO, ASPECTO]);
 await e.fechar();
 mkdirSync(join(RAIZ, 'saida/cena360'), { recursive: true });
-writeFileSync(join(RAIZ, 'saida/cena360/colisoes.json'), JSON.stringify(resultado, null, 1));
+writeFileSync(join(RAIZ, `saida/cena360/colisoes${FORMATO === 'retrato' ? '-retrato' : ''}.json`), JSON.stringify(resultado, null, 1));
 for (const [t, r] of Object.entries(resultado)) {
   if (r.tipo === 'voo') console.log(`${t}: ${r.comprimento_m} m em voo, folga mínima ${r.folga_minima_m} m (exigido ${r.raio_exigido_m}), menor altura sobre o piso ${r.menor_altura_sobre_piso_m} m → ${r.problemas.length} problema(s)`);
   else console.log(`${t}: ${r.comprimento_m} m, olhos a ${r.olhos_ao_piso_m.join('–')} m do piso, folga do corpo ${r.folga_minima_corpo_m} m, cabeça ${r.folga_minima_cabeca_m} → ${r.problemas.length} problema(s)`);

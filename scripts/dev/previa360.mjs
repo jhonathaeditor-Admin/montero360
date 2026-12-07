@@ -244,8 +244,12 @@ function montar() {
   // pré-carga das fontes: os mesmos arquivos, no jsDelivr
   for (const [f, u] of Object.entries(FONTES_CDN)) html = html.replaceAll(`href="fontes/${f}"`, `href="${u}"`);
   if (/fontes\/[a-z-]+\.woff2/.test(html)) throw new Error('prévia: index.html ainda aponta para fontes/ locais');
-  // aviso permanente: prévia com dados fictícios
-  html = html.replace('</body>', '<div style="position:fixed;right:8px;bottom:calc(var(--atalhos-h, 0px) + 8px + env(safe-area-inset-bottom));z-index:30;font:600 11px/1.3 system-ui,sans-serif;padding:3px 8px;border-radius:999px;background:#c2410c;color:#fff;pointer-events:none">Prévia · dados fictícios · nada é gravado</div>\n</body>');
+  // aviso de prévia: o selo "Teste" do cabeçalho passa a dizer "Prévia" (fica sempre à vista, sem cobrir nada) e o aviso
+  // completo aparece na abertura e some depois de 6 s (um selo fixo cobria conteúdo: o número de um cartão, um botão).
+  // --atalhos-h já inclui a área segura de baixo do iPhone.
+  html = html.replace('</head>', '<style>.selo-teste{font-size:0}.selo-teste::before{content:"Prévia";font-size:.6875rem}#aviso-previa{position:fixed;right:8px;bottom:calc(var(--atalhos-h, 0px) + 8px);z-index:30;font:600 11px/1.3 system-ui,sans-serif;padding:3px 8px;border-radius:999px;background:#c2410c;color:#fff;pointer-events:none;animation:aviso-previa-some .4s ease 6s forwards}@keyframes aviso-previa-some{to{opacity:0;visibility:hidden}}</style>\n</head>');
+  html = html.replace('</body>', '<div id="aviso-previa" role="status">Prévia · dados fictícios · nada é gravado</div>\n</body>');
+  if (!html.includes('id="aviso-previa"') || !html.includes('.selo-teste::before')) throw new Error('prévia: aviso não inserido');
   writeFileSync(join(SAIDA, 'v2/index.html'), html);
   // página de entrada: abrir a Central, renders mestres, gravações, antes/depois e câmera C (sem material privado)
   // o artefato aceita até 512 arquivos por versão: na prévia, sem os pôsteres '-inicio.webp' (o app os dispensa quando o

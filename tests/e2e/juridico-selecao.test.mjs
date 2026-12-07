@@ -269,7 +269,7 @@ for (const nivel of ['leve', 'alta']) {
 
     // computador: ponta do lado da ficha (B3-208) e a janela estreitando até virar layout de celular
     pg = await abrirJuridico(COMPUTADOR);
-    if (nivel === 'alta' && !(await ligarAlta(pg))) { await pg.context().close(); return; }
+    if (nivel === 'alta' && !(await ligarAlta(pg))) { t.skip('3D em alta indisponível no computador (a parte do iPhone rodou)'); await pg.context().close(); return; }
     await buscar(pg, 3, '208');
     await conferir(pg, 'B3-208', `${nivel} 1440×900`);
     for (const [w, h] of [[1024, 768], [800, 600], [700, 900], [1440, 900]]) {

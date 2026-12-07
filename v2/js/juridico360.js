@@ -108,6 +108,15 @@ const caixaDe = (pts) => {
   return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
 };
 const suave = (t) => t * t * (3 - 2 * t);
+/** O ponto [x, y] está dentro do polígono [[x, y], …]? (paridade dos cruzamentos de um raio horizontal) */
+const dentroPoligono = ([x, y], pol) => {
+  let dentro = false;
+  for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) {
+    const [xi, yi] = pol[i], [xj, yj] = pol[j];
+    if ((yi > y) !== (yj > y) && x < xi + ((y - yi) * (xj - xi)) / (yj - yi)) dentro = !dentro;
+  }
+  return dentro;
+};
 
 /**
  * Monta a camada do Jurídico no palco. `palco` = objeto de central360.obterPalco(); `ctx` dá acesso ao manifesto e à
@@ -347,15 +356,22 @@ export function montarJuridico(palco, ctx) {
     transformarAlvos();
     if (est.vista === 'chegada-juridico') {
       const aco = acomodacao(img, pose.aspecto), tela = (p) => aco.paraTela(proj(p));
+      const rotulos = [];
       for (const t of dados.torres) {
-        const base = t.piso_terreo - 580.1, cantos = [];
-        for (const [sx, sz] of [[-6.1, -20.4], [6.1, -20.4], [6.1, 20.4], [-6.1, 20.4]]) for (const y of [base, base + 22.9]) cantos.push(naImagem([t.x + sx, y, t.z + sz]));
+        const base = t.piso_terreo - 580.1, cantos = [], telhado = [], volume = [];
+        for (const [sx, sz] of [[-6.1, -20.4], [6.1, -20.4], [6.1, 20.4], [-6.1, 20.4]]) {
+          for (const y of [base, base + 22.9]) { cantos.push(naImagem([t.x + sx, y, t.z + sz])); volume.push(tela([t.x + sx, y, t.z + sz])); }
+          telhado.push(tela([t.x + sx, base + 22.9, t.z + sz]));
+        }
         const pol = alvo(caminho(envoltoria(cantos)), 'alvo bloco', `Bloco ${t.bloco}: ver as unidades`, () => irParaBloco(t.bloco, 'frente'), { focavel: false });
         pol.dataset.teste = `bloco-${t.bloco}`; svg.append(pol);
         const topo = tela([t.x, base + 22.9, t.z]); // centro do telhado: o rótulo fica sobre o próprio bloco
-        camada.append(h('button', { class: 'rotulo-bloco', type: 'button', style: { left: `${topo[0]}px`, top: `${topo[1]}px` }, 'data-teste': `rotulo-bloco-${t.bloco}`,
-          onclick: () => irParaBloco(t.bloco, 'frente') }, `Bloco ${t.bloco}`));
+        const el = h('button', { class: 'rotulo-bloco', type: 'button', style: { left: `${topo[0]}px`, top: `${topo[1]}px` }, 'data-teste': `rotulo-bloco-${t.bloco}`,
+          onclick: () => irParaBloco(t.bloco, 'frente') }, `Bloco ${t.bloco}`);
+        camada.append(el);
+        rotulos.push({ el, topo, telhado, bloco: envoltoria(volume) });
       }
+      acomodarRotulos(rotulos);
     } else {
       // uma região por unidade: só a parte à vista (recortada pelo próprio bloco e pelas coberturas das vagas), todas
       // as faces num caminho só (sem linhas internas); a unidade inteira escondida não tem região (só a busca a acha)
@@ -371,6 +387,73 @@ export function montarJuridico(palco, ctx) {
       }
     }
     if (focado) (svg.querySelector(`[data-unidade="${focado}"][tabindex]`) ?? camada.querySelector(`[data-teste="${focado}"]`))?.focus();
+  }
+  /**
+   * Rótulos dos blocos na vista geral: cada um nasce no centro do telhado do próprio bloco. Se ali ele cobre um
+   * controle do palco (seletor de qualidade, busca, atalhos da chegada), o texto da chegada ou outro rótulo — no celular
+   * os telhados ficam pequenos e próximos —, desliza para o ponto livre mais perto: de preferência ainda no telhado,
+   * senão sobre o bloco, senão ao lado dele; sempre na parte do palco à vista. Quem cabe no próprio telhado se acomoda
+   * primeiro; quem nasce sob um controle, por último, nas sobras. Roda a cada desenho (troca de vista, de quadro, de
+   * tamanho da janela).
+   */
+  function acomodarRotulos(rotulos) {
+    if (!rotulos.length) return;
+    const P = palco.el.getBoundingClientRect();
+    const lim = { x0: 4, y0: Math.max(4, -P.top + 4), x1: P.width - 4, y1: Math.min(P.height, fundoVisivel() - P.top) - 4 };
+    // a barra da busca embaixo (celular em pé): abaixo dela a lista do setor sobe por cima do palco
+    const b = barra.getBoundingClientRect();
+    if (b.height && b.top - P.top >= P.height * 0.5) lim.y1 = Math.min(lim.y1, b.top - P.top - 4);
+    const noPalco = (q, f) => ({ x0: q.left - P.left - f, y0: q.top - P.top - f, x1: q.right - P.left + f, y1: q.bottom - P.top + f });
+    const duros = obstaculos(), moles = [];
+    // a chegada (nome do setor e dado, sobre a cena, abaixo da camada): os atalhos dela são controles; o texto, leitura
+    // que o rótulo evita quando há lugar
+    const chegada = palco.el.parentElement?.querySelector('[data-teste="chegada-setor"]');
+    const cs = chegada && getComputedStyle(chegada);
+    if (cs && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.1) {
+      for (const el of chegada.querySelectorAll('a, button')) { const q = el.getBoundingClientRect(); if (q.width && q.height) duros.push(noPalco(q, 4)); }
+      const faixa = document.createRange(), andar = document.createTreeWalker(chegada, NodeFilter.SHOW_TEXT);
+      for (let n = andar.nextNode(); n; n = andar.nextNode()) {
+        if (!n.textContent.trim() || n.parentElement?.closest('a, button, .oculto-visual')) continue;
+        faixa.selectNodeContents(n);
+        for (const q of faixa.getClientRects()) if (q.width > 1 && q.height > 1) moles.push(noPalco(q, 4));
+      }
+    }
+    const area = (a, o) => Math.max(0, Math.min(a.x1, o.x1) - Math.max(a.x0, o.x0)) * Math.max(0, Math.min(a.y1, o.y1) - Math.max(a.y0, o.y0));
+    const FOLGA = 6; // px entre dois rótulos
+    const ocupados = [];
+    const caixaEm = (r, x, y) => ({ x0: x - r.w / 2, y0: y - r.h / 2, x1: x + r.w / 2, y1: y + r.h / 2 });
+    // custo de um centro: a distância ao centro do telhado, mais o afastamento do bloco; colisões pesam muito mais
+    const custo = (r, x, y, d) => {
+      const k = caixaEm(r, x, y);
+      let c = d + (dentroPoligono([x, y], r.telhado) ? 0 : dentroPoligono([x, y], r.bloco) ? 16 : 48);
+      let bate = 50 * (Math.max(0, lim.x0 - k.x0) + Math.max(0, k.x1 - lim.x1) + Math.max(0, lim.y0 - k.y0) + Math.max(0, k.y1 - lim.y1));
+      for (const o of duros) bate += area(k, o);
+      for (const o of ocupados) bate += area(k, o);
+      if (bate) c += 1e5 + bate;
+      let mole = 0;
+      for (const o of moles) mole += area(k, o);
+      if (mole) c += 200 + mole;
+      return c;
+    };
+    const itens = rotulos.map((r) => ({ ...r, w: r.el.offsetWidth || 76, h: r.el.offsetHeight || 44 }));
+    for (const r of itens) r.preso = duros.some((o) => cruza(caixaEm(r, r.topo[0], r.topo[1]), o)) ? 1 : 0;
+    itens.sort((a, z) => a.preso - z.preso); // estável: na mesma situação, a ordem dos blocos
+    for (const r of itens) {
+      // anéis em volta do centro do telhado (4 px entre anéis, ~8 px entre pontos); para no primeiro anel que não
+      // pode mais melhorar o melhor ponto achado
+      let melhor = { x: r.topo[0], y: r.topo[1], c: custo(r, r.topo[0], r.topo[1], 0) };
+      for (let raio = 4; raio <= 160 && melhor.c > raio; raio += 4) {
+        const n = Math.ceil((2 * Math.PI * raio) / 8);
+        for (let i = 0; i < n; i++) {
+          const a = (2 * Math.PI * i) / n, x = r.topo[0] + raio * Math.cos(a), y = r.topo[1] + raio * Math.sin(a);
+          const c = custo(r, x, y, raio);
+          if (c < melhor.c) melhor = { x, y, c };
+        }
+      }
+      r.el.style.left = `${melhor.x.toFixed(1)}px`; r.el.style.top = `${melhor.y.toFixed(1)}px`;
+      const k = caixaEm(r, melhor.x, melhor.y);
+      ocupados.push({ x0: k.x0 - FOLGA, y0: k.y0 - FOLGA, x1: k.x1 + FOLGA, y1: k.y1 + FOLGA });
+    }
   }
   function alvo(d, classe, nome, acao, { focavel = true } = {}) {
     const p = svgEl('path', { d, class: classe });

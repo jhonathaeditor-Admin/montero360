@@ -94,14 +94,14 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .setor-numero .blocos-juridico { display: flex; gap: 4px; font-size: .6875rem; }
 .setor-numero .blocos-juridico span { padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--texto) 7%, transparent); }
 .setor-numero .barra-obra { display: none; }
-.setor-rotulo { display: block; max-width: 100%; font-size: .6875rem; color: var(--texto2); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.setor-rotulo { display: block; max-width: 100%; font-size: .6875rem; color: var(--texto2); line-height: 1.3; overflow-wrap: break-word; }
 .setor-rotulo b { font-weight: 600; color: var(--texto); }
 /* a informação de decisão do cartão: o valor inteiro, nunca quebrado nem cortado (o texto em volta pode quebrar) */
 .setor-decisao { display: block; max-width: 100%; font-size: .6875rem; color: var(--texto2); line-height: 1.3; }
 .setor-decisao b { font-weight: 650; color: var(--texto); }
 .setor-dado .valor { white-space: nowrap; }
-/* Financeiro e Obras: o rótulo inteiro, sem reticências (quebra em mais linhas se precisar) */
-.setor-rotulo.inteiro { white-space: normal; overflow: visible; text-overflow: clip; }
+/* o rótulo sempre inteiro, sem reticências: quebra em mais linhas se precisar; o que não cabe no cartão do celular
+   já vem encurtado no texto (resumos.js: a parte longa só no computador, inteira na chegada ao setor) */
 .setor-linha .seta { color: var(--texto3); align-self: center; }
 /* pendências sob o nome: desenho pequeno, área tocável de 44 px (o ::after estende o alvo) */
 .setor-pendencias { position: absolute; left: calc(1.1em + 20px); bottom: 5px; z-index: 1; display: flex; gap: 4px; max-width: 44%; overflow: hidden; }
@@ -344,9 +344,8 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
   .setor-dado:not(:has(> .setor-extra)) { column-gap: 0; } /* sem detalhe ao lado, o número usa a largura toda */
   .setor-numero .dado-principal.texto { white-space: normal; font-size: .9375rem; }
   .setor-numero .barra-obra { display: block; width: 100%; }
-  .setor-rotulo { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-size: .8125rem; }
+  .setor-rotulo { font-size: .8125rem; hyphens: auto; }
   .setor-decisao { font-size: .8125rem; margin-top: 2px; }
-  .setor-rotulo.inteiro { display: block; -webkit-line-clamp: none; overflow-wrap: break-word; hyphens: auto; }
   .setor-pendencias { position: static; max-width: none; flex-wrap: wrap; margin-top: 8px; }
   .setor-linha .pendencia { min-height: 26px; font-size: .75rem; }
   .tela-setor.com-palco { --palco-h: min(58vh, 600px); }

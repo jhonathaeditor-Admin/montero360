@@ -141,7 +141,7 @@ h3{font-family:Outfit,Inter,system-ui,sans-serif;font-weight:600;font-size:19px;
 .lista{margin:0;padding-left:1.2em;display:grid;gap:6px;max-width:70ch}
 .nota{color:var(--ink2);font-size:14px;max-width:70ch}
 footer{border-top:1px solid var(--borda);color:var(--ink2);font-size:14px}
-@media(max-width:600px){.topo{min-height:68vh}.btn{flex:1 1 100%;justify-content:center}}
+@media(max-width:600px){.topo{min-height:68vh}.topo::after{background:linear-gradient(to top,rgba(12,14,18,.86),rgba(12,14,18,.62) 55%,rgba(12,14,18,.42))}.btn{flex:1 1 100%;justify-content:center}}
 </style>
 </head>
 <body>
@@ -194,7 +194,7 @@ ${temPercurso ? `<section class="band" id="percurso"><div class="max">
     <figcaption><b>Do portão de pedestres ao portão da piscina</b><span>Olhos a 1,43–1,60 m do piso; colisões testadas (folga mínima do corpo 0,49 m). Os portões estão modelados fechados, por isso o percurso começa do lado de dentro.</span></figcaption></figure></div>
 </div></section>` : ''}
 
-<footer class="band"><div class="max">Montado em ${esc(hoje)} a partir da branch de desenvolvimento. Sem plantas internas, dados de moradores ou históricos reais nesta prévia.${existsSync(join(SAIDA, 'v2/cena/alta/LICENCAS.txt')) ? ' <a href="v2/cena/alta/LICENCAS.txt">Licenças de terceiros</a> (three.js e as bibliotecas de vendor/).' : ''}</div></footer>
+<footer class="band"><div class="max">Montado em ${esc(hoje)} a partir da branch de desenvolvimento. Sem plantas internas, dados de moradores ou históricos reais nesta prévia.${existsSync(join(SAIDA, 'v2/cena/alta/LICENCAS.txt')) ? ' <a href="v2/cena/alta/LICENCAS.txt">Licenças de terceiros</a> (three.js, supabase-js, pdf-lib, JSZip e as fontes Inter e Outfit, carregados do jsDelivr).' : ''}</div></footer>
 </body>
 </html>
 `;

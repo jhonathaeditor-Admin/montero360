@@ -672,7 +672,8 @@ function linhasDoFoco(f, base) {
  * dele o Chromium desenha uma faixa borrada com borda dura —, e a elipse continua centrada no texto: o véu e a máscara
  * recebem centro e raios em px (--leitura-elipse), em vez de ocupar a caixa inteira.
  */
-const FAIXA_RAMPA = 32; // px de degradê acima da primeira linha, na camada em faixa (texto da largura do palco)
+const FAIXA_RAMPA = 20; // px de degradê acima da primeira linha, na camada em faixa (texto da largura do palco)
+const FAIXA_FOLGA = 4; // px entre o fim do degradê e a primeira linha (o véu já está cheio atrás dela)
 function posicionarLeitura() {
   const p = palco, f = p?.foco;
   if (!f || !document.contains(f.titulo)) return;
@@ -693,7 +694,7 @@ function posicionarLeitura() {
   const faixa = f.texto.w > 0.72 * W;
   p.leitura.dataset.forma = faixa ? 'faixa' : 'elipse';
   let L, T, R, B;
-  if (faixa) { L = 0; R = W; T = Math.max(0, Math.round(y0 - FAIXA_RAMPA - 6)); B = H; }
+  if (faixa) { L = 0; R = W; T = Math.max(0, Math.round(y0 - FAIXA_RAMPA - FAIXA_FOLGA)); B = H; }
   else {
     L = Math.max(0, Math.round(cx - rx)); T = Math.max(0, Math.round(cy - ry));
     R = Math.max(L, Math.min(W, Math.round(cx + rx))); B = Math.max(T, Math.min(H, Math.round(cy + ry)));

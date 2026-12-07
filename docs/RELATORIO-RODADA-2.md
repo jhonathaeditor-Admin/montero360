@@ -98,14 +98,17 @@ bancada) fica fora da área do título e dos dados: no computador no terço dire
 faixa de cima, com o texto e as ações embaixo. Isso é feito com deslocamento da lente (como um "shift" de câmera, sem
 inclinar as verticais) que entra aos poucos depois do vão, e um pouco de inclinação do olhar. No iPhone de 390 × 664
 (Safari com as barras) o bloco de texto do Administrativo, com os quatro atalhos em 2 × 2, começa a ~18% da altura do
-palco; a primeira composição deixava a caixa na mesma altura do texto, sob o desfoque. A caixa foi levada a ~9% do
-quadro em pé, acima do texto e à esquerda da escolha Leve/3D, e ali a camada de leitura é uma faixa que começa logo
-acima da primeira linha (§3): a caixa fica nítida.
+palco; a primeira composição deixava a caixa na mesma altura do texto, sob o desfoque. A caixa foi levada para a
+faixa de cima do quadro em pé (~6%, a ~13 px do alto do palco), acima do texto e à esquerda da escolha Leve/3D, e ali a
+camada de leitura é uma faixa cujo degradê (20 px) termina 4 px acima da primeira linha (§3): a caixa inteira fica
+acima da camada, nítida. A conferência final achou a borda de baixo da caixa e a etiqueta "12/2026" ainda dentro do
+degradê da faixa (que era de 32 px e começava 6 px acima do texto); o degradê foi encurtado e a caixa subiu 16 px
+(só a lente desloca: a posição e a direção da câmera não mudam).
 
 Na base da zeladora, a folha da porta (que abre para dentro, com a dobradiça do lado +Z, como na foto) fica encostada
 na mesma parede da bancada, entre a bancada e a porta: de qualquer ponto do lado da porta ela aparece à esquerda da
 bancada — o lado do texto. A primeira versão do pouso (lente grande-angular) punha a veneziana listrada atrás do
-título. O pouso foi refeito com lente mais fechada (40° no computador, 50° no iPhone; ~30 mm equivalente), olho a
+título. O pouso foi refeito com lente mais fechada (40° no computador, ~28 mm equivalentes; 50° no iPhone em pé, ~38 mm), olho a
 1,50–1,60 m do piso e a ~1,2 m da ponta do retalho: a folha e o tripé do refletor ficam fora do quadro, e atrás do
 texto sobram a parede lisa e a base da bancada (computador) ou o piso (iPhone). A escolha saiu de uma busca por
 projeção (folha, tripé e luminária fora da área do texto; assunto no ponto pedido) conferida com quadros renderizados
@@ -131,7 +134,7 @@ constantes (`V_REVELACAO`, `V_PORTA` em `chegadas.mjs`); mudar exige refazer os 
 | De outro setor | parte de onde a câmera está | dissolve curto do quadro do setor para a vista da órbita de onde a pessoa saiu, e segue |
 | Troca rápida de destino | retoma da pose visível e descarta a anterior; toque duplo na mesma sala continua o caminho; de dentro de uma sala para outro lugar, sai antes de ré pela porta | cancela o vídeo em curso e começa a nova chegada; nada do destino anterior acende |
 | De uma sala para a outra | sai de ré pela porta, arco curto por cima, entra na outra (sem passar pela órbita); se ainda não tinha pousado, sai e segue por cima | um clipe próprio por par (Administração ↔ base da zeladora), emendado no repouso da sala de origem |
-| Duração | 2,4–3,2 s (tabela abaixo) | a mesma |
+| Duração | 2,5–3,3 s da pose atual (a mais longa: dos fundos do Bloco 1, no Jurídico, até Manutenções); 3,8 s de uma sala para a outra | 2,4–3,1 s (tabela acima); 3,8 s de uma sala para a outra |
 | Movimento reduzido | pose final imediata | quadro final, sem vídeo |
 
 Jurídico e Obras no Leve (as tomadas começam na vista aérea do ângulo 0) agora **giram até lá passando pelas vistas
@@ -161,8 +164,10 @@ restante em `saida/cena360/colisoes-completo.json`).
 ## 3. Foco de leitura no pouso e Central
 
 - **Quando acende**: só no pouso real (fim da tomada ou do clipe, sinal não interrompido) e com texto sobre a cena,
-  inclusive no fim do Explorar (título da Central); durante a trajetória o render fica nítido. A camada só acende já
-  calibrada (véu, desfoque e polaridade daquele pouso). Interrupção: a conclusão anterior é descartada (nenhum foco ou
+  inclusive no fim do Explorar (título da Central); durante a trajetória o render fica nítido. A camada acende já
+  calibrada (véu, desfoque e polaridade daquele pouso); se a calibragem passar de 0,4 s, acende com o véu no teto do
+  tema (nunca com o valor do pouso anterior), e os valores calibrados entram quando ela termina. Sem o quadro final
+  para medir (não listado ou sem decodificar), fica no teto do tema. Interrupção: a conclusão anterior é descartada (nenhum foco ou
   dado do setor errado). Movimento reduzido: pose final e estado legível imediatos.
 - **Título e dado na desaceleração**: no clique, os atalhos (Documentos, A classificar…; Chamados, Preventivas,
   Equipamentos) já entram e respondem; ordem, nome e dado ficam reservados e entram quando faltam ~0,8 s da trajetória
@@ -186,9 +191,10 @@ restante em `saida/cena360/colisoes-completo.json`).
   de pixels da tela não entra na conta (o desfoque é em px CSS). Máscara elíptica ampla com bordas graduais, recortada
   ao palco (sem recorte retangular no canto do título). Quando o texto ocupa quase toda a largura do palco (iPhone em
   pé), a elipse — alta como o bloco de texto — cobriria o palco inteiro e desfocaria também o destino do olhar; ali a
-  camada é uma faixa da largura do palco que entra em degradê de 32 px logo acima da primeira linha: a faixa de cima,
+  camada é uma faixa da largura do palco cujo degradê de 20 px termina 4 px acima da primeira linha: a faixa de cima,
   onde o pouso põe o assunto, fica nítida, e os lados coincidem com os do palco (sem canto). Entre o pouso e a camada
-  acesa há até 0,4 s de calibragem (ela só acende calibrada), e então os 250 ms de entrada.
+  acesa há até 0,4 s de calibragem (depois disso ela acende com o véu no teto do tema, como acima), e então os 250 ms
+  de entrada.
 - **Véu leve**: da cor de fundo do tema, 0 quando todas as linhas já passam e no máximo **26% (claro) / 28%
   (escuro)**, calibrado pelo quadro final do pouso (Leve) ou pelo próprio render (3D em alta).
 - **Halo junto das letras**: a linha que o véu leve não resolve ganha um contorno da cor do véu **por trás do traço**
@@ -205,8 +211,10 @@ restante em `saida/cena360/colisoes-completo.json`).
   cerca de 30 de 60 pousos, até 0,47 (0,62 somado, Financeiro no iPhone escuro), com manchas escuras atrás de
   "1 DE 5" (Administrativo, escuro, 1024) e "4 DE 5" (Manutenções, escuro, 1440); nesses recortes não há mais mancha.
 - **Ordem do setor ("4 DE 5")**: com o contorno de 3–5 px, as letras pequenas, em maiúsculas espaçadas, viravam blocos
-  escuros no iPhone escuro; ali o contorno do halo fica em 1,5 px e a sombra curta faz o resto (o contraste da linha
-  continua medido e no alvo).
+  escuros no iPhone escuro; o contorno do halo dessa linha passou a ser sempre de 1,5 px, em todos os aparelhos e
+  temas, e a sombra curta faz o resto. A calibragem ainda escolhe para ela um nível do modelo de 3–5 px (o modelo não
+  tem um nível de 1,5 px), então o nível anotado para essa linha não é o desenhado; o contraste dela é medido como
+  desenhado e fica no alvo — é a menor folga da grade (abaixo).
 - **Polaridade**: quando o fundo pede, o texto troca de polaridade (claro sobre véu escuro no tema claro; escuro sobre
   véu claro no escuro). Fica a do tema, a não ser que a invertida resolva mais linhas ou poupe véu, reforço e halo de
   verdade — p. ex. texto claro pequeno sobre a parede clara da Administração e da base da zeladora no tema escuro
@@ -226,7 +234,7 @@ restante em `saida/cena360/colisoes-completo.json`).
   ou quebra em mais linhas); (3) com a câmera parada a camada é composta uma vez e nada é redesenhado a cada quadro: o
   custo é o de um filtro estático, não o de uma animação.
 - **Central**: nos cartões do Financeiro e de Obras (os que o pedido cita), números e valores inteiros sem reticências
-  de 360 a 1440 px; nos demais cartões, uma descrição longa ainda pode terminar em reticências (ex.: o objeto do
+  de 390 a 1440 px; nos demais cartões, uma descrição longa ainda pode terminar em reticências (ex.: o objeto do
   contrato no Administrativo a 1440 px), mas o número principal fica inteiro em todos (cartões estreitos de 760–1000 px com
   número de ordem acima do nome e fonte ajustada; pendências quebram dentro do cartão; forma curta no celular
   estreito); uma informação de decisão por cartão; a faixa "Pede atenção" põe urgentes e vencidos primeiro e conta o
@@ -266,7 +274,7 @@ banco/Storage 19, funções 14, ponta a ponta no navegador 77, migração 5. Ent
 |---|---|
 | `tests/e2e/salas360.test.mjs` (9) | Leve, nas duas salas, a partir de 4 ângulos da órbita: gira só até o início de arco mais próximo e emenda arco + trecho comum; troca de destino no meio do arco sem mostrar nada do destino abandonado; sala → sala pela ligação, sem órbita; toque duplo e volta à Central no meio do caminho; movimento reduzido; ações por perfil antes de a cena parar; atalhos com os vídeos e quadros do modo leve atrasados 6 s; 3D em alta de 4 ângulos (1º quadro a < 2 m da pose de partida, porta abrindo, pouso na sala, saída pela porta, troca no meio do caminho sem atravessar parede); velocidade contínua nas emendas |
 | `tests/e2e/leve-leitura2.test.mjs` (6) | emenda sem furo e quadro final só no pouso; troca no meio do arco congela e dissolve; ligação sala → sala; contraste junto das letras em 4 setores × computador/iPhone × claro/escuro; camada acesa já calibrada; saída suave na troca de setor e na volta à Central |
-| `tests/e2e/leitura.test.mjs` (5) | foco no fim do Explorar e o giro que o retira; dado que chega depois do pouso; cartões da Central de 760 a 1000 px sem reticências e sem nada passando da borda; faixa "Pede atenção" |
+| `tests/e2e/leitura.test.mjs` (5) | foco no fim do Explorar e o giro que o retira; dado que chega depois do pouso; cartões da Central de 760 a 1000 px sem nada passando da borda e, no Financeiro e em Obras, sem reticências; faixa "Pede atenção" |
 | `tests/e2e/juridico-selecao.test.mjs` (8) | Leve e 3D em alta, computador e iPhone: vizinhas, fundos, pontas, 1º pavimento, sem histórico; histórico longo; girar/estreitar com a ficha aberta; pilares na frente da unidade (máscara, uma peça só); tema escuro e movimento reduzido; portaria sem acesso |
 
 **Conferências medidas**
@@ -276,14 +284,17 @@ banco/Storage 19, funções 14, ponta a ponta no navegador 77, migração 5. Ent
   emendas, nenhum salto de câmera** (deslocamento 0 px em todas). Nas 220 das salas — órbita × 1º quadro de cada arco,
   fim do arco × trecho comum, fim do trecho comum × repouso, as duas ligações sala → sala nas duas pontas e o 1º quadro
   do fecho na bancada — a diferença média fica entre 1,6 e 5,1 em 0–255 (ruído de amostragem). Nas outras 52 (último
-  quadro × repouso de todos os demais trechos: Jurídico, Obras, Explorar, Financeiro, fecho), entre 1,8 e 6,9: os seis
-  acima de 6 são os trechos noturnos `juridico-ir-*` da rodada 1 no tema escuro, diferença de brilho/ruído (vídeo com
-  menos passadas × repouso em resolução cheia), sem deslocamento; o app passa do último quadro ao repouso com uma
+  quadro × repouso de todos os demais trechos: Jurídico, Obras, Explorar, Financeiro, fecho), entre 1,8 e 6,9: as cinco
+  acima de 6 são trechos noturnos `juridico-ir-*` da rodada 1 no tema escuro, diferença de brilho/ruído (vídeo com
+  menos passadas × repouso em resolução cheia), sem deslocamento — pela diferença depois de alinhar, a medida que o
+  script usa para marcar "acima do limite", são seis (todas `juridico-ir-*` escuro) e ele as marca; o app passa do último quadro ao repouso com uma
   dissolução de 0,25 s. Esta conferência pegou um salto real depois da troca do pouso em pé da Administração (a
   ligação Administração → Manutenções ainda partia do pouso antigo), refeito.
-- **Renders do modo leve**: completos nos 4 temas/formatos (claro/escuro × paisagem/retrato) — por formato, 60 vistas
-  da órbita, 24 arcos, os 2 trechos comuns, as 2 ligações sala → sala e o fecho na bancada, todos refeitos depois da
-  última mudança de câmera. Os arcos e as ligações não têm mais pôster nem repouso próprios (são quadros que o app já
+- **Renders do modo leve**: completos nos 4 temas/formatos (claro/escuro × paisagem/retrato) — por formato, 24 arcos,
+  os 2 trechos comuns, as 2 ligações sala → sala e o fecho na bancada, todos refeitos depois da última mudança de
+  câmera. As 60 vistas da órbita são da rodada 1 (a câmera da órbita não mudou; a vista 00, de repouso, foi refeita):
+  foram feitas antes dos interiores e dos refinos desta rodada, que não aparecem do alto, e a emenda órbita × 1º
+  quadro de cada arco (renderizado com a cena nova) confere sem salto, com diferença média de 1,6 a 5,1. Os arcos e as ligações não têm mais pôster nem repouso próprios (são quadros que o app já
   tem na tela): 112 arquivos a menos.
 - **Contraste do texto no pouso**: grade de 60 pousos (§3), 0 linha abaixo do alvo; menor folga 1,01× ("3 DE 5",
   Jurídico, iPhone claro).
@@ -325,10 +336,10 @@ vídeos e quadros do modo leve atrasados 6 s: os atalhos aparecem e levam à se�
 ## 6. Aparelhos e emuladores usados
 
 - Chromium do Playwright, sem tela e **sem GPU** (WebGL por software, SwiftShader), em Linux.
-- Computador emulado: 1920 × 1080, 1440 × 900, 1280 × 860 (também com densidade 2), 1024 × 768, 820 e 800 px de
-  largura, e redimensionamentos 1440 → 700 px.
-- iPhone 13 emulado (Playwright, densidade 3): 390 × 664 (Safari com barras) e 390 × 844; rotação para 750 × 342 e
-  844 × 390. As gravações do iPhone saem no tamanho da tela em pontos (390 × 664): sem GPU, o Chromium não grava nos
+- Computador emulado: 1920 × 900, 1440 × 900, 1280 × 900 e 1280 × 860 (também com densidade 2), 1024 × 768, 820 e
+  800 px de largura, e redimensionamentos 1440 → 700 px.
+- iPhone 13 emulado (Playwright, densidade 3; densidade 2 nas comparações antes/depois): 390 × 664 (Safari com
+  barras) e 390 × 844; rotação para 750 × 342 e 844 × 390. As gravações do iPhone saem no tamanho da tela em pontos (390 × 664): sem GPU, o Chromium não grava nos
   pixels do aparelho.
 - Temas claro e escuro; movimento reduzido emulado (`prefers-reduced-motion: reduce`).
 - **Nenhum iPhone físico nem Safari/WebKit** foi testado: os tempos e a fluidez em aparelho real não foram medidos. No
@@ -343,7 +354,7 @@ vídeos e quadros do modo leve atrasados 6 s: os atalhos aparecem e levam à se�
 | Trajetória de ~2 s (Administrativo) | 2,4–3,1 s (§2): mais curta, a passagem pelo corredor fica vertiginosa |
 | Troca rápida de destino no modo leve | o trecho em curso congela e dissolve para a nova chegada (a partir da vista da órbita), sem nada do destino abandonado; não retoma da pose exata do quadro visível, que só o 3D em alta conhece |
 | Sombras de contato sob as coberturas das vagas no plano geral | não mexidas (os refinos ficaram nos planos próximos novos, §1) |
-| Medidas no 3D em alta | foco, contraste e tempos medidos à parte e sem GPU; suavidade das transições não medida |
+| Medidas no 3D em alta | medidos à parte e sem GPU: o aviso de desaceleração (0,7–1,1 s antes do fim) e o contraste em 2 pousos; os tempos da tabela do §5 e a suavidade das transições não foram medidos nele |
 | Aparelho real | nenhum iPhone físico nem Safari (§6) |
 | Gravação do iPhone | 390 × 664 pontos (o Chromium sem GPU não grava nos pixels do aparelho) |
 | Prévia | arcos a cada 60° e bibliotecas pelo jsDelivr (limite de 512 arquivos; "Onde abrir") |

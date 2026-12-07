@@ -70,20 +70,22 @@ export async function resumosSetores() {
   const pendContratos = a.contratos_vencidos
     ? { texto: plural(a.contratos_vencidos, 'contrato vencido', 'contratos vencidos'), href: '#/s/administrativo?aba=contratos', tom: 'verm' }
     : a.contratos_vencendo ? { texto: plural(a.contratos_vencendo, 'contrato vencendo', 'contratos vencendo'), href: '#/s/administrativo?aba=contratos' } : null;
-  // a data vem antes do texto do contrato: se o rótulo encurtar, encurta o nome, nunca o vencimento
+  // a data vem antes do texto do contrato: no cartão o texto encurta (sem o fornecedor; no celular, só a data), nunca o
+  // vencimento; a chegada ao setor mostra o texto inteiro (objeto e fornecedor)
   const vencimento = contrato && (() => {
-    const d = diasEntre(hoje, contrato.vencimento), qual = `: ${contrato.objeto} · ${contrato.fornecedor_nome}`;
+    const d = diasEntre(hoje, contrato.vencimento);
     if (contrato.alerta === 'em_dia') return { principal: dataBR(contrato.vencimento), rotulo: `próximo vencimento · ${contrato.objeto} · ${contrato.fornecedor_nome}` };
-    return d < 0 ? { principal: `há ${plural(-d, 'dia', 'dias')}`, tom: 'verm', rotulo: h('span', {}, 'venceu em ', v(dataBR(contrato.vencimento)), qual) }
-      : d === 0 ? { principal: 'hoje', tom: 'verm', rotulo: h('span', {}, 'vence hoje o contrato', qual) }
-      : { principal: plural(d, 'dia', 'dias'), rotulo: h('span', {}, 'até vencer em ', v(dataBR(contrato.vencimento)), qual) };
+    const inicio = () => (d < 0 ? ['venceu em ', v(dataBR(contrato.vencimento))] : d === 0 ? ['vence hoje o contrato'] : ['até vencer em ', v(dataBR(contrato.vencimento))]);
+    return { principal: d < 0 ? `há ${plural(-d, 'dia', 'dias')}` : d === 0 ? 'hoje' : plural(d, 'dia', 'dias'), tom: d <= 0 ? 'verm' : null,
+      rotulo: h('span', {}, inicio(), `: ${contrato.objeto} · ${contrato.fornecedor_nome}`),
+      rotuloCartao: h('span', {}, inicio(), h('span', { class: 'so-largo' }, `: ${contrato.objeto}`)) };
   })();
   if (contrato && contrato.alerta !== 'em_dia') {
-    adm = vencimento;
+    adm = { principal: vencimento.principal, tom: vencimento.tom, rotulo: vencimento.rotuloCartao };
   } else if (fila) {
     adm = { principal: String(fila), rotulo: fila === 1 ? 'documento a classificar' : 'documentos a classificar', rotuloInteiro: true };
   } else if (contrato) {
-    adm = { principal: dataBR(contrato.vencimento), rotulo: `próximo vencimento · ${contrato.objeto}`, rotuloInteiro: true };
+    adm = { principal: dataBR(contrato.vencimento), rotulo: h('span', {}, 'próximo vencimento', h('span', { class: 'so-largo' }, ` · ${contrato.objeto}`)), rotuloInteiro: true };
   } else if (contratoR.status === 'rejected') {
     adm = { principal: indisponivel('Vencimentos indisponíveis agora') };
   } else {
@@ -91,26 +93,32 @@ export async function resumosSetores() {
   }
   const administrativo = cartao('administrativo', 'Administrativo', { ...adm,
     pendencias: [pendContratos, adm.principal === String(fila) ? null : pendFila],
-    // a chegada ao Administrativo mostra o próximo vencimento sempre que houver contrato vigente
-    heroi: vencimento && vencimento !== adm ? { ...vencimento } : null });
+    // a chegada ao Administrativo mostra o próximo vencimento, com o texto inteiro, sempre que houver contrato vigente
+    heroi: vencimento ? { principal: vencimento.principal, tom: vencimento.tom, rotulo: vencimento.rotulo } : null });
 
   // ---- Manutenções: um chamado urgente, ou a próxima preventiva.
   const urgente = valor(urgenteR)?.[0];
   const linhaPreventiva = prox ? h('span', {}, 'Próxima preventiva ', v(dataBR(prox.data))) : null;
   // só o número fica inteiro (valor sem quebra); o rótulo pode ir para a linha de baixo no cartão estreito (760 px)
   const linhaAbertos = m.abertos ? h('span', {}, v(String(m.abertos)), m.abertos === 1 ? ' chamado aberto' : ' chamados abertos') : h('span', {}, 'Nenhum chamado aberto.');
-  let man;
+  // no cartão do celular o rótulo fica curto (a situação do chamado; "próxima preventiva"); o local, o título e o
+  // equipamento voltam no computador e, inteiros, na chegada ao setor (heroi)
+  let man, heroiMan = null;
   if (urgente) {
-    man = { principal: assuntoChamado(urgente.descricao), texto: true, rotulo: `${localChamado(urgente)} · ${ROTULO_STATUS[urgente.status]}`, decisao: linhaAbertos };
+    const local = localChamado(urgente), situacao = ROTULO_STATUS[urgente.status];
+    man = { principal: assuntoChamado(urgente.descricao), texto: true, rotulo: h('span', {}, h('span', { class: 'so-largo' }, `${local} · `), situacao), decisao: linhaAbertos };
+    heroiMan = { principal: man.principal, texto: true, rotulo: `${local} · ${situacao}` };
   } else if (m.urgentes) {
     man = { principal: String(m.urgentes), tom: 'verm', rotulo: m.urgentes === 1 ? 'chamado urgente' : 'chamados urgentes', decisao: linhaPreventiva };
   } else if (prox) {
+    const qual = `${prox.titulo}${prox.equipamento ? ` · ${prox.equipamento}` : ''}`;
     man = { principal: preventivaAtrasada ? `atrasada desde ${dataBR(prox.data)}` : dataBR(prox.data), tom: preventivaAtrasada ? 'verm' : null,
-      rotulo: `próxima preventiva · ${prox.titulo}${prox.equipamento ? ` · ${prox.equipamento}` : ''}`, decisao: linhaAbertos };
+      rotulo: h('span', {}, 'próxima preventiva', h('span', { class: 'so-largo' }, ` · ${qual}`)), decisao: linhaAbertos };
+    heroiMan = { principal: man.principal, tom: man.tom, rotulo: `próxima preventiva · ${qual}` };
   } else {
     man = { principal: m.abertos ? String(m.abertos) : 'Nenhum chamado aberto', texto: !m.abertos, rotulo: m.abertos ? 'chamados abertos' : 'Nenhuma preventiva agendada.' };
   }
-  const manutencoes = cartao('manutencoes', 'Manutenções', { ...man,
+  const manutencoes = cartao('manutencoes', 'Manutenções', { ...man, heroi: heroiMan,
     pendencias: [m.urgentes ? { texto: plural(m.urgentes, 'urgente', 'urgentes'), href: urgente ? `#/chamado/${urgente.id}` : '#/s/manutencoes?aba=chamados', tom: 'verm' } : null] });
 
   // ---- Jurídico: as ocorrências em aberto, por bloco.

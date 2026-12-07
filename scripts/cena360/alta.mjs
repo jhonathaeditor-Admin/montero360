@@ -150,7 +150,8 @@ Gerado por scripts/cena360/alta.mjs a partir de node_modules (não editar à mã
 O 3D em alta (v2/cena/alta/*.js) embute o código destes pacotes:
 ${doPacote.map((n) => `  ${n} ${lerPacote(n).version} (${lerPacote(n).license})`).join('\n')}
 
-O app (e a prévia) servem também as cópias fixas de vendor/ (scripts/vendor.mjs):
+O app serve também as cópias fixas de vendor/ (scripts/vendor.mjs). A prévia não leva essas cópias: ela carrega as
+bibliotecas e as fontes do jsDelivr, nas mesmas versões, e tem o próprio LICENCAS.txt:
 ${porVendor.map((v) => `  ${v.arquivo} (${v.versao}): ${v.pacotes.join(', ')}`).join('\n')}
 
 Os textos completos vêm a seguir, um por pacote.
