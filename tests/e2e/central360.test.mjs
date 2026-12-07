@@ -413,9 +413,12 @@ test('Atalhos no quadro de chegada: Administrativo e Manutenções levam às se�
   await ir(pg, '#/s/administrativo'); await chegou(pg);
   const acoes = pg.locator('[data-teste="acoes-chegada"] a');
   assert.deepEqual(await acoes.allTextContents(), ['Documentos', 'A classificar', 'Contratos', 'Fornecedores']);
+  // mede depois da entrada dos atalhos (um translate em curso dá 43,99997 px por arredondamento do transform)
+  const semAnimar = (p) => p.evaluate(() => Promise.all((document.querySelector('[data-teste="acoes-chegada"]')?.getAnimations({ subtree: true }) ?? []).map((x) => x.finished.catch(() => {}))));
+  await semAnimar(pg);
   for (const a of await acoes.all()) {
     const q = await a.boundingBox();
-    assert.ok(q.width >= 44 && q.height >= 44, `alvo de toque: ${q.width}×${q.height}`);
+    assert.ok(q.width >= 43.99 && q.height >= 43.99, `alvo de toque: ${q.width}×${q.height}`);
     assert.equal(await a.evaluate((e) => getComputedStyle(e).pointerEvents), 'auto');
   }
   // pelo teclado, com foco visível
@@ -442,7 +445,8 @@ test('Atalhos no quadro de chegada: Administrativo e Manutenções levam às se�
   await ir(z, '#/s/manutencoes'); await chegou(z);
   assert.deepEqual(await z.locator('[data-teste="acoes-chegada"] a').allTextContents(), ['Meus serviços', 'Preventivas', 'Equipamentos']);
   assert.equal(await z.locator('.setores-nav, [data-teste="setor-proximo"], .chegada-ordem').count(), 0, 'sem a navegação entre os cinco setores');
-  for (const a of await z.locator('[data-teste="acoes-chegada"] a').all()) { const q = await a.boundingBox(); assert.ok(q.width >= 44 && q.height >= 44); }
+  await semAnimar(z);
+  for (const a of await z.locator('[data-teste="acoes-chegada"] a').all()) { const q = await a.boundingBox(); assert.ok(q.width >= 43.99 && q.height >= 43.99, `alvo de toque: ${q.width}×${q.height}`); }
   await z.click('[data-teste="acao-preventivas"]');
   await z.waitForURL(/aba=preventivas$/); await pronto(z);
   assert.equal(await z.getAttribute('.aba[aria-current="page"]', 'data-aba'), 'preventivas');
