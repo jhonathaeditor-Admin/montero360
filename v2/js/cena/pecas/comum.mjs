@@ -90,13 +90,16 @@ export function texturaDados(c, { repetir = false } = {}) {
   return t;
 }
 
-/** Fontes do app (Inter, Outfit), carregadas uma vez para os textos impressos nas peças. Falha silenciosa. */
+/**
+ * Fontes do app (Inter, Outfit), carregadas uma vez para os textos impressos nas peças. Falha silenciosa. A prévia sem
+ * servidor aponta os mesmos arquivos para o jsDelivr (globalThis.M360_FONTES: nome do arquivo → URL).
+ */
 export async function carregarFontes() {
   if (typeof document === 'undefined' || !document.fonts || typeof FontFace === 'undefined') return;
   const base = new URL('../../../fontes/', import.meta.url);
   const lista = [['Inter', 'inter-latin-wght-normal.woff2', { weight: '100 900' }], ['Outfit', 'outfit-latin-600-normal.woff2', { weight: '600' }], ['Outfit', 'outfit-latin-700-normal.woff2', { weight: '700' }]];
   const tarefas = lista.map(async ([familia, arq, desc]) => {
-    try { const f = new FontFace(familia, `url(${new URL(arq, base)})`, desc); await f.load(); document.fonts.add(f); } catch { /* sem a fonte: usa a de reserva */ }
+    try { const f = new FontFace(familia, `url(${globalThis.M360_FONTES?.[arq] ?? new URL(arq, base)})`, desc); await f.load(); document.fonts.add(f); } catch { /* sem a fonte: usa a de reserva */ }
   });
   await Promise.race([Promise.all(tarefas), new Promise((ok) => setTimeout(ok, 4000))]);
 }

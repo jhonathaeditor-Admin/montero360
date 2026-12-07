@@ -3,6 +3,9 @@
 //   node scripts/cena360/alta.mjs --sem-tex  só empacota (apaga as texturas: passam a ser geradas no navegador)
 //   node scripts/cena360/alta.mjs --refazer-tex  refaz as texturas mesmo que as atuais sejam deste código
 //   node scripts/cena360/alta.mjs --so-licencas  só reescreve v2/cena/alta/LICENCAS.txt (não empacota)
+//   node scripts/cena360/alta.mjs --cdn <pasta>  só empacota, em <pasta> (a v2/cena/alta da prévia), com o three.js de
+//     fora do pacote: o código importa 'three' e 'three/addons/…' e a página da prévia os mapeia (import map) para o
+//     jsDelivr na mesma versão — a prévia não leva cópia de biblioteca de terceiros. Sem texturas, licenças nem manifesto.
 //
 // 1) esbuild: v2/js/cena/visor3d.js → v2/cena/alta/visor3d.min.js (+ pedaços), ESM, minificado, com divisão em
 //    pedaços: o estúdio dos setores (pecas.mjs) fica num pedaço à parte, baixado só quando uma chegada de estúdio pede.
@@ -37,6 +40,7 @@ const FONTE = join(RAIZ, 'v2/js/cena/visor3d.js');
 const SAIDA = join(RAIZ, 'v2/cena/alta');
 const MANIFESTO = join(RAIZ, 'v2/cena/manifesto.json');
 const DADOS = join(RAIZ, 'v2/cena/dados/condominio.json');
+const cdn = process.argv.includes('--cdn') ? process.argv[process.argv.indexOf('--cdn') + 1] : null;
 const semTex = process.argv.includes('--sem-tex'), refazerTex = process.argv.includes('--refazer-tex'), soLicencas = process.argv.includes('--so-licencas');
 const posix = (p) => p.split(sep).join('/');
 
@@ -192,8 +196,17 @@ async function empacotar() {
     // avisos de licença: os comentários legais das bibliotecas no fim de cada arquivo e, no começo, onde está o texto todo
     legalComments: 'eof', banner: { js: BANNER },
     define: { __ALTA_ID__: JSON.stringify(identidade) },
-    plugins: [virtual, plugin],
+    plugins: cdn ? [virtual, plugin, { name: 'three-de-fora', setup(b) { b.onResolve({ filter: /^three(\/.*)?$/ }, (a) => ({ path: a.path, external: true })); } }] : [virtual, plugin],
+    ...(cdn ? { banner: { js: '/*! Central 360° · 3D em alta (prévia) — three.js 0.187.0 vem do jsDelivr, fora do pacote */' } } : {}),
   });
+  if (cdn) { // prévia: só o pacote, na pasta pedida
+    mkdirSync(cdn, { recursive: true });
+    for (const f of readdirSync(cdn)) if (/\.(m?js|map|txt)$/.test(f)) rmSync(join(cdn, f));
+    for (const f of readdirSync(TMP)) renameSync(join(TMP, f), join(cdn, f));
+    rmSync(TMP, { recursive: true, force: true });
+    console.log(`pacote da prévia (three de fora) em ${cdn}:`, readdirSync(cdn).filter((f) => f.endsWith('.js')).map((f) => `${f} ${(statSync(join(cdn, f)).size / 1024).toFixed(0)} KB`).join(', '));
+    process.exit(0);
+  }
   // Substitui a saída anterior (tex/ fica).
   mkdirSync(SAIDA, { recursive: true });
   for (const f of readdirSync(SAIDA)) if (/\.(m?js|map)$/.test(f)) rmSync(join(SAIDA, f));

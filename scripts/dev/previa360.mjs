@@ -16,6 +16,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { join } from 'node:path';
 import { CONTAS_TESTE } from '../../tests/apoio.mjs';
 import { montarEntrega } from './entrega360.mjs';
+import { execFileSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
@@ -135,11 +136,58 @@ const INTERCEPTADOR = (usuario) => `// Prévia sem servidor: responde às chamad
 })();
 `;
 
+// ---------------------------------------------------------------------------------------------------------------
+// A prévia não leva cópia de biblioteca nem de fonte de terceiros: three.js, supabase-js, pdf-lib, JSZip e as fontes
+// Inter e Outfit vêm do jsDelivr, nas MESMAS versões do projeto (package.json/node_modules). O 3D em alta é empacotado
+// à parte com o three de fora (scripts/cena360/alta.mjs --cdn) e a página mapeia 'three' por import map.
+const versao = (p) => JSON.parse(readFileSync(join(RAIZ, 'node_modules', p, 'package.json'), 'utf8')).version;
+const NPM = 'https://cdn.jsdelivr.net/npm';
+const CDN = {
+  three: `${NPM}/three@${versao('three')}/build/three.module.js`,
+  'three/addons/': `${NPM}/three@${versao('three')}/examples/jsm/`,
+  supabase: `${NPM}/@supabase/supabase-js@${versao('@supabase/supabase-js')}/+esm`,
+  pdf: `${NPM}/pdf-lib@${versao('pdf-lib')}/+esm`,
+  zip: `${NPM}/jszip@${versao('jszip')}/+esm`,
+  inter: `${NPM}/@fontsource-variable/inter@${versao('@fontsource-variable/inter')}/files/`,
+  outfit: `${NPM}/@fontsource/outfit@${versao('@fontsource/outfit')}/files/`,
+};
+const FONTES_CDN = {
+  'inter-latin-wght-normal.woff2': CDN.inter + 'inter-latin-wght-normal.woff2',
+  ...Object.fromEntries([500, 600, 700].map((w) => [`outfit-latin-${w}-normal.woff2`, `${CDN.outfit}outfit-latin-${w}-normal.woff2`])),
+};
+const CABECA_CDN = `<script type="importmap">${JSON.stringify({ imports: { three: CDN.three, 'three/addons/': CDN['three/addons/'] } })}</script>
+<script>window.M360_FONTES = ${JSON.stringify(FONTES_CDN)};</script>`;
+function semCopiasDeTerceiros() {
+  const trocar = (arq, pares) => {
+    let t = readFileSync(arq, 'utf8');
+    for (const [de, para] of pares) { if (!t.includes(de)) throw new Error(`prévia: '${de}' não está em ${arq}`); t = t.replaceAll(de, para); }
+    writeFileSync(arq, t);
+  };
+  trocar(join(SAIDA, 'v2/js/api.js'), [['../../vendor/supabase.js', CDN.supabase]]);
+  trocar(join(SAIDA, 'v2/js/entregas.js'), [['../../vendor/pdf-lib.js', CDN.pdf], ['../../vendor/jszip.js', CDN.zip]]);
+  trocar(join(SAIDA, 'v2/css/app.css'), Object.entries(FONTES_CDN).map(([f, u]) => [`../fontes/${f}`, u]));
+  // nenhum outro arquivo da prévia pode apontar para vendor/ ou fontes/ locais
+  let restos = '';
+  try { restos = execFileSync('grep', ['-rlE', 'vendor/(supabase|jszip|pdf-lib)|fontes/[a-z-]+\\.woff2', join(SAIDA, 'v2/js'), join(SAIDA, 'v2/css')], { encoding: 'utf8' }).trim(); } catch (e) { if (e.status !== 1) throw e; } // 1 = nada achado
+  if (restos) throw new Error(`prévia: ainda há referência a cópia local de terceiros em ${restos}`);
+  // 3D em alta sem o three dentro; a lista de bibliotecas (texto nosso) substitui os avisos de licença das cópias
+  execFileSync('node', [join(RAIZ, 'scripts/cena360/alta.mjs'), '--cdn', join(SAIDA, 'v2/cena/alta')], { stdio: 'inherit' });
+  writeFileSync(join(SAIDA, 'v2/cena/alta/LICENCAS.txt'), `Prévia da Central 360° — bibliotecas e fontes de terceiros
+
+A prévia não leva cópia destas bibliotecas nem das fontes: o navegador as baixa do jsDelivr (cdn.jsdelivr.net), nas
+mesmas versões usadas no projeto. Licença de cada uma no próprio pacote, no endereço indicado.
+
+${[['three.js', 'three', 'MIT'], ['supabase-js', '@supabase/supabase-js', 'MIT'], ['pdf-lib', 'pdf-lib', 'MIT'], ['JSZip', 'jszip', 'MIT ou GPLv3 (à escolha)'],
+  ['Inter (fonte variável)', '@fontsource-variable/inter', 'SIL Open Font License 1.1'], ['Outfit (fonte)', '@fontsource/outfit', 'SIL Open Font License 1.1']]
+  .map(([n, p, l]) => `- ${n} ${versao(p)} — ${l} — ${NPM}/${p}@${versao(p)}/`).join('\n')}
+`);
+}
+
 function montar() {
   const g = JSON.parse(readFileSync(GRAVACAO, 'utf8'));
   rmSync(SAIDA, { recursive: true, force: true });
   mkdirSync(SAIDA, { recursive: true });
-  for (const d of ['css', 'js', 'fontes', 'icones', 'arte', 'cena']) if (existsSync(join(RAIZ, 'v2', d))) cpSync(join(RAIZ, 'v2', d), join(SAIDA, 'v2', d), { recursive: true });
+  for (const d of ['css', 'js', 'icones', 'arte', 'cena']) if (existsSync(join(RAIZ, 'v2', d))) cpSync(join(RAIZ, 'v2', d), join(SAIDA, 'v2', d), { recursive: true });
   // nada de arquivos de teste/perfil do 3D na prévia
   rmSync(join(SAIDA, 'v2/cena/alta/_perfil.js'), { force: true });
   // só WebP na arte antiga (o visualizador de artefatos não revisa AVIF para compartilhar fora da organização)
@@ -168,8 +216,7 @@ function montar() {
     rmSync(TEX, { recursive: true, force: true });
   }
   cpSync(join(RAIZ, 'v2/manifest.webmanifest'), join(SAIDA, 'v2/manifest.webmanifest'));
-  mkdirSync(join(SAIDA, 'vendor'), { recursive: true });
-  for (const f of ['supabase.js', 'jszip.js', 'pdf-lib.js']) cpSync(join(RAIZ, 'vendor', f), join(SAIDA, 'vendor', f));
+  semCopiasDeTerceiros();
   writeFileSync(join(SAIDA, 'v2/config.js'), `export const SUPABASE_URL = ${JSON.stringify(HOST_PREVIA)};\nexport const SUPABASE_ANON_KEY = 'previa';\nexport const AMBIENTE = 'teste';\n`);
   writeFileSync(join(SAIDA, 'v2/previa.js'), INTERCEPTADOR(g.usuario));
   // URLs assinadas do armazenamento local: o token (JWT do banco local) vira 'previa' nas chaves e nos corpos
@@ -177,12 +224,20 @@ function montar() {
   const respostas = Object.fromEntries(Object.entries(g.respostas).map(([k, r]) => [semToken(k), r.b64 ? r : { ...r, corpo: semToken(r.corpo) }]));
   writeFileSync(join(SAIDA, 'v2/previa-dados.json'), JSON.stringify({ respostas }));
   let html = readFileSync(join(RAIZ, 'v2/index.html'), 'utf8');
-  html = html.replace('<link rel="stylesheet" href="css/app.css">', '<script src="previa.js"></script>\n<link rel="stylesheet" href="css/app.css">');
+  html = html.replace('<link rel="stylesheet" href="css/app.css">', `${CABECA_CDN}\n<script src="previa.js"></script>\n<link rel="stylesheet" href="css/app.css">`);
+  // pré-carga das fontes: os mesmos arquivos, no jsDelivr
+  for (const [f, u] of Object.entries(FONTES_CDN)) html = html.replaceAll(`href="fontes/${f}"`, `href="${u}"`);
+  if (/fontes\/[a-z-]+\.woff2/.test(html)) throw new Error('prévia: index.html ainda aponta para fontes/ locais');
   // aviso permanente: prévia com dados fictícios
   html = html.replace('</body>', '<div style="position:fixed;right:8px;bottom:calc(var(--atalhos-h, 0px) + 8px + env(safe-area-inset-bottom));z-index:30;font:600 11px/1.3 system-ui,sans-serif;padding:3px 8px;border-radius:999px;background:#c2410c;color:#fff;pointer-events:none">Prévia · dados fictícios · nada é gravado</div>\n</body>');
   writeFileSync(join(SAIDA, 'v2/index.html'), html);
   // página de entrada: abrir a Central, renders mestres, gravações, antes/depois e câmera C (sem material privado)
   return montarEntrega(SAIDA).then((r) => {
+    // a página de entrada também usa as fontes do app: os mesmos arquivos, no jsDelivr
+    let ent = readFileSync(join(SAIDA, 'index.html'), 'utf8');
+    for (const [f, u] of Object.entries(FONTES_CDN)) ent = ent.replaceAll(`v2/fontes/${f}`, u);
+    if (/fontes\/[a-z-]+\.woff2/.test(ent)) throw new Error('prévia: a página de entrada ainda aponta para fontes/ locais');
+    writeFileSync(join(SAIDA, 'index.html'), ent);
     // o visualizador de artefatos aceita até 512 arquivos: avisa (não corta nada) quando a prévia passa disso
     const contar = (d) => readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? contar(join(d, e.name)) : 1), 0);
     const n = contar(SAIDA);
