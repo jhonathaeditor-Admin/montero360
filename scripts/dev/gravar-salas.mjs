@@ -23,7 +23,9 @@ const computador = args.includes('--computador'), alta = args.includes('--alta')
 mkdirSync(SAIDA, { recursive: true });
 
 const aparelho = computador ? { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } : { ...devices['iPhone 13'] };
-const tam = computador ? { width: 1440, height: 900 } : { width: 390 * 2, height: 664 * 2 };
+// a gravação do Playwright (e a transmissão de tela do Chromium sem tela) sai em pixels CSS e não amplia: no iPhone o
+// vídeo fica no tamanho da tela em pontos (390 × 664), nítido 1:1 — pedir 780 × 1328 só punha a página num canto
+const tam = computador ? { width: 1440, height: 900 } : { width: 390, height: 664 };
 const navegador = await chromium.launch();
 const ctx = await navegador.newContext({ ...aparelho, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', recordVideo: { dir: SAIDA, size: tam } });
 await ctx.addInitScript(([t, q]) => {
