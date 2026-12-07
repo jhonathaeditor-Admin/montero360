@@ -4,7 +4,8 @@ Gerado por scripts/cena360/alta.mjs a partir de node_modules (não editar à mã
 O 3D em alta (v2/cena/alta/*.js) embute o código destes pacotes:
   three 0.187.0 (MIT)
 
-O app (e a prévia) servem também as cópias fixas de vendor/ (scripts/vendor.mjs):
+O app serve também as cópias fixas de vendor/ (scripts/vendor.mjs). A prévia não leva essas cópias: ela carrega as
+bibliotecas e as fontes do jsDelivr, nas mesmas versões, e tem o próprio LICENCAS.txt:
   vendor/supabase.js (@supabase/supabase-js 2.120.0): @supabase/auth-js, @supabase/functions-js, @supabase/phoenix, @supabase/postgrest-js, @supabase/realtime-js, @supabase/storage-js, @supabase/supabase-js, iceberg-js, tslib
   vendor/jszip.js (jszip 3.10.2): core-util-is, immediate, inherits, isarray, jszip, lie, pako, process-nextick-args, readable-stream, safe-buffer, setimmediate, string_decoder, util-deprecate
   vendor/pdf-lib.js (pdf-lib 1.17.1): @pdf-lib/standard-fonts, @pdf-lib/upng, pako, pdf-lib, tslib

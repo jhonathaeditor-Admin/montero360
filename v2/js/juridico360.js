@@ -366,7 +366,8 @@ export function montarJuridico(palco, ctx) {
         const pol = alvo(caminho(envoltoria(cantos)), 'alvo bloco', `Bloco ${t.bloco}: ver as unidades`, () => irParaBloco(t.bloco, 'frente'), { focavel: false });
         pol.dataset.teste = `bloco-${t.bloco}`; svg.append(pol);
         const topo = tela([t.x, base + 22.9, t.z]); // centro do telhado: o rótulo fica sobre o próprio bloco
-        const el = h('button', { class: 'rotulo-bloco', type: 'button', style: { left: `${topo[0]}px`, top: `${topo[1]}px` }, 'data-teste': `rotulo-bloco-${t.bloco}`,
+        // numa linha só: perto da borda direita a largura que sobra (left + translate −50%) quebraria "Bloco N" em duas
+        const el = h('button', { class: 'rotulo-bloco', type: 'button', style: { left: `${topo[0]}px`, top: `${topo[1]}px`, whiteSpace: 'nowrap' }, 'data-teste': `rotulo-bloco-${t.bloco}`,
           onclick: () => irParaBloco(t.bloco, 'frente') }, `Bloco ${t.bloco}`);
         camada.append(el);
         rotulos.push({ el, topo, telhado, bloco: envoltoria(volume) });
@@ -399,12 +400,16 @@ export function montarJuridico(palco, ctx) {
   function acomodarRotulos(rotulos) {
     if (!rotulos.length) return;
     const P = palco.el.getBoundingClientRect();
-    const lim = { x0: 4, y0: Math.max(4, -P.top + 4), x1: P.width - 4, y1: Math.min(P.height, fundoVisivel() - P.top) - 4 };
+    // os limites não dependem da rolagem da página: no computador e no celular deitado o palco rola com a página (um
+    // desenho feito com a página rolada espremeria os rótulos na parte à vista — sob o cabeçalho — e eles ficariam ali
+    // ao voltar ao topo); só no celular em pé o palco fica preso no alto e a barra de atalhos cobre o pé dele
+    const preso = getComputedStyle(palco.el.closest('.palco-lugar') ?? palco.el).position === 'sticky';
+    const lim = { x0: 4, y0: 4, x1: P.width - 4, y1: (preso ? Math.min(P.height, fundoVisivel() - P.top) : P.height) - 4 };
     // a barra da busca embaixo (celular em pé): abaixo dela a lista do setor sobe por cima do palco
     const b = barra.getBoundingClientRect();
     if (b.height && b.top - P.top >= P.height * 0.5) lim.y1 = Math.min(lim.y1, b.top - P.top - 4);
     const noPalco = (q, f) => ({ x0: q.left - P.left - f, y0: q.top - P.top - f, x1: q.right - P.left + f, y1: q.bottom - P.top + f });
-    const duros = obstaculos(), moles = [];
+    const duros = obstaculos().filter((o) => preso || o.x0 !== -1e4), moles = []; // sem a faixa 'fim da janela' (depende da rolagem)
     // a chegada (nome do setor e dado, sobre a cena, abaixo da camada): os atalhos dela são controles; o texto, leitura
     // que o rótulo evita quando há lugar
     const chegada = palco.el.parentElement?.querySelector('[data-teste="chegada-setor"]');
@@ -425,7 +430,10 @@ export function montarJuridico(palco, ctx) {
     // custo de um centro: a distância ao centro do telhado, mais o afastamento do bloco; colisões pesam muito mais
     const custo = (r, x, y, d) => {
       const k = caixaEm(r, x, y);
-      let c = d + (dentroPoligono([x, y], r.telhado) ? 0 : dentroPoligono([x, y], r.bloco) ? 16 : 48);
+      const noBloco = dentroPoligono([x, y], r.bloco);
+      let c = d + (dentroPoligono([x, y], r.telhado) ? 0 : noBloco ? 16 : 48);
+      // fora do próprio bloco e sobre outro: o toque levaria a um bloco e o rótulo diria outro
+      if (!noBloco && itens.some((o) => o !== r && dentroPoligono([x, y], o.bloco))) c += 120;
       let bate = 50 * (Math.max(0, lim.x0 - k.x0) + Math.max(0, k.x1 - lim.x1) + Math.max(0, lim.y0 - k.y0) + Math.max(0, k.y1 - lim.y1));
       for (const o of duros) bate += area(k, o);
       for (const o of ocupados) bate += area(k, o);

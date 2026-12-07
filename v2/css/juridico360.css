@@ -118,6 +118,8 @@
    seletor de qualidade (nada embaixo, onde ficam os atalhos); a ficha vira painel lateral, como no computador */
 @media (max-width: 759px) and (orientation: landscape) and (max-height: 500px) {
   .juridico-barra { top: 10px; bottom: auto; right: auto; flex-wrap: nowrap; }
+  /* com a busca no alto, a linha "3 DE 5" da chegada ficava sob ela (750 × 342): deitado, a chegada começa no nome */
+  .heroi-setor[data-setor="juridico"] .chegada-ordem { display: none; }
   .juridico-navegar .longo { display: none; }
   .juridico-navegar .curto { display: inline; }
   .ficha-unidade { left: auto; right: 10px; top: calc(var(--topo-h, 57px) + 72px); bottom: calc(var(--atalhos-h, 0px) + 8px); height: auto; max-height: none;
