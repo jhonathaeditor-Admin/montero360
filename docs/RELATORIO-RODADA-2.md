@@ -321,8 +321,8 @@ banco/Storage 19, funções 14, ponta a ponta no navegador 77, migração 5. Ent
 
 | | Primeiro movimento | Controles respondendo | Pouso legível (foco aceso) |
 |---|---|---|---|
-| Computador 1440 × 900 — Administrativo / Manutenções | 116 / 82 ms | 194 / 120 ms | 3,1 / 3,2 s |
-| iPhone 13 emulado — Administrativo / Manutenções | 119 / 89 ms | 189 / 116 ms | 2,9 / 3,3 s |
+| Computador 1440 × 900 — Administrativo / Manutenções | 98 / 68 ms | 156 / 76 ms | 3,1 / 3,1 s |
+| iPhone 13 emulado — Administrativo / Manutenções | 82 / 64 ms | 145 / 93 ms | 2,7 / 3,3 s |
 
 - **Verificação independente** (processo; os registros ficaram fora do repositório): cada correção desta rodada passou
   por um segundo agente encarregado de provar que ela não estava resolvida. Ele reprovou — e foi corrigido e
