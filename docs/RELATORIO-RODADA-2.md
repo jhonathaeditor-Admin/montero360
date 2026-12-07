@@ -1,11 +1,30 @@
 # Central 360° — rodada 2: órbitas até as salas, foco de leitura e seleção do Jurídico
 
 Branch `claude/central-360` (revisão de desenvolvimento). **Nada foi publicado em produção** nem contratado. A versão
-anterior fica preservada para comparação: branch `claude/central-360-r1` (commit 5047b63) e a prévia antiga
-(https://claude.ai/artifact/KkZwhcV8RPVRehwf4Z22La), que não foi alterada. Demonstrações com dados fictícios; nenhum
+anterior fica preservada para comparação (abaixo). Demonstrações com dados fictícios; nenhum
 dado real de ocorrência aparece nas gravações, capturas ou na prévia.
 
-<!-- ONDE-ABRIR -->
+## Onde abrir
+
+- **Prévia navegável desta rodada (nova, privada)**: https://claude.ai/artifact/CBH3oz4eqg6M3LwmgdBKJA — página de
+  entrada com "Abrir a Central", os renders mestres, as gravações (computador e iPhone) e os pares antes/depois; o app
+  roda inteiro no navegador com as respostas do banco gravadas (dados fictícios; nada é gravado). Ela começa visível só
+  para o dono; o compartilhamento é decidido por você no menu da página. Ela mostra os interiores da Administração e
+  da base da zeladora (do modelo do síndico e das pranchas): se for compartilhar, prefira só a organização.
+- **Prévia anterior (rodada 1), preservada para comparação**: https://claude.ai/artifact/KkZwhcV8RPVRehwf4Z22La — não
+  foi alterada (ela está compartilhada por link público).
+- **Branch** `claude/central-360` (revisão de desenvolvimento); a versão anterior também está no branch
+  `claude/central-360-r1` (commit 5047b63). Nada foi para produção.
+- **Local**: `supabase start`, `npm run mes-ficticio`, `npm run dev` → http://127.0.0.1:8360/v2/ (conta de teste do síndico).
+- **No repositório**: gravações e pares antes/depois em `docs/entrega/` (as mesmas da prévia).
+
+Diferenças da prévia em relação ao app local, por limite do visualizador (no máximo 512 arquivos por versão): no modo
+leve, os arcos até as salas existem a cada 60° da volta (o app gira até o início mais próximo; no app completo, a cada
+30°) e os trechos não têm pôster próprio (o vídeo começa sobre o quadro que já está na tela). three.js, supabase-js,
+pdf-lib, JSZip e as fontes Inter/Outfit vêm do jsDelivr nas mesmas versões do projeto — a prévia não leva cópia de
+biblioteca de terceiros. Isso foi testado aqui servindo esses endereços a partir dos mesmos arquivos, porque este
+ambiente não alcança o jsDelivr: confira na primeira abertura. O 3D em alta da prévia gera as texturas no navegador
+(a primeira carga demora mais).
 
 ## 1. As duas salas (pesquisa)
 
