@@ -5,6 +5,8 @@
 //   • dado do setor que chega depois do pouso: o véu é recalibrado e o texto final fica legível, com o reforço local
 //     pequeno (≤ 0,12 a mais, uma elipse só) e o véu somado ≤ 0,40;
 //   • cartões da Central entre 760 e 1000 px: número principal e período inteiros, sem reticências;
+//   • os cinco cartões em 360, 390, 760–1000 e 1440 px, nos dois temas: resumo inteiro (sem reticências, dentro do
+//     cartão, sem passar por baixo da pendência) e título/subtítulo da Central legíveis em repouso;
 //   • faixa "Pede atenção": precedência do urgente e o "+N" contado por largura, que abre o resto.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -220,6 +222,88 @@ test('Cartões da Central entre 760 e 1000 px: número principal e período do F
   }
   assert.deepEqual(pg.erros, []);
   await pg.context().close();
+});
+
+test('Cartões da Central em 360, 390, 760–1000 e 1440 px: os cinco resumos inteiros, sem reticências e sem cobrir a pílula; subtítulo legível', async () => {
+  // textos longos FICTÍCIOS em todos os cartões: contrato vencendo (objeto e fornecedor longos), chamado urgente com um
+  // local longo, obra acima do aprovado, várias pendências
+  const vence = new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10);
+  const simular = async (pg) => {
+    await pg.route(/rpc\/m360_resumo_central/, async (r) => {
+      const resp = await r.fetch(), j = await resp.json();
+      j.financeiro = { ...j.financeiro, total_pago_centavos: 12345678, periodo_rotulo: '01/12/2026 a hoje', notas_pendentes: 3, revisoes_abertas: 2 };
+      j.administrativo = { ...j.administrativo, contratos_vencidos: 0, contratos_vencendo: 2, documentos_a_classificar: 7 };
+      j.manutencoes = { ...j.manutencoes, abertos: 12, urgentes: 2 };
+      j.juridico = { ...j.juridico, ocorrencias_abertas: 14, notificacoes_acompanhar: 3 };
+      j.obras = { lista: [{ id: '00000000-0000-0000-0000-000000000001', titulo: 'Impermeabilização da cobertura (fictícia)', aprovado_centavos: 87654321, pago_centavos: 98765432, saldo_centavos: -11111111 }], em_andamento: 1 };
+      await r.fulfill({ response: resp, json: j });
+    });
+    await pg.route(/rest\/v1\/m360_v_contratos\?/, (r) => r.fulfill({ json: [{ objeto: 'Manutenção preventiva e corretiva dos elevadores dos quatro blocos (fictício)',
+      fornecedor_nome: 'Elevadores Fictícios Assistência Técnica Ltda', vencimento: vence, alerta: 'vencendo' }] }));
+    await pg.route(/rest\/v1\/m360_chamados\?.*prioridade=eq\.urgente/, (r) => r.fulfill({ json: [{ id: '00000000-0000-0000-0000-000000000002',
+      descricao: 'Portão de veículos não fecha (fictício). Morador avisou.', local_tipo: 'area_comum', area: 'Acesso da garagem do subsolo, junto à rampa (fictício)',
+      bloco: null, apto: null, status: 'aguardando_fornecedor', atualizado_em: new Date().toISOString() }] }));
+  };
+  const LARGURAS = [
+    ['360 px', { viewport: { width: 360, height: 740 }, screen: { width: 360, height: 740 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }, true],
+    ['390 px (iPhone)', IPHONE, true],
+    ['760 px', { viewport: { width: 760, height: 1000 } }, false],
+    ['1000 px', { viewport: { width: 1000, height: 1000 } }, false],
+    ['1440 px', D1440, true],
+  ];
+  for (const [largura, aparelho, medirContraste] of LARGURAS) {
+    const pg = await entrarNoApp('sindico', aparelho, { tema: 'claro' });
+    await simular(pg);
+    for (const tema of ['claro', 'escuro']) {
+      await pg.evaluate((t) => localStorage.setItem('m360.tema', t), tema);
+      await pg.reload(); await pronto(pg);
+      await pg.waitForSelector('[data-teste="cartao-administrativo"] .setor-rotulo');
+      const onde = `${largura}, tema ${tema}`;
+      const problemas = await pg.evaluate(() => {
+        const out = [];
+        const cruza = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+        const linhas = (e) => { const rr = document.createRange(); rr.selectNodeContents(e); return new Set([...rr.getClientRects()].filter((q) => q.width).map((q) => Math.round(q.top))).size; };
+        for (const card of document.querySelectorAll('.setor-linha')) {
+          const st = card.dataset.setor, cr = card.getBoundingClientRect(), dir = cr.right - parseFloat(getComputedStyle(card).borderRightWidth) + 0.5;
+          const pilulas = [...card.querySelectorAll('.pendencia')].filter((p) => p.getClientRects().length).map((p) => p.getBoundingClientRect());
+          // cada linha de texto do cartão: dentro dele, sem "…" e sem passar por baixo de uma pendência
+          const w = document.createTreeWalker(card.querySelector('.setor-link'), NodeFilter.SHOW_TEXT);
+          for (let n; (n = w.nextNode());) {
+            const t = n.textContent.trim();
+            if (!t || !n.parentElement.getClientRects().length) continue;
+            if (t.includes('…')) out.push(`${st}: "${t}" com reticências no texto`);
+            const rr = document.createRange(); rr.selectNodeContents(n);
+            for (const q of rr.getClientRects()) {
+              if (!q.width) continue;
+              if (q.right > dir || q.left < cr.left - 0.5 || q.bottom > cr.bottom + 0.5) out.push(`${st}: "${t}" passa da borda do cartão`);
+              if (pilulas.some((p) => cruza(q, p))) out.push(`${st}: "${t}" cobre a pendência`);
+            }
+          }
+          for (const p of pilulas) if (p.right > dir || p.bottom > cr.bottom + 0.5) out.push(`${st}: pendência passa da borda do cartão`);
+          // nada cortado: nem reticências (uma linha ou várias), nem conteúdo escondido pelo próprio elemento
+          for (const e of card.querySelectorAll('.setor-link *')) {
+            if (!e.getClientRects().length) continue;
+            const s = getComputedStyle(e);
+            if ((s.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1) || (s.webkitLineClamp !== 'none' && e.scrollHeight > e.clientHeight + 1)) out.push(`${st}: reticências em .${e.className}`);
+            else if (s.overflow !== 'visible' && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)) out.push(`${st}: .${e.className} cortado`);
+          }
+          // o número principal inteiro, numa linha
+          const principal = card.querySelector('.dado-principal:not(.texto)');
+          if (principal && linhas(principal) !== 1) out.push(`${st}: "${principal.textContent}" em ${linhas(principal)} linhas`);
+        }
+        return out;
+      });
+      assert.deepEqual(problemas, [], `${onde}: cartões`);
+      if (medirContraste) {
+        // título e subtítulo da Central em repouso, sobre o quadro da cena
+        await pg.waitForFunction(() => { const i = document.querySelector('.vista-quadro:not(.sobre)'); return i?.complete && i.naturalWidth > 0; }, null, { timeout: 15000 });
+        await pg.waitForTimeout(500);
+        for (const c of await contrastes(pg, '.central-titulo', '.central-titulo')) assert.ok(c.p05 >= c.alvo, `${onde}: "${c.texto}" ${c.p05} (alvo ${c.alvo})`);
+      }
+    }
+    assert.deepEqual(pg.erros, []);
+    await pg.context().close();
+  }
 });
 
 test('Faixa "Pede atenção": urgentes primeiro; o "+N" é contado por largura e abre o resto (nada some no celular)', async () => {

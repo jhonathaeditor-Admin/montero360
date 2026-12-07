@@ -68,10 +68,16 @@ body:not(.com-atalhos) { --atalhos-h: 0px; }
 .central-titulo h1 { font-size: 1.5rem; line-height: 1.1; }
 .central-titulo .sobre { font-size: .8125rem; color: var(--texto); margin-top: 2px; }
 .central-titulo .operacoes-rotulo { display: none; font-size: .8125rem; color: var(--texto); }
-/* as linhas de apoio (13 px) ficam sobre a cena, abaixo do degradê do topo: a cor do texto principal e, em repouso, um
-   halo suave da cor do fundo junto das letras (o mesmo desenho do halo das chegadas, sem o contorno), legível sobre o
-   render claro ou misto. Com o foco de leitura aceso, vale o halo calibrado dele. */
-.central-titulo:not([data-leitura]) :is(.sobre, .operacoes-rotulo) { transition: color .25s ease, text-shadow .25s ease;
+/* as linhas de apoio (13 px) ficam sobre a cena, abaixo do degradê do topo: a cor do texto principal e, em repouso, o
+   mesmo recurso das chegadas em versão leve — um véu elíptico da cor do fundo, que se dissolve antes da borda (sem
+   forma visível), e um halo suave junto das letras (sem o contorno) —, legíveis sobre o render claro, misto ou escuro
+   em qualquer ângulo do giro. Com o foco de leitura aceso (data-leitura), o véu sai e vale o halo calibrado dele. */
+.central-titulo :is(.sobre, .operacoes-rotulo) { position: relative; width: fit-content; transition: color .25s ease, text-shadow .25s ease; } /* o véu centrado no texto */
+.central-titulo :is(.sobre, .operacoes-rotulo)::before { content: ''; position: absolute; inset: -10px -32px; z-index: -1; pointer-events: none; transition: opacity .25s ease;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--fundo) 45%, transparent) 0, color-mix(in srgb, var(--fundo) 45%, transparent) 55%,
+    color-mix(in srgb, var(--fundo) 20%, transparent) 80%, transparent 100%); }
+.central-titulo[data-leitura] :is(.sobre, .operacoes-rotulo)::before { opacity: 0; }
+.central-titulo:not([data-leitura]) :is(.sobre, .operacoes-rotulo) {
   text-shadow: 0 0 2px color-mix(in srgb, var(--fundo) 90%, transparent), 0 0 4px color-mix(in srgb, var(--fundo) 90%, transparent), 0 0 7px color-mix(in srgb, var(--fundo) 50%, transparent); }
 .central360:has(.palco.operacoes) .central-titulo .operacoes-rotulo { display: block; }
 
