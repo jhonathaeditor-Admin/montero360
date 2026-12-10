@@ -62,13 +62,21 @@ export function montarGaragens(dados, relevo, m) {
 
   // --- cobertura por fileira ---
   const lote = dados.lote.poligono;
+  // Fileiras vizinhas na mesma linha que o ensaio de drone mostra sob UMA cobertura contínua (DRN: F03 a F14, vista de
+  // cima e o acesso da garagem): a telha corre de ponta a ponta, sem os vãos de 1–2,4 m entre as fileiras da planta.
+  // As vagas e a pintura continuam por fileira; só a cobertura (pilares, vigas, terças, telha) é uma peça só.
+  const grupos = (dados.drone?.cobertura_vagas?.continuas ?? []).map((g) => dados.fileiras.filter((f) => g.includes(f.id))).filter((fs) => fs.length > 1);
+  const membro = new Set(grupos.flat().map((f) => f.id));
+  const fileirasCob = [...dados.fileiras.filter((f) => !membro.has(f.id)), ...grupos.map((fs) => ({
+    id: `${fs[0].id}-${fs.at(-1).id}`, orient: fs[0].orient,
+    x0: Math.min(...fs.map((f) => f.x0)), x1: Math.max(...fs.map((f) => f.x1)), z0: Math.min(...fs.map((f) => f.z0)), z1: Math.max(...fs.map((f) => f.z1)) }))];
   const obst = [...dados.torres.map((t) => ret(t.x, t.z, t.lx, t.lz)), ...dados.areas.filter((a) => a.tipo !== 'lazer').map((a) => ret(a.x, a.z, a.lx, a.lz)),
-    ...dados.fileiras.map((f) => [[f.x0, f.z0], [f.x1, f.z0], [f.x1, f.z1], [f.x0, f.z1]])];
+    ...fileirasCob.map((f) => [[f.x0, f.z0], [f.x1, f.z0], [f.x1, f.z1], [f.x0, f.z1]])];
   const pilares = new Map(), vigas = [], tercas = [], telhas = [], rufos = [], ancoras = [];
   const H = cob.altura_livre, beiral = cob.beiral, mod = cob.modulo_pilares;
   const pI = perfilI(0.15, 0.1, 0.012, 0.008);
 
-  for (const f of dados.fileiras) {
+  for (const f of fileirasCob) {
     const ao = f.orient === 'x';
     const fundo = ladoDoFundo(f, obst.filter((o) => !(o[0][0] === f.x0 && o[0][1] === f.z0)), lote);
     // eixo s ao longo da fileira; eixo d na profundidade (0 no fundo → prof na frente)
@@ -139,7 +147,8 @@ export function montarGaragens(dados, relevo, m) {
     grupo, ancoras,
     cobertura: [
       { id: 'vagas', nome: `${dados.vagas.length} vagas (posição e medidas)`, status: 'confirmado', fonte: 'VAG + F01', zona: 'garagens' },
-      { id: 'cobertura-vagas', nome: 'Cobertura das vagas (existência)', status: 'confirmado', fonte: 'SIN', zona: 'garagens' },
+      { id: 'cobertura-vagas', nome: 'Cobertura das vagas (existência)', status: 'confirmado', fonte: dados.drone ? 'SIN + DRN (fileiras e cor confirmadas nas fotos)' : 'SIN', zona: 'garagens' },
+      ...(grupos.length ? [{ id: 'cobertura-vagas-continua', nome: `Cobertura contínua sobre ${grupos.map((fs) => `${fs[0].id}–${fs.at(-1).id}`).join(', ')} (sem os vãos entre as fileiras da planta)`, status: 'confirmado', fonte: 'DRN (vista de cima e acesso da garagem)', zona: 'garagens' }] : []),
       { id: 'cobertura-vagas-detalhe', nome: 'Cobertura: altura, módulo, perfis e telha', status: 'provisorio', fonte: '—', obs: dados.cobertura_vagas.parametros_status, zona: 'garagens' },
     ],
   };

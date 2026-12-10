@@ -24171,7 +24171,19 @@
     "F21",
     "F25"
    ],
-   "status": "posição das fileiras confirmada; cor confirmada; altura e perfil a medir"
+   "status": "posição das fileiras confirmada; cor confirmada; altura e perfil a medir",
+   "continuas": [
+    [
+     "F03",
+     "F04",
+     "F07",
+     "F09",
+     "F10",
+     "F12",
+     "F13",
+     "F14"
+    ]
+   ]
   },
   "cores_modelo": {
    "telha": "#e3e6e5",

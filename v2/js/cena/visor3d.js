@@ -372,6 +372,7 @@ export async function criarVisor(container, o = {}) {
   trocarAmbiente(s.cena, s.luz.ambiente, AJUSTE.reflexo); // biblioteca() guarda os materiais em cache (ambiente do 1º tema que os criou)
   const nomes = new Map(); // objetos que as tomadas escondem (ex.: os outros blocos no Jurídico)
   for (const t of dados.torres) { const ob = s.cena.getObjectByName(t.id); if (ob) nomes.set(t.id, ob); }
+  { const ob = s.cena.getObjectByName('entorno-torres-vizinhas'); if (ob) nomes.set(ob.name, ob); } // Jurídico, fundos a oeste
   const caixasTorres = dados.torres.map((t) => ({ bloco: t.bloco, id: t.id, caixa: nomes.get(t.id) ? new THREE.Box3().setFromObject(nomes.get(t.id)) : null }));
   avancar(Math.max(fProg, coresOk ? 0.3 : 0.6));
   await pTexturas;

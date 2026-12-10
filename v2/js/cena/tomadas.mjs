@@ -14,7 +14,8 @@
 //                     (o mesmo enquadramento relativo do close da viga em obras-revelar t = 0: corte seco)
 //   percurso          t ∈ [0, 1] → câmera C: a pé (1,60 m), do portão de pedestres pela guarita e pelo passeio do muro
 //                     frontal até o portão da piscina (só pisos pavimentados da F01; colisões em scripts/cena360/colisoes.mjs)
-//   juridico-B<n>-<frente|fundos>      repouso: um bloco, uma face (os outros blocos saem de cena: `ocultar`)
+//   juridico-B<n>-<frente|fundos>      repouso: um bloco, uma face (os outros blocos — e, nos fundos a oeste, as torres
+//                                      vizinhas — saem de cena: `ocultar`)
 //   juridico-ir-B<n>-<frente|fundos>   t ∈ [0, 1] → do repouso do Jurídico até essa vista
 // Formatos: 'retrato' (celular; quadro 3:4 na web e 9:16 no mestre vertical) e 'paisagem' (16:9).
 import * as THREE from 'three';
@@ -377,7 +378,10 @@ export function juridicoVista(bloco, face, formato, aspecto) {
   const dir = [-nx * Math.cos(guinada) * Math.cos(el), -Math.sin(el), -Math.sin(guinada) * Math.cos(el)];
   const fov = ret ? 46 : 36;
   const e = enquadrar({ pontos, alvo: [xF, base + 11.4, t.z], dir, fov, aspecto, area });
-  return { fov, ...e, perto: 0.5, longe: 2500, exposicao: 1, vinheta: 0.08, ocultar: DADOS.torres.filter((x) => x.bloco !== bloco).map((x) => x.id),
+  // Câmera do lado de fora do lote a oeste (fundos dos Blocos 1–3): ali ficam as torres do conjunto vizinho (entorno do
+  // ensaio de drone), que tapariam a fachada ou engoliriam a câmera — saem de cena junto com os outros blocos.
+  const vizinhas = e.pos[0] < 0 && DADOS.drone?.entorno?.predios?.some((p) => p.tipo === 'torre') ? ['entorno-torres-vizinhas'] : [];
+  return { fov, ...e, perto: 0.5, longe: 2500, exposicao: 1, vinheta: 0.08, ocultar: [...DADOS.torres.filter((x) => x.bloco !== bloco).map((x) => x.id), ...vizinhas],
     sombra: { centro: v3([t.x, 0, t.z]), raio: 45 } };
 }
 
