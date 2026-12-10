@@ -33,7 +33,9 @@ export const TEMAS = {
   // (lés-sudeste, ~10°), céu cinza-claro quase uniforme: sombras suaves, sem recorte, como nas fotos.
   nublado: {
     sol: { azimute: 112, elevacao: 10, cor: '#f4f1ec', intensidade: 0.25, disco: 0.2 },
-    ceu: { zenite: '#d6dbe0', horizonte: '#e4e7ea', escala: 1.15, solar: 0.08 },
+    // céu encoberto como o CIE padrão: zênite ~3× mais claro que o horizonte (linear) — as paredes recebem ~20% menos
+    // luz que com o céu uniforme e o chão quase o mesmo; conferido com as fachadas nas câmeras casadas (foto/render)
+    ceu: { zenite: '#e4e7ea', horizonte: '#8b8e91', escala: 1.15, solar: 0.08 },
     chao: { retorno: '#7c776f', intensidade: 1.2 },
     fundo: ['#d9dde0', '#cfd4d8'],
     exposicao: 1.2, // calibrada: branco das coberturas, fibrocimento, grama e deck do render × ortofoto (±8%)

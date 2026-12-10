@@ -229,6 +229,34 @@ function pecasDoTipo(tp) {
   return P;
 }
 
+/**
+ * Torres do conjunto vizinho (entorno, DRN): as fotos mostram a mesma tipologia dos nossos blocos (duas alas, núcleo
+ * taupe, telhado de fibrocimento com platibanda). Reaproveita a geometria do primeiro tipo de torre, compartilhada (sem
+ * memória nova), só com o que se vê de longe: paredes, faixas, vidros, lajes e telhado — sem esquadrias, guarda-corpos
+ * nem serralheria. Volume aproximado (posição e giro pela reconstrução); não entra em seleção nem em unidades.
+ */
+const geoVizinha = new WeakMap();
+export function torresVizinhas(dados, relevo, m, lista) {
+  const grupo = new THREE.Group(); grupo.name = 'entorno-torres-vizinhas';
+  const tipo = Object.keys(dados.torre_tipos ?? {})[0];
+  if (!tipo || !lista.length) return grupo;
+  if (!geoVizinha.has(dados)) {
+    const pec = pecasDoTipo(dados.torre_tipos[tipo]);
+    geoVizinha.set(dados, Object.fromEntries(['fachada', 'faixa', 'branco', 'requadro', 'vidro', 'laje', 'telha'].map((k) => [k, pec[k]?.length ? juntar(pec[k]) : null])));
+  }
+  const geo = geoVizinha.get(dados);
+  m.brancoTorre ??= new THREE.MeshStandardMaterial({ color: '#eeede8', roughness: 0.8, envMap: m.fachada.envMap, name: 'brancoTorre' });
+  const matDe = { fachada: m.fachada, faixa: m.faixa, branco: m.brancoTorre, requadro: m.fachada, vidro: m.vidro, laje: m.concreto ?? m.faixa, telha: m.fibrocimento };
+  for (const [i, v] of lista.entries()) {
+    const g = new THREE.Group(); g.name = `vizinha-${i + 1}`; g.matrixAutoUpdate = false;
+    // eixo comprido local = Z; girar θ em Y leva (0, 0, 1) a (sen θ, 0, cos θ) = dir
+    g.matrix.makeRotationY(Math.atan2(v.dir[0], v.dir[1])).setPosition(v.x, v.base, v.z);
+    for (const [k, gg] of Object.entries(geo)) if (gg) g.add(malha(gg, matDe[k], `vizinha-${i + 1}-${k}`, { sombra: k !== 'vidro' }));
+    grupo.add(g);
+  }
+  return grupo;
+}
+
 export function montarTorres(dados, relevo, m) {
   const grupo = new THREE.Group(); grupo.name = 'torres';
   m.guarda ??= new THREE.MeshPhysicalMaterial({ color: '#9fb4b8', roughness: 0.05, metalness: 0, transparent: true, opacity: 0.35, envMap: m.vidro.envMap, envMapIntensity: 1, side: THREE.DoubleSide, depthWrite: false, name: 'guarda' });

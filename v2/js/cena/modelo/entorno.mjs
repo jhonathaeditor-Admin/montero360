@@ -5,6 +5,19 @@
 // Marcado assim no mapa de cobertura. Nada aqui entra nas regiões de toque nem nas colisões das câmeras de perto.
 import * as THREE from 'three';
 import { caixa, juntar, malha, drapear } from './geo.mjs';
+import { desvanecer, materialDesvanecido } from './terreno.mjs';
+import { torresVizinhas } from './torres.mjs';
+
+/** Telhado em duas águas sobre a caixa (cumeeira ao longo do lado comprido), prisma de altura h a partir de y. */
+function duasAguas(p, y, h, rot) {
+  const forma = new THREE.Shape([new THREE.Vector2(-p.larg / 2, 0), new THREE.Vector2(p.larg / 2, 0), new THREE.Vector2(0, h)]);
+  const g = new THREE.ExtrudeGeometry(forma, { depth: p.comp, bevelEnabled: false });
+  g.translate(0, 0, -p.comp / 2);            // perfil no plano XY, extrudado em Z: o comprimento fica em Z
+  g.rotateY(Math.PI / 2 + rot);              // leva o comprimento (Z local) para o eixo X da caixa, depois o giro dela
+  g.translate(p.x, y, p.z);
+  g.deleteAttribute('uv'); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+  return g;
+}
 
 export function montarEntorno(dados, relevo, m) {
   const grupo = new THREE.Group(); grupo.name = 'entorno';
@@ -19,8 +32,12 @@ export function montarEntorno(dados, relevo, m) {
     const d = p.dir ?? [1, 0], n = [-d[1], d[0]], hx = p.comp / 2, hz = p.larg / 2;
     return Math.min(...[[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]].map(([a, b]) => relevo(p.x + d[0] * hx * a + n[0] * hz * b, p.z + d[1] * hx * a + n[1] * hz * b)));
   };
+  // torres do conjunto vizinho: mesma tipologia dos nossos blocos (ver torres.mjs); a caixa só fica como reserva
+  const vizinhas = (e.predios ?? []).filter((p) => p.tipo === 'torre' && dados.torre_tipos);
+  if (vizinhas.length) grupo.add(torresVizinhas(dados, relevo, m, vizinhas.map((p) => ({ x: p.x, z: p.z, dir: p.dir ?? [0, 1], base: base(p) }))));
   for (const p of e.predios ?? []) {
     const y0 = base(p) - 0.3, r = giro(p.dir), alto = p.altura + 0.3;
+    if (p.tipo === 'torre' && dados.torre_tipos) continue;
     if (p.tipo === 'torre') {
       fachadas.push(caixa(p.x, y0, p.z, p.comp, alto - 1.2, p.larg, r));
       telhados.push(caixa(p.x, y0 + alto - 1.2, p.z, p.comp - 0.4, 0.5, p.larg - 0.4, r));      // laje + fibrocimento
@@ -31,6 +48,7 @@ export function montarEntorno(dados, relevo, m) {
       }
     } else if (p.tipo === 'galpao' || p.tipo === 'predio') {
       galpoes.push(caixa(p.x, y0, p.z, p.comp, alto, p.larg, r));
+      if (p.cumeeira > p.altura) galpoes.push(duasAguas(p, y0 + alto, p.cumeeira - p.altura, r)); // telhado em duas águas
     }
   }
   for (const c of e.coberturas ?? []) {
@@ -48,11 +66,22 @@ export function montarEntorno(dados, relevo, m) {
   if (galpoes.length) grupo.add(malha(juntar(galpoes), m.galpao, 'entorno-galpoes'));
   if (coberturas.length) grupo.add(malha(juntar(coberturas), m.telha, 'entorno-coberturas'));
   if (pilares.length) grupo.add(malha(juntar(pilares), m.aco, 'entorno-coberturas-pilares'));
-  // campo de terra dos fundos (contorno medido na ortofoto)
-  if (e.terra?.length > 2) grupo.add(malha(drapear(e.terra, relevo, { passo: 6, dy: 0.02 }), m.terra, 'entorno-terra', { sombra: false }));
+  // uso do solo em volta (ortofoto do chão): gramados e pastos, terra vermelha exposta. Abaixo das ruas (que ficam por
+  // cima) e acima do chão neutro; somem no fundo do tema com a mesma lei das ruas.
+  for (const [k, base, dy] of [['grama', m.grama, -0.05], ['terra', m.terra, -0.045]]) {
+    const geo = juntar((e.uso?.[k] ?? []).map((u) => drapear(u.contorno, relevo, { passo: 6, dy })));
+    if (!geo) continue;
+    if (!m[`${k}Entorno`]) {
+      m[`${k}Entorno`] = materialDesvanecido(base, `${k}-entorno`);
+      // cor medida dos campos e da terra em volta (mais escura e saturada que a do jardim): fator sobre a textura
+      const alvo = dados.drone?.cores_modelo?.[`${k}_entorno`], ref = dados.drone?.cores_modelo?.[k];
+      if (alvo && ref) { const a = new THREE.Color(alvo), r = new THREE.Color(ref); m[`${k}Entorno`].color.setRGB(a.r / r.r, a.g / r.g, a.b / r.b); }
+    }
+    grupo.add(malha(desvanecer(geo, 150, 290), m[`${k}Entorno`], `entorno-${k}`, { sombra: false }));
+  }
   return {
     grupo,
-    cobertura: [{ id: 'entorno-drone', nome: 'Entorno: torres do conjunto vizinho, galpões, coberturas de fora do lote e campo de terra', status: 'provisorio',
-      fonte: 'DRN (volumes aproximados pela reconstrução)', obs: 'contorno e altura medidos; fachada só em textura, sem detalhe', zona: 'entorno' }],
+    cobertura: [{ id: 'entorno-drone', nome: 'Entorno: torres do conjunto vizinho, galpões, coberturas de fora do lote, gramados e terra exposta', status: 'provisorio',
+      fonte: 'DRN (volumes aproximados pela reconstrução)', obs: 'posição, giro e altura medidos; as torres vizinhas repetem a tipologia dos nossos blocos (vista nas fotos, sem planta); galpões e prédios em caixa', zona: 'entorno' }],
   };
 }
