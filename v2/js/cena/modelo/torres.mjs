@@ -232,8 +232,8 @@ function pecasDoTipo(tp) {
 /**
  * Torres do conjunto vizinho (entorno, DRN): as fotos mostram a mesma tipologia dos nossos blocos (duas alas, núcleo
  * taupe, telhado de fibrocimento com platibanda). Reaproveita a geometria do primeiro tipo de torre, compartilhada (sem
- * memória nova), só com o que se vê de longe: paredes, faixas, vidros, lajes e telhado — sem esquadrias, guarda-corpos
- * nem serralheria. Volume aproximado (posição e giro pela reconstrução); não entra em seleção nem em unidades.
+ * memória nova), só com o que se vê de longe: paredes, faixas, vidros, lajes e telhado — sem requadros, peças brancas,
+ * esquadrias, guarda-corpos nem serralheria (requadros e brancos sozinhos custariam ~130 mil triângulos nas 8 torres). Volume aproximado (posição e giro pela reconstrução); não entra em seleção nem em unidades.
  */
 const geoVizinha = new WeakMap();
 export function torresVizinhas(dados, relevo, m, lista) {
@@ -242,11 +242,10 @@ export function torresVizinhas(dados, relevo, m, lista) {
   if (!tipo || !lista.length) return grupo;
   if (!geoVizinha.has(dados)) {
     const pec = pecasDoTipo(dados.torre_tipos[tipo]);
-    geoVizinha.set(dados, Object.fromEntries(['fachada', 'faixa', 'branco', 'requadro', 'vidro', 'laje', 'telha'].map((k) => [k, pec[k]?.length ? juntar(pec[k]) : null])));
+    geoVizinha.set(dados, Object.fromEntries(['fachada', 'faixa', 'vidro', 'laje', 'telha'].map((k) => [k, pec[k]?.length ? juntar(pec[k]) : null])));
   }
   const geo = geoVizinha.get(dados);
-  m.brancoTorre ??= new THREE.MeshStandardMaterial({ color: '#eeede8', roughness: 0.8, envMap: m.fachada.envMap, name: 'brancoTorre' });
-  const matDe = { fachada: m.fachada, faixa: m.faixa, branco: m.brancoTorre, requadro: m.fachada, vidro: m.vidro, laje: m.concreto ?? m.faixa, telha: m.fibrocimento };
+  const matDe = { fachada: m.fachada, faixa: m.faixa, vidro: m.vidro, laje: m.concreto ?? m.faixa, telha: m.fibrocimento };
   for (const [i, v] of lista.entries()) {
     const g = new THREE.Group(); g.name = `vizinha-${i + 1}`; g.matrixAutoUpdate = false;
     // eixo comprido local = Z; girar θ em Y leva (0, 0, 1) a (sen θ, 0, cos θ) = dir
