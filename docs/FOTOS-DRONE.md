@@ -33,7 +33,43 @@ passeio, garagem (fileira e do alto), lazer (nível dos olhos e do alto), área 
   sem autorização específica.
 - Entregas sem GPS nos metadados, sem rostos, placas ou conteúdo de janelas.
 
+## O ensaio (inventário)
+
+Pasta no Mac: `~/Desktop/Fotos drone montero` (originais, só leitura). Área de trabalho:
+`~/Desktop/CLAUDE/montero360-drone-trabalho` (inventário, miniaturas, folhas de contato, revelação, fotogrametria).
+Scripts versionados em `scripts/fotos-drone/` (cópias dos que rodam lá).
+
+- **327 fotos DNG**, 4,1 GB, 08/12/2026 das 06h07 às 06h20 (13 min de voo). Só RAW (não há JPEG do mesmo disparo).
+- Câmera única: DJI FC9313, 4096 × 2304 px (16:9), 8,67 mm (24 mm equivalente), f/1,8, ISO 130–400, 1/8000–1/3000 s.
+- Com GPS (WGS-84), altitude absoluta (~672 m na 1ª foto) e **relativa à decolagem** (a decolagem fica a ~607,9 m de
+  altitude absoluta: o GPS/barômetro da DJI não é referência vertical precisa — a cota vem das plantas), ângulos do
+  gimbal e do drone (XMP da DJI).
+- Luz: manhã nublada, difusa, sombras suaves (boa para texturas: pouca sombra impressa).
+
+| Sequência | Fotos | Altura relativa | Inclinação | O que é |
+|---|---|---|---|---|
+| S00, S01 | 3 + 3 | 64 m | −21° | testes |
+| S02 | 92 | 64 m | −19° a −32° | órbita completa, raio 70–180 m |
+| S03 | 33 | 46 m | −13° a −17° | arco parcial (~140°) |
+| S04 | 35 | 24–32 m | −5° a −10° | arco baixo parcial (~110°) |
+| S05 | 31 | 24 → 83 m | −10° a −35° | subida em diagonal |
+| S06–S10 | 5 | 91 → 120 m | −35° a −48° | subida (um disparo por altura) |
+| S11 | 66 | 127 m | −41° a −49° | órbita completa alta |
+| S12 | 13 | 136–140 m | −55° a −87° | transição para a vista de cima |
+| S13 | 34 | 140 m | −87° a −89° | vista de cima, girando no mesmo ponto (não é grade) |
+| S14 | 12 | 43 m | −26° a −58° | varredura vertical de um ponto (canto do lazer) |
+
+Folhas de contato por sequência em `folhas/S<nn>.jpg` (área de trabalho). A vista de cima foi feita de um ponto só:
+serve à implantação (contornos, coberturas, telhados), com o deslocamento de perspectiva dos topos dos prédios.
+
+**Revelação** (`revelar.swift`, Core Image na GPU do Mac): um só balanço de branco para a série (4806 K, mediana do
+"as shot"), a mesma exposição de base, exposição normalizada por tempo × ISO / f², correção de lente do DNG aplicada uma
+vez (a fotogrametria só ajusta o resíduo, um parâmetro radial), JPEG sRGB sem nenhum metadado (conferido: sem GPS,
+câmera nem data).
+
 ## Andamento
 
 1. Fontes e versão atual: branch criado; inventário acima; vistas de referência renderizadas.
-2. Acesso ao ensaio: aguardando a pasta "fotos drone" ficar disponível para esta sessão (Remote Control do Mac).
+2. Ensaio: inventário, sequências, folhas de contato e revelação das 327 fotos.
+3. Fotogrametria: COLMAP (pycolmap 4.2.1, CPU; sem CUDA no Mac) num ambiente Python isolado da área de trabalho.
+   Piloto com 102 fotos de todas as sequências e alturas (a cada 2ª–8ª foto) em andamento.
