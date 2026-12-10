@@ -24156,7 +24156,10 @@
    "terra": "#60544f",
    "deck": "#d0d1cd",
    "placa_solar": "#1e2530",
-   "nota": "cores de base para o render: a medida (céu encoberto, exposição normalizada; branco da cobertura ≈ 0,86) neutralizada do tom azul do céu nas superfícies pintadas e no vidro das placas (o reflexo vem do ambiente do render)"
+   "nota": "cores de base para o render: a medida (céu encoberto, exposição normalizada; branco da cobertura ≈ 0,86) neutralizada do tom azul do céu nas superfícies pintadas e no vidro das placas (o reflexo vem do ambiente do render)",
+   "asfalto_tom": "#b4b4b4",
+   "asfalto_rua_tom": "#e8e6e4",
+   "agua": "#16667f"
   }
  },
  "salas": {

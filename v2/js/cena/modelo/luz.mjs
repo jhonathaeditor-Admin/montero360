@@ -28,6 +28,16 @@ export const TEMAS = {
     fundo: ['#10131b', '#1a1d27'],
     exposicao: 1.9,
   },
+  // nublado: a luz do ensaio de drone (08/12/2026, 06h07–06h20, céu encoberto) — só para a comparação de câmera casada
+  // (foto × render) e a calibração das cores medidas; o app usa claro e escuro. Sol baixo e fraco na direção da hora
+  // (lés-sudeste, ~10°), céu cinza-claro quase uniforme: sombras suaves, sem recorte, como nas fotos.
+  nublado: {
+    sol: { azimute: 112, elevacao: 10, cor: '#f4f1ec', intensidade: 0.25, disco: 0.2 },
+    ceu: { zenite: '#d6dbe0', horizonte: '#e4e7ea', escala: 1.15, solar: 0.08 },
+    chao: { retorno: '#7c776f', intensidade: 1.2 },
+    fundo: ['#d9dde0', '#cfd4d8'],
+    exposicao: 1.2, // calibrada: branco das coberturas, fibrocimento, grama e deck do render × ortofoto (±8%)
+  },
 };
 
 export function direcaoSol({ azimute, elevacao }, norte = 0) {

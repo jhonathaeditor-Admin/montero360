@@ -312,8 +312,9 @@ export function biblioteca(cores, ambiente) {
     guia: std({ ...repetir(campoConcreto('#56595b', 25), 1), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
     bloco: std({ ...repetir(campoLadrilho('#8e9396', 26, { rep: 0.8, lado: 0.2, rejunte: '#5c5f60', junta: 0.004, rug: 0.88, normal: 2.5 }), 0.8), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
     // asfalto novo das vias internas (FOT 2023: preto, novo) e asfalto mais gasto das ruas públicas (mesmo grão)
-    asfalto: variacao(std({ ...asf, roughness: 1, color: C('#f2f2f2') }), 1 / 2, 23, 0.14),
-    asfaltoRua: variacao(std({ map: asf.map, roughnessMap: asf.roughnessMap, normalMap: asf.normalMap, roughness: 1, color: C('#ffffff') }), 1 / 2, 31, 0.2),
+    // tons pelo ensaio de drone (DRN, quando houver): vias internas mais escuras que as ruas públicas, que estão gastas
+    asfalto: variacao(std({ ...asf, roughness: 1, color: C(cores.asfalto_tom ?? '#f2f2f2') }), 1 / 2, 23, 0.14),
+    asfaltoRua: variacao(std({ map: asf.map, roughnessMap: asf.roughnessMap, normalMap: asf.normalMap, roughness: 1, color: C(cores.asfalto_rua_tom ?? '#ffffff') }), 1 / 2, 31, 0.2),
     intertravado: std({ ...repetir(campoIntertravado(cores.piso ?? '#9a948b', 41), 1.6), roughness: 1 }),
     paver: std({ ...repetir(campoIntertravado('#b38c7b', 42), 1.6), roughness: 1 }), // bloquete terracota (FOT #CEBAB3, desbotado)
     grama: variacao(std({ ...repetir(campoGrama(51, cores.grama ?? '#6f7d3b'), 2), roughness: 1 }), 1 / 2, 9, 0.3),
@@ -351,7 +352,7 @@ export function biblioteca(cores, ambiente) {
     vidro: new THREE.MeshPhysicalMaterial({ color: C('#1c2328'), roughness: 0.04, metalness: 0, envMap: ambiente, envMapIntensity: 1.15, ior: 1.52, specularIntensity: 1, clearcoat: 0.3, clearcoatRoughness: 0.05 }),
     interior: std({ color: C('#3b3934'), roughness: 0.95 }),
     // água da piscina sobre pastilha azul-cobalto (FOT #145D96): opaca, com reflexo
-    agua: new THREE.MeshPhysicalMaterial({ color: C('#0d4a86'), roughness: 0.06, metalness: 0, envMap: ambiente, envMapIntensity: 0.55, ior: 1.33, specularIntensity: 0.6, clearcoat: 0.5, clearcoatRoughness: 0.05 }),
+    agua: new THREE.MeshPhysicalMaterial({ color: C(cores.agua ?? '#0d4a86'), roughness: 0.06, metalness: 0, envMap: ambiente, envMapIntensity: 0.55, ior: 1.33, specularIntensity: 0.6, clearcoat: 0.5, clearcoatRoughness: 0.05 }),
     azulejo: std({ color: C('#d8ecef'), roughness: 0.3 }),
     folha: std({ color: C('#4f6b33'), roughness: 0.8, vertexColors: true }),
     tronco: std({ color: C('#5a4a3c'), roughness: 0.95 }),
