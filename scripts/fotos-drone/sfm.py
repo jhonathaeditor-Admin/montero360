@@ -24,8 +24,10 @@ os.makedirs(proj, exist_ok=True)
 DB = os.path.join(proj, 'base.db')
 inv = {r['arquivo'].rsplit('.', 1)[0] + '.jpg': r for r in json.load(open(os.path.join(TRAB, 'inventario', 'inventario.json')))}
 
-# referencial local ENU (metros), origem fixa (centro aproximado do ensaio) e altitude da decolagem
-LAT0, LON0 = -23.428063, -51.886792
+# referencial local ENU (metros): origem no centro das posições do próprio ensaio (calculada do inventário, que fica na
+# área de trabalho privada — nenhuma coordenada do local fica neste arquivo), vertical = altura relativa à decolagem
+LAT0 = float(np.mean([float(r['GpsLatitude']) for r in inv.values()]))
+LON0 = float(np.mean([float(r['GpsLongitude']) for r in inv.values()]))
 R = 6378137.0
 def enu(r):
     lat, lon = float(r['GpsLatitude']), float(r['GpsLongitude'])
@@ -78,7 +80,7 @@ elif etapa == 'georref':
         locs = [enu(inv[n]) for n in nomes]
         # Sim3 robusto: centros das câmeras → posições GPS (erro máximo 6 m por câmera para a RANSAC)
         ro = pycolmap.RANSACOptions(); ro.max_error = 6.0
-        sim = pycolmap.align_reconstruction_to_locations(rec, nomes, locs, min_common_points=3, ransac_options=ro)
+        sim = pycolmap.align_reconstruction_to_locations(rec, nomes, np.array(locs, dtype=np.float64), min_common_images=3, ransac_options=ro)
         if sim is None:
             print('modelo', m, 'sem alinhamento'); continue
         rec.transform(sim)
@@ -92,8 +94,8 @@ elif etapa == 'georref':
             por_seq.setdefault(seq_de.get(im.name, '?'), 0); por_seq[seq_de.get(im.name, '?')] += 1
         cam = next(iter(rec.cameras.values()))
         info = {'modelo': m, 'imagens_registradas': rec.num_reg_images(), 'de': len(nomes_todas), 'pontos3D': rec.num_points3D(),
-                'erro_reprojecao_px': rec.compute_mean_reprojection_error(), 'comprimento_medio_trilha': rec.compute_mean_track_length(),
-                'escala_sim3': sim.scale, 'residuo_gps_m': {'mediana': float(np.median(res)), 'p90': float(np.percentile(res, 90)), 'max': float(np.max(res))},
+                'erro_reprojecao_px': float(rec.compute_mean_reprojection_error()), 'comprimento_medio_trilha': float(rec.compute_mean_track_length()),
+                'escala_sim3': float(np.asarray(sim.scale).ravel()[0]),'residuo_gps_m': {'mediana': float(np.median(res)), 'p90': float(np.percentile(res, 90)), 'max': float(np.max(res))},
                 'camera': {'modelo': cam.model.name, 'params': [float(x) for x in cam.params], 'largura': cam.width, 'altura': cam.height},
                 'por_sequencia': dict(sorted(por_seq.items()))}
         rel['modelos'].append(info)
