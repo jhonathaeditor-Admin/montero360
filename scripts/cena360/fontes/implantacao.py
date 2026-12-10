@@ -73,6 +73,8 @@ FONTES = {
             'conteudo': 'Geometria das 256 vagas, motos, visitantes e áreas; conferida sobre a F01 por semelhança (resíduo 2,4 cm)'},
     'FOT': {'documento': 'Fotos do condomínio (2023)', 'prancha': '-', 'conteudo': 'Materiais e cores observados; anteriores à cobertura das vagas'},
     'SIN': {'documento': 'Informação do síndico', 'prancha': '-', 'conteudo': 'Cobertura atual de todas as vagas (existência confirmada)'},
+    'DRN': {'documento': 'Ensaio fotográfico de drone (08/12/2026)', 'prancha': '-', 'data': '2026-12-08',
+            'conteudo': 'Estado construído visto do alto: implantação, telhados, placas solares, coberturas das vagas, cores e entorno (fotogrametria local; só números derivados)'},
 }
 
 
@@ -206,6 +208,10 @@ def principal():
             dados['implantacao']['fonte_principal'] = 'F01 (implantação 1:200), vetores extraídos da prancha'
     # salas com interior (Administração no bloco de Apoios; antiga TELECOM, hoje base da zeladora): síntese privada
     # das pesquisas (achados/salas.json) → só números derivados e o código das fontes
+    # ensaio de drone (08/12/2026): só números derivados da fotogrametria (achados/drone-2026.json, privado)
+    drn = ACH / 'drone-2026.json'
+    if drn.exists():
+        dados['drone'] = {k: v for k, v in carregar(drn).items() if not k.startswith('_')}
     sal = ACH / 'salas.json'
     if sal.exists():
         dados['salas'] = {k: v for k, v in carregar(sal).items() if not k.startswith('_')}

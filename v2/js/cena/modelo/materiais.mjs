@@ -316,16 +316,17 @@ export function biblioteca(cores, ambiente) {
     asfaltoRua: variacao(std({ map: asf.map, roughnessMap: asf.roughnessMap, normalMap: asf.normalMap, roughness: 1, color: C('#ffffff') }), 1 / 2, 31, 0.2),
     intertravado: std({ ...repetir(campoIntertravado(cores.piso ?? '#9a948b', 41), 1.6), roughness: 1 }),
     paver: std({ ...repetir(campoIntertravado('#b38c7b', 42), 1.6), roughness: 1 }), // bloquete terracota (FOT #CEBAB3, desbotado)
-    grama: variacao(std({ ...repetir(campoGrama(51), 2), roughness: 1 }), 1 / 2, 9, 0.3),
-    terra: std({ ...repetir(campoTerra(52), 2), roughness: 1 }),
+    grama: variacao(std({ ...repetir(campoGrama(51, cores.grama ?? '#6f7d3b'), 2), roughness: 1 }), 1 / 2, 9, 0.3),
+    terra: std({ ...repetir(campoTerra(52, cores.terra ?? '#6e4433'), 2), roughness: 1 }),
     casca: std({ ...repetir(campoCasca(53), 1.2), roughness: 1 }),
-    deck: variacao(std({ ...repetir(campoLadrilho('#b9b1a3', 71, { rep: 1.2, lado: 0.6, rejunte: '#9c968c', rug: 0.72 }), 1.2), roughness: 1 }), 1 / 1.2, 9, 0.06),
+    deck: variacao(std({ ...repetir(campoLadrilho(cores.deck ?? '#b9b1a3', 71, { rep: 1.2, lado: 0.6, rejunte: '#9c968c', rug: 0.72 }), 1.2), roughness: 1 }), 1 / 1.2, 9, 0.06),
     granito: std({ ...repetir(campoLadrilho('#c2bfb9', 72, { rep: 1.2, lado: 1.2, salpico: 1, junta: 0.0015, rug: 0.4 }), 1.2), roughness: 1 }),
     madeira: std({ ...repetir(campoMadeira(73), 1.2), roughness: 1 }),
     pastilha: std({ ...repetir(campoPastilha(74), 1), roughness: 1 }),
     borrachaPiso: std({ ...repetir(campoBorracha(75), 1), roughness: 1 }),
-    telha: std({ ...repetir(campoTelha(cores.telha ?? '#c9ccce', 61), 1), roughness: 1, metalness: 0.65 }),
-    fibrocimento: std({ ...repetir(campoFibrocimento(62), 1.44), roughness: 1 }),
+    // telha das coberturas das vagas: metálica crua (planta) ou pintada de branco (ensaio de drone, DRN: brilho baixo)
+    telha: std({ ...repetir(campoTelha(cores.telha ?? '#c9ccce', 61), 1), roughness: 1, metalness: cores.telha_pintada ? 0.15 : 0.65 }),
+    fibrocimento: std({ ...repetir(campoFibrocimento(62, cores.fibrocimento ?? '#a9a7a0'), 1.44), roughness: 1 }),
     // fibrocimento creme das edificações comuns (FOT: telha #E4E0DC ao sol, "bege-rosada" no salão)
     fibrocimentoClaro: std({ ...repetir(campoFibrocimento(63, '#cfc4b8'), 1.44), roughness: 1, side: THREE.DoubleSide }),
     // reboco projetado (edificações comuns) e bloco pintado (muros): brancos, tingidos pela cor por vértice

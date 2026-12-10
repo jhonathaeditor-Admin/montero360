@@ -15,14 +15,16 @@ import { montarPaisagismo } from './paisagismo.mjs';
 import { montarAcessos } from './acessos.mjs';
 import { montarLazer } from './lazer.mjs';
 
-// Cores observadas nas fotos de 2023 (FOT) — conferir com o vídeo do drone quando chegar.
+// Cores observadas nas fotos de 2023 (FOT); as que o ensaio de drone de 08/12/2026 mediu (DRN: telha branca das
+// coberturas das vagas, fibrocimento dos telhados, grama, terra, deck, vidro das placas solares) entram por cima.
 export const CORES = {
   fachada: '#d9d3c6', faixa: '#8a7a69', concreto: '#a29f98', piso: '#9d978d', telha: '#b9bcbd',
   estrutura: '#a7adb3', esquadria: '#ecece8', gradil: '#26282a',
 };
 
 export function montarCondominio(cena, dados, { tema, luz, interativo = false }) {
-  const m = biblioteca(dados.cores ?? CORES, luz.ambiente);
+  const { nota, ...medidas } = dados.drone?.cores_modelo ?? {};
+  const m = biblioteca(dados.cores ?? { ...CORES, ...medidas }, luz.ambiente);
   const relevo = criarRelevo(dados.niveis, dados.sistema.cota_referencia);
   cena.userData.fundo = luz.fundo; // [topo, base] em sRGB
   const partes = [montarTerreno(dados, relevo, m), montarGaragens(dados, relevo, m), montarComuns(dados, relevo, m), montarTorres(dados, relevo, m), montarPaisagismo(dados, relevo, m),

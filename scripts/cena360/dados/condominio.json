@@ -65,6 +65,12 @@
    "documento": "Informação do síndico",
    "prancha": "-",
    "conteudo": "Cobertura atual de todas as vagas (existência confirmada)"
+  },
+  "DRN": {
+   "documento": "Ensaio fotográfico de drone (08/12/2026)",
+   "prancha": "-",
+   "data": "2026-12-08",
+   "conteudo": "Estado construído visto do alto: implantação, telhados, placas solares, coberturas das vagas, cores e entorno (fotogrametria local; só números derivados)"
   }
  },
  "lote": {
@@ -24054,6 +24060,104 @@
     "obs": "Classificado por área remanescente; \"passeio de pedestres em nível com as vias\" (nota do F01)."
    }
   ]
+ },
+ "drone": {
+  "alinhamento": {
+   "rotacao_medida_graus": 18.667,
+   "rotacao_planta_graus": 18.667,
+   "escala_gps_sobre_planta": 0.9913,
+   "desvio_centro_blocos_m": {
+    "T01": 0.3,
+    "T02": 0.41,
+    "T03": 1.58,
+    "T04": 0.98
+   },
+   "erro_reprojecao_px": 0.87,
+   "residuo_gps_mediana_m": 1.4,
+   "base": "piloto (102 fotos)"
+  },
+  "cores": {
+   "cobertura_vagas": "#e4f0f7",
+   "fibrocimento_torres": "#a29b94",
+   "placas_solares": "#565c63",
+   "asfalto_circulacao": "#424040",
+   "grama": "#4a5237",
+   "agua_piscina": "#1f657e",
+   "deck_piscina": "#d2d4d3",
+   "terra_fundos": "#60544f",
+   "asfalto_avenida": "#635b57",
+   "nota": "mediana sRGB nas ortofotos da série revelada com um só balanço de branco e exposição normalizada; céu encoberto (luz difusa)"
+  },
+  "placas_solares": {
+   "T01": [
+    {
+     "x0": 16.3,
+     "x1": 19.73,
+     "z0": -99.13,
+     "z1": -89.83
+    },
+    {
+     "x0": 20.03,
+     "x1": 23.5,
+     "z0": -99.13,
+     "z1": -92.1
+    }
+   ],
+   "T04": [
+    {
+     "x0": 72.4,
+     "x1": 75.63,
+     "z0": -48.27,
+     "z1": -40.23
+    },
+    {
+     "x0": 76.03,
+     "x1": 79.5,
+     "z0": -48.27,
+     "z1": -45.97
+    },
+    {
+     "x0": 76.07,
+     "x1": 79.53,
+     "z0": -44.8,
+     "z1": -40.2
+    }
+   ],
+   "modulo": {
+    "largura": 1.13,
+    "comprimento": 1.72,
+    "fresta": 0.02
+   },
+   "status": "confirmado (posição ±0,3 m; ortofoto no plano dos telhados)"
+  },
+  "cobertura_vagas": {
+   "cor": "branca (telha metálica pintada)",
+   "fileiras_confirmadas": [
+    "F01",
+    "F02",
+    "F03–F14 (contínua)",
+    "F05",
+    "F06",
+    "F08",
+    "F11",
+    "F15",
+    "F18",
+    "F19",
+    "F21",
+    "F25"
+   ],
+   "status": "posição das fileiras confirmada; cor confirmada; altura e perfil a medir"
+  },
+  "cores_modelo": {
+   "telha": "#e3e6e5",
+   "telha_pintada": true,
+   "fibrocimento": "#a29b94",
+   "grama": "#4a5237",
+   "terra": "#60544f",
+   "deck": "#d0d1cd",
+   "placa_solar": "#1e2530",
+   "nota": "cores de base para o render: a medida (céu encoberto, exposição normalizada; branco da cobertura ≈ 0,86) neutralizada do tom azul do céu nas superfícies pintadas e no vidro das placas (o reflexo vem do ambiente do render)"
+  }
  },
  "salas": {
   "administracao": {

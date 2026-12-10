@@ -247,6 +247,35 @@ export function montarTorres(dados, relevo, m) {
     grupo.add(g);
     torres.push({ id: t.id, bloco: t.bloco, tipo: t.tipo, rotacao: t.rotacao, matriz: g.matrix.toArray() });
   }
+  // Placas solares nos telhados (ensaio de drone, DRN): grupos medidos na ortofoto do plano dos telhados, em
+  // coordenadas do mundo; módulos de ~1,13 × 1,72 m com frestas, levemente acima das ondas do fibrocimento.
+  const ps = dados.drone?.placas_solares;
+  if (ps) {
+    m.placaSolar ??= new THREE.MeshStandardMaterial({ color: dados.drone.cores_modelo?.placa_solar ?? '#1e2530', roughness: 0.22, metalness: 0.35, envMap: m.vidro.envMap, envMapIntensity: 1.1, name: 'placaSolar' });
+    m.molduraPlaca ??= new THREE.MeshStandardMaterial({ color: '#b8bcc0', roughness: 0.4, metalness: 0.7, envMap: m.vidro.envMap, name: 'molduraPlaca' });
+    const mod = ps.modulo ?? { largura: 1.13, comprimento: 1.72, fresta: 0.02 };
+    const placas = [], molduras = [];
+    for (const t of dados.torres) {
+      const tp = dados.torre_tipos[t.tipo], sg = Math.abs((t.rotacao ?? 0) % 360) === 180 ? -1 : 1;
+      // altura do fibrocimento sob o módulo: sobe da calha central para as fachadas longas (mesma conta do telhado)
+      const yTelha = (X) => baseDaTorre(t) + tp.niveis.laje_cobertura + 0.12 + tp.telhado.inclinacao * Math.abs(sg * (X - t.x) - tp.telhado.calha_x);
+      for (const g of ps[t.id] ?? []) {
+        const nx = Math.max(1, Math.round((g.x1 - g.x0 + mod.fresta) / (mod.largura + mod.fresta)));
+        const nz = Math.max(1, Math.round((g.z1 - g.z0 + mod.fresta) / (mod.comprimento + mod.fresta)));
+        const lx = (g.x1 - g.x0 - (nx - 1) * mod.fresta) / nx, lz = (g.z1 - g.z0 - (nz - 1) * mod.fresta) / nz;
+        for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+          const cx = g.x0 + lx / 2 + i * (lx + mod.fresta), cz = g.z0 + lz / 2 + k * (lz + mod.fresta);
+          const y = Math.max(yTelha(cx - lx / 2), yTelha(cx + lx / 2)) + 0.12; // suportes de 12 cm sobre a onda mais alta
+          placas.push(caixa(cx, y + 0.035, cz, lx - 0.04, 0.008, lz - 0.04));
+          molduras.push(caixa(cx, y, cz, lx, 0.035, lz));
+        }
+      }
+    }
+    if (placas.length) {
+      grupo.add(malha(juntar(placas), m.placaSolar, 'placas-solares', { sombra: true }));
+      grupo.add(malha(juntar(molduras), m.molduraPlaca, 'placas-solares-molduras', { sombra: true }));
+    }
+  }
   grupo.updateMatrixWorld(true);
   const unidades = regioesDasUnidades(dados);
   const c = (id, nome, status, fonte, obs = '') => ({ id, nome, status, fonte, obs, zona: 'blocos', ids: ['edif_T1', 'edif_T2', 'edif_T3', 'edif_T4'] });
@@ -261,7 +290,8 @@ export function montarTorres(dados, relevo, m) {
       c('torres-fundos', 'Vãos dos fundos (escada, finais ímpares)', 'provisorio', 'F03/F05 planta (rótulos JC)', 'sem elevação desenhada; peitoril da escada estimado'),
       c('torres-empenas', 'Janelas e varandas das pontas', 'provisorio', 'F04/F06 elevação 02', 'T03/04: elevação 180 × 120 × planta JC18; térreo P14 × janela (divergente)'),
       c('torres-varandas', 'Varandas e loggias da T01/02', 'confirmado', 'F05/F06', 'geometria confirmada; guarda-corpo de vidro pelas fotos (provisório)'),
-      c('torres-cobertura', 'Telhado de fibrocimento em duas águas, calha central, platibanda 1,20', 'confirmado', 'F03/F05 planta de cobertura', 'sentido da água do núcleo provisório; sem foto do topo'),
+      c('torres-cobertura', 'Telhado de fibrocimento em duas águas, calha central, platibanda 1,20', 'confirmado', 'F03/F05 planta de cobertura' + (dados.drone ? ' + DRN (vista de cima: fibrocimento e platibanda branca; cor medida)' : ''), 'sentido da água do núcleo provisório'),
+      ...(dados.drone?.placas_solares ? [c('torres-placas-solares', 'Placas solares nos telhados (Blocos 1 e 4)', 'confirmado', 'DRN (ortofoto no plano dos telhados)', 'posição dos grupos ±0,3 m; número de módulos pela largura dos grupos (aproximado)')] : []),
       c('torres-cores', 'Cores da fachada (bege) e faixas taupe das pontas', 'provisorio', 'FOT (2023)', 'elevações sem materiais; cor medida em foto, posição das faixas pela foto da piscina'),
       c('unidades', '256 unidades: bloco, pavimento, final, face e posição', 'confirmado', 'F03/F05 (rótulo FINAL 0X), F02 (mapa chave), F01 (quadro APTO × VAGA: 101 a 808)', 'conferido por levantamento independente (mesma rotação, faixas e transformação)'),
     ],

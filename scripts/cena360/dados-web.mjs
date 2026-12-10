@@ -41,6 +41,8 @@ const web = {
   implantacao: d.implantacao ? { sistema: d.implantacao.sistema, lote: d.implantacao.lote, elementos: d.implantacao.elementos } : undefined,
   // salas com interior (Administração; antiga TELECOM = base da zeladora): geometria e código da fonte, sem arquivos
   salas: d.salas,
+  // ensaio de drone (08/12/2026): números derivados (cores medidas, placas solares, coberturas, entorno), código DRN
+  drone: d.drone,
 };
 const saida = limpar(web);
 const texto = JSON.stringify(saida);
