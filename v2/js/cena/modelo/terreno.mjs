@@ -151,7 +151,7 @@ function recortar(poli, a, b, c) {
 }
 
 /** Alfa por vértice que dissolve o chão no fundo (mesma lei do entorno). */
-function desvanecer(g, r0 = 95, r1 = 210) {
+export function desvanecer(g, r0 = 95, r1 = 210) {
   const p = g.attributes.position, c = new Float32Array(p.count * 4);
   for (let i = 0; i < p.count; i++) {
     const d = Math.hypot(p.getX(i) - CENTRO[0], p.getZ(i) - CENTRO[1]);
@@ -161,7 +161,7 @@ function desvanecer(g, r0 = 95, r1 = 210) {
   return g;
 }
 
-function materialDesvanecido(base, nome) {
+export function materialDesvanecido(base, nome) {
   const m = base.clone();
   m.onBeforeCompile = base.onBeforeCompile; m.customProgramCacheKey = base.customProgramCacheKey;
   m.transparent = true; m.vertexColors = true; m.name = nome;
@@ -179,9 +179,14 @@ function ruas(dados, relevo, m) {
   const xRA = R.xRA, xRA2 = xRA + R.ra; // meio-fio do lado do lote e do lado oposto da Rua Almerinda
   const g = { asfaltoRua: [], calcada: [], grama: [], meioFio: [], meioFioFace: [] };
   const faixaFrente = (s0, s1, d0, d1) => [F.p(s0, d0), F.p(s1, d0), F.p(s1, d1), F.p(s0, d1)];
-  const S0 = -190, S1 = 300, dPista = R.dPista, dCant = dPista + R.pista, dPista2 = dCant + R.canteiro, dOposto = dPista2 + R.pista;
+  const dPista = R.dPista, dCant = dPista + R.pista, dPista2 = dCant + R.canteiro, dOposto = dPista2 + R.pista;
   const fora = (y) => (x, z) => relevo(x, z) + y;
   const add = (k, poli, dy, passo = 8) => { if (poli) g[k].push(drapearGrade(poli, fora(dy), passo)); };
+  // Corredor viário a leste (DRN, ensaio de drone 08/12/2026): a Rua Almerinda é a primeira pista de um corredor largo
+  // (pistas e canteiros paralelos ao lado direito do lote, de norte a sul). A avenida da frente termina nele (T), e não
+  // segue para leste como antes se supunha.
+  const LESTE = dados.drone?.entorno?.corredor_leste;
+  const S0 = -190, S1 = LESTE ? F.s([xRA2, A[1] + (dOposto - (xRA2 - A[0]) * F.n[0]) / F.n[1]]) : 300;
   // pistas da avenida (toda a extensão) e da Rua Almerinda (do meio-fio da avenida para os fundos)
   add('asfaltoRua', faixaFrente(S0, S1, dPista, dCant), 0);
   add('asfaltoRua', faixaFrente(S0, S1, dPista2, dOposto), 0);
@@ -190,6 +195,7 @@ function ruas(dados, relevo, m) {
   // canteiro central da avenida, aberto no cruzamento com a Rua Almerinda
   const sCruz0 = F.s([xRA - 3, zAv(xRA - 3, dCant)]), sCruz1 = F.s([xRA2 + 3, zAv(xRA2 + 3, dCant)]);
   for (const [s0, s1] of [[S0, sCruz0], [sCruz1, S1]]) {
+    if (s1 <= s0) continue;
     add('grama', faixaFrente(s0, s1, dCant + 0.15, dPista2 - 0.15), DESNIVEL.verde + 0.03);
     for (const d of [dCant, dPista2 - 0.15]) add('meioFio', faixaFrente(s0, s1, d, d + 0.15), DESNIVEL.guia, 8);
     g.meioFioFace.push([F.p(s0, dCant), F.p(s1, dCant)], [F.p(s1, dPista2), F.p(s0, dPista2)]);
@@ -201,7 +207,8 @@ function ruas(dados, relevo, m) {
     add(k, recortar(faixaFrente(S0, 5, d0, d1), -1, 0, 0), dy, 4);
     add(k, recortar(faixaFrente(sCruz0, S1, d0, d1), 1, 0, xRA2 + R.oposto), dy, 4);
   }
-  g.meioFioFace.push([F.p(S0, dPista), [0, zAv(0, dPista)]], [[xRA2 + R.oposto, zAv(xRA2 + R.oposto, dPista)], F.p(S1, dPista)]);
+  g.meioFioFace.push([F.p(S0, dPista), [0, zAv(0, dPista)]]);
+  if (!LESTE) g.meioFioFace.push([[xRA2 + R.oposto, zAv(xRA2 + R.oposto, dPista)], F.p(S1, dPista)]);
   // passeio da Rua Almerinda além da F01 (z ≥ 0), com as mesmas faixas
   for (const [x0, x1, k] of [[88.6, 90.8, 'calcada'], [90.8, 92.0, 'grama'], [92.0, 92.5, 'calcada'], [92.5, 92.6, 'meioFio']]) {
     const dy = k === 'grama' ? DESNIVEL.verde : k === 'meioFio' ? DESNIVEL.guia : DESNIVEL.passeio;
@@ -211,8 +218,16 @@ function ruas(dados, relevo, m) {
   // passeios do lado oposto (faixa simples, provisória)
   add('calcada', faixaFrente(S0, S1, dOposto, dOposto + R.oposto), DESNIVEL.passeio);
   g.meioFioFace.push([F.p(S1, dOposto), F.p(S0, dOposto)]);
-  add('calcada', [[xRA2, zAv(xRA2, dPista)], [xRA2 + R.oposto, zAv(xRA2 + R.oposto, dPista)], [xRA2 + R.oposto, 200], [xRA2, 200]], DESNIVEL.passeio);
-  g.meioFioFace.push([[xRA2, 200], [xRA2, zAv(xRA2, dPista)]]);
+  if (!LESTE) {
+    add('calcada', [[xRA2, zAv(xRA2, dPista)], [xRA2 + R.oposto, zAv(xRA2 + R.oposto, dPista)], [xRA2 + R.oposto, 200], [xRA2, 200]], DESNIVEL.passeio);
+    g.meioFioFace.push([[xRA2, 200], [xRA2, zAv(xRA2, dPista)]]);
+  } else {
+    // a Rua Almerinda segue para o norte, além da avenida; depois dela, as faixas medidas na ortofoto (de norte a sul)
+    add('asfaltoRua', [[xRA, LESTE.z0], [xRA2, LESTE.z0], [xRA2, zAv(xRA2, dPista)], [xRA, zAv(xRA, dPista)]], 0);
+    const dyF = { grama: DESNIVEL.verde + 0.03, calcada: DESNIVEL.passeio, asfaltoRua: 0 };
+    for (const f of LESTE.faixas) add(f.tipo, [[f.x0, LESTE.z0], [f.x1, LESTE.z0], [f.x1, LESTE.z1], [f.x0, LESTE.z1]], dyF[f.tipo] ?? 0);
+    for (const f of LESTE.faixas) if (f.tipo === 'grama') g.meioFioFace.push([[f.x0, LESTE.z1], [f.x0, LESTE.z0]], [[f.x1, LESTE.z0], [f.x1, LESTE.z1]]);
+  }
   // faces verticais dos meios-fios (da pista ao topo do passeio) e a sombra de contato na pista, que some com a distância
   const face = new Construtor(), sombras = new Sombras();
   for (const [a, b] of g.meioFioFace) {
@@ -338,6 +353,8 @@ export function montarTerreno(dados, relevo, m) {
   cobertura.push({ zona: 'terreno', id: 'lote', nome: 'Poligonal do lote', status: 'confirmado', fonte: 'F01' },
     { zona: 'terreno', id: 'relevo', nome: `Relevo pelas ${dados.niveis.length} cotas de nível`, status: 'confirmado', fonte: 'F01', obs: 'interpolação suave entre as cotas; desníveis locais (meio-fio 15 cm, grama 3 cm abaixo do passeio, patamares +10 cm) estimados' },
     { zona: 'terreno', id: 'entorno', nome: 'Chão neutro do entorno (sem vizinhos)', status: 'sem_fonte', fonte: '—', obs: 'neutro de propósito; dissolve no fundo do tema' });
+  if (dados.drone?.entorno?.corredor_leste) cobertura.push({ zona: 'terreno', id: 'corredor-leste', nome: 'Corredor viário a leste: pistas e canteiros além da Rua Almerinda; a avenida da frente termina nele',
+    status: 'provisorio', fonte: 'DRN', obs: 'larguras medidas na ortofoto do ensaio de drone (sem projeto); antes a avenida seguia para leste e não havia o corredor' });
 
   const plano = planoDoChao(dados, relevo);
   const pecas = new Pecas('piso');
