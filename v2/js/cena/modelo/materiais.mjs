@@ -268,6 +268,21 @@ function campoTela() {
   }, { normal: 2 });
 }
 
+// Fachada vista de longe (volumes do entorno, DRN): quadro de 5,40 m = 2 pavimentos de 2,70 m × 2 janelas de 1,40 ×
+// 1,20 m (peitoril a 1,0 m), vidro escuro com requadro branco; só textura — os vizinhos são volumes simples.
+function campoFachadaJanelas(cor, semente) {
+  const px = 256, g = fbm(px, { semente, f: 6, oit: 3 }), base = L(cor), vidro = L('#3a434c'), requadro = L('#ecece8');
+  return conjunto(px, (x, y) => {
+    const i = ((y * px) | 0) * px + ((x * px) | 0);
+    const u = (x * 2) % 1, v = (y * 2) % 1;              // um quarto do quadro: 2,70 × 2,70 m
+    const jx = u > 0.24 && u < 0.76, jy = v > 0.37 && v < 0.81; // janela 1,40 × 1,20 (de 1,0 a 2,2 m)
+    const rq = (u > 0.22 && u < 0.78 && v > 0.35 && v < 0.83) && !(jx && jy);
+    if (jx && jy) return { h: 0, cor: mul(vidro, 0.9 + 0.2 * g[i]), rug: 0.15 };
+    if (rq) return { h: 0.7, cor: requadro, rug: 0.6 };
+    return { h: 0.5 + 0.1 * g[i], cor: mul(base, 0.95 + 0.08 * g[i]), rug: 0.9 };
+  });
+}
+
 // Telha metálica trapezoidal: ondas de 25 cm (o relevo real das ondas fica no normal map; a espessura e o recorte da
 // borda são geometria de verdade na cobertura).
 function campoTelha(cor, semente) {
@@ -328,6 +343,7 @@ export function biblioteca(cores, ambiente) {
     // telha das coberturas das vagas: metálica crua (planta) ou pintada de branco (ensaio de drone, DRN: brilho baixo)
     telha: std({ ...repetir(campoTelha(cores.telha ?? '#c9ccce', 61), 1), roughness: 1, metalness: cores.telha_pintada ? 0.15 : 0.65 }),
     fibrocimento: std({ ...repetir(campoFibrocimento(62, cores.fibrocimento ?? '#a9a7a0'), 1.44), roughness: 1 }),
+    fachadaVizinha: std({ ...repetir(campoFachadaJanelas(cores.fachada_vizinha ?? cores.fachada ?? '#d9d3c6', 81), 5.4), roughness: 1 }),
     // fibrocimento creme das edificações comuns (FOT: telha #E4E0DC ao sol, "bege-rosada" no salão)
     fibrocimentoClaro: std({ ...repetir(campoFibrocimento(63, '#cfc4b8'), 1.44), roughness: 1, side: THREE.DoubleSide }),
     // reboco projetado (edificações comuns) e bloco pintado (muros): brancos, tingidos pela cor por vértice

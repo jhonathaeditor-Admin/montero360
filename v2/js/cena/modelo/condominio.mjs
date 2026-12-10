@@ -14,6 +14,7 @@ import { montarTorres } from './torres.mjs';
 import { montarPaisagismo } from './paisagismo.mjs';
 import { montarAcessos } from './acessos.mjs';
 import { montarLazer } from './lazer.mjs';
+import { montarEntorno } from './entorno.mjs';
 
 // Cores observadas nas fotos de 2023 (FOT); as que o ensaio de drone de 08/12/2026 mediu (DRN: telha branca das
 // coberturas das vagas, fibrocimento dos telhados, grama, terra, deck, vidro das placas solares) entram por cima.
@@ -28,7 +29,7 @@ export function montarCondominio(cena, dados, { tema, luz, interativo = false })
   const relevo = criarRelevo(dados.niveis, dados.sistema.cota_referencia);
   cena.userData.fundo = luz.fundo; // [topo, base] em sRGB
   const partes = [montarTerreno(dados, relevo, m), montarGaragens(dados, relevo, m), montarComuns(dados, relevo, m), montarTorres(dados, relevo, m), montarPaisagismo(dados, relevo, m),
-    montarAcessos(dados, relevo, m), montarLazer(dados, relevo, m)];
+    montarAcessos(dados, relevo, m), montarLazer(dados, relevo, m), montarEntorno(dados, relevo, m)];
   const [, garagens, , torres] = partes;
   // interiores da Administração e da base da zeladora (destinos das chegadas) e a peça da bancada (Manutenções → Obras)
   // interativo (3D em alta): luzes das salas no shader do interior, sem PointLights com sombra (ver salas.mjs)
