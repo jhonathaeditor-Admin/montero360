@@ -1,4 +1,4 @@
-# Montero360 — reconstrução a partir das fotos de drone (ensaio de 10/12/2026)
+# Montero360 — reconstrução a partir das fotos de drone (ensaio de 08/12/2026)
 
 Revisão separada: branch `claude/central-360-fotos`, a partir de `dba7ab8` (fim da rodada 2, a versão "3D anterior"
 das comparações). Nada é publicado em produção nesta revisão; fotos e derivados com GPS ficam fora do Git.
@@ -67,9 +67,81 @@ serve à implantação (contornos, coberturas, telhados), com o deslocamento de 
 vez (a fotogrametria só ajusta o resíduo, um parâmetro radial), JPEG sRGB sem nenhum metadado (conferido: sem GPS,
 câmera nem data).
 
+## Fotogrametria (COLMAP, no Mac)
+
+Scripts em `scripts/fotos-drone/` (rodam na área de trabalho do Mac, num Python isolado com pycolmap 4.2.1 em CPU):
+`inventario.py` → `folhas.py` → `revelar.swift` → `sfm.py <proj> extrair|casar|mapear|georref` → `alinhar.py` →
+`ortofoto.py` → `cores.py` · `entorno.py` · `cobertura.py` · `cameras.py` → `scripts/cena360/casadas.mjs` (renders) →
+`faces.py` / `regioes.py` (medidas por face e por material, dos dois lados) → prancha privada no Mac.
+
+| | Piloto | Completo |
+|---|---|---|
+| Fotos registradas | 102 de 102 | **327 de 327**, num só modelo |
+| Pontos 3D | 80.347 | 309.066 |
+| Reprojeção média | 0,87 px | **0,81 px** (trilha média 8,6 observações) |
+| GPS (Sim3, altura relativa) | resíduo mediano 1,40 m | 1,52 m (p90 2,21; máx 2,70) — só para a escala inicial |
+
+**Alinhamento às plantas** (`alinhar.py --inicial`): semelhança 2D com 8 pontos estáveis — centros dos blocos T01–T04
+e dos telhados do salão, apoios, caixa d'água e guarita. Rotação 18,62° (a prancha documenta 18,667°), escala 0,998.
+**Conferência fora do ajuste:** as quatro divisas do lote, pelos pontos dos muros (0,4–3,2 m): frente +0,04 m,
+lateral direita −0,23 m, fundos −0,42 m, lateral esquerda +0,05 m (rms 0,24 m). No ajuste: prédios comuns 0,06–0,56 m;
+centros dos blocos 0,8–1,5 m (o retângulo dos pontos é puxado por varandas e caixas de escada, ~3 m mais largo que a
+pegada). O alinhamento só do piloto, aplicado à reconstrução completa, dá divisas rms 0,26 m — os dois concordam.
+A transformação fica registrada uma vez em `alinhamento.json` (Mac) e resumida nos achados privados; IDs de bloco,
+pavimento e unidade continuam os da planta (nada é renumerado).
+
+## O que as fotos corrigiram (planta × modelo anterior × foto)
+
+| # | Item | Modelo anterior (dba7ab8) | Foto (evidência) | Revisado | Status |
+|---|---|---|---|---|---|
+| 1 | Coberturas das vagas | telha metálica azulada | brancas, pintadas (S13/S12 ortofoto 2,6 m; S14) | telha branca, cor medida | confirmado |
+| 2 | Cobertura sobre F03–F14 | 8 trechos com vãos de 1–2,4 m | uma cobertura contínua (ortofoto 2,6 m; S14:5) | contínua | confirmado |
+| 3 | Telhados dos blocos | fibrocimento genérico | fibrocimento cinza-bege, platibanda branca (ortofoto 22,3 m) | cor medida | confirmado |
+| 4 | Placas solares | — | só nos Blocos 1 e 4 (ortofoto 22,3 m; S11, S14:10) | grupos medidos | confirmado |
+| 5 | Lado leste (Rua Almerinda) | rua de 10 m e chão neutro | a Rua Almerinda é a 1ª pista de um corredor de ~50 m (pistas, canteiros, marginal) (ortofoto 0 m; S04, S05) | corredor medido | provisório (larguras pela ortofoto) |
+| 6 | Avenida da frente | seguia para leste além da Rua Almerinda | termina no corredor (T); larguras e canteiro com palmeiras conferem (±1 m) | corrigida | confirmado |
+| 7 | Vizinho a oeste | nada (chão neutro) | conjunto residencial com torres da mesma tipologia e coberturas brancas (S11:15, S14:10, S05:16–31) | 8 torres (geometria dos nossos blocos, sem requadros) + 12 coberturas | provisório (posição, giro e altura medidos) |
+| 8 | Galpão ao sul | nada | galpão branco ~101 × 110 m, beiral ~10,8 m, cumeeira ~14,8 m (S11:15, S05:24–31, S04:20–35) | caixa com duas águas | provisório (contorno pelas bordas) |
+| 9 | Chão em volta | cinza neutro | gramados/pastos e terra roxa exposta (ortofoto ampla 0 m) | 10 manchas de grama, 19 de terra | provisório |
+| 10 | Tinta das fachadas | #d9d3c6 (mais amarelada) | razão foto/render em 32 faces de 4 câmeras casadas | #d6d3ca | medido |
+| 11 | Céu encoberto (só para a comparação) | uniforme (horizonte mais claro) | paredes ~20% escuras demais em relação ao chão | gradiente CIE (zênite ≈ 3× horizonte) | calibrado |
+
+Cores medidas (ortofotos, revelação única): coberturas #e4f0f7, fibrocimento #a29b94, placas #565c63, asfalto interno
+#424040, grama #4a5237, água #1f657e, deck #d2d4d3, terra #60544f; calibração render × ortofoto entre 0,92 e 1,08
+em 8 materiais. A reconstrução completa (outro conjunto de fotos de cima) dá 0,87–1,00 nos foscos; água, placas e
+asfalto variam com o ângulo da foto.
+
+**Não modelado / ainda provisório:** altura livre, perfis e módulo das coberturas (sem projeto; as fotos confirmam
+posição e cor); passarela metálica sobre o corredor leste; árvores e palmeiras fora do que as plantas desenham;
+letreiros e outdoors; detalhes das fachadas vizinhas (só tipologia); interiores do galpão e prédios baixos.
+
+## Mapa de cobertura
+
+`docs/fotos-drone/cobertura-mapa.png` (só geometria derivada, sem pixel de foto; números em
+`docs/fotos-drone/cobertura.json`). No lote, em células de 1 m: **50,5% reconstruído** (pontos 3D vistos de várias
+fotos e direções), **49,5% visto** (superfície lisa — asfalto, telha branca, água — dentro de ≥ 3 fotos, sem ponto 3D),
+**0% não visto**. Por elemento: as 20 faces e telhados dos blocos e as 10 áreas comuns confirmados; coberturas 16
+confirmadas e 9 vistas; pisos sob as coberturas: 11 confirmados, 11 vistos e 3 sem foto (F04, F14, F24 — ficam pela
+planta).
+
+## Prova de câmera casada
+
+Oito fotos com a câmera recuperada (posição, orientação, distância focal; a foto passa pelo mesmo modelo sem lente do
+render): S13:0 (de cima, o lote inteiro), S11:15 (oblíqua de conjunto, 127 m), S05:12 (frente), S02:36 (fundos),
+S14:5 e S14:10 (acesso da garagem), S05:3 (área comum e piscina), S04:33 (oblíqua baixa pelo corredor). Renders do
+3D anterior (dba7ab8) e do revisado, tema `nublado`, em `docs/fotos-drone/casadas/`. A prancha FOTO | ANTERIOR |
+REVISADO e a página de sobreposição (alternar / opacidade, com a opção "foto equalizada") ficam **só no Mac** (têm a
+foto real): `~/Desktop/CLAUDE/montero360-drone-trabalho/prova-casada/`.
+
+Separação dos erros (quadro de 1280 × 720):
+- **Câmera:** deslocamento global entre os mapas de bordas de 0,4 a 6 px (≤ 0,3°); tirá-lo quase não muda o resto —
+  a pose não é a fonte do erro.
+- **Geometria:** bordas da foto sem par no modelo ("falta"), no lote: ver a tabela em `medidas` abaixo; caiu em todas
+  as 8 vistas. Bordas do modelo sem par na foto ("sobra") ficam iguais ou sobem pouco (o entorno novo traz arestas).
+- **Luz:** o mesmo ponto 3D aparece até ~1 EV mais claro ou mais escuro de uma foto para outra do mesmo voo (sol baixo
+  entre nuvens às 06h; medido pelos pontos em comum): é a variação de luz do ensaio, não do modelo. Na foto de cima,
+  que é a base da calibração, cobertura, fibrocimento e asfalto batem (1,05 / 0,98 / 1,17).
+
 ## Andamento
 
-1. Fontes e versão atual: branch criado; inventário acima; vistas de referência renderizadas.
-2. Ensaio: inventário, sequências, folhas de contato e revelação das 327 fotos.
-3. Fotogrametria: COLMAP (pycolmap 4.2.1, CPU; sem CUDA no Mac) num ambiente Python isolado da área de trabalho.
-   Piloto com 102 fotos de todas as sequências e alturas (a cada 2ª–8ª foto) em andamento.
+Ver `saida/fotos-drone/CHECKPOINT.md` (fora do Git) para o último lote concluído.

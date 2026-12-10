@@ -1,0 +1,506 @@
+{
+ "fonte": "reconstrução completa do ensaio de 08/12/2026 (327 fotos, 309.066 pontos); scripts/fotos-drone/cobertura.py",
+ "regra": "elementos — confirmado: ≥30 pontos de ≥2 sequências e ≥6 fotos; visto: ≥5 pontos; sem foto: fica a planta. Mapa (células de 1 m) — reconstruído: ≥3 pontos de ≥2 sequências e ≥6 fotos; visto: a superfície cai em ≥3 fotos; não visto: nenhuma",
+ "lote_celulas_1m": {
+  "reconstruido": {
+   "celulas": 4920,
+   "fracao": 0.505
+  },
+  "visto": {
+   "celulas": 4824,
+   "fracao": 0.495
+  },
+  "nao_visto": {
+   "celulas": 0,
+   "fracao": 0.0
+  }
+ },
+ "elementos": [
+  {
+   "id": "T01 face −Z (alto da prancha)",
+   "status": "confirmado",
+   "pontos": 1083,
+   "fotos": 299
+  },
+  {
+   "id": "T01 face +Z (pé da prancha)",
+   "status": "confirmado",
+   "pontos": 219,
+   "fotos": 251
+  },
+  {
+   "id": "T01 face −X (esquerda)",
+   "status": "confirmado",
+   "pontos": 3408,
+   "fotos": 142
+  },
+  {
+   "id": "T01 face +X (direita)",
+   "status": "confirmado",
+   "pontos": 5563,
+   "fotos": 258
+  },
+  {
+   "id": "T01 telhado",
+   "status": "confirmado",
+   "pontos": 7445,
+   "fotos": 327
+  },
+  {
+   "id": "T02 face −Z (alto da prancha)",
+   "status": "confirmado",
+   "pontos": 448,
+   "fotos": 271
+  },
+  {
+   "id": "T02 face +Z (pé da prancha)",
+   "status": "confirmado",
+   "pontos": 313,
+   "fotos": 177
+  },
+  {
+   "id": "T02 face −X (esquerda)",
+   "status": "confirmado",
+   "pontos": 2677,
+   "fotos": 157
+  },
+  {
+   "id": "T02 face +X (direita)",
+   "status": "confirmado",
+   "pontos": 3216,
+   "fotos": 248
+  },
+  {
+   "id": "T02 telhado",
+   "status": "confirmado",
+   "pontos": 5541,
+   "fotos": 314
+  },
+  {
+   "id": "T03 face −Z (alto da prancha)",
+   "status": "confirmado",
+   "pontos": 624,
+   "fotos": 260
+  },
+  {
+   "id": "T03 face +Z (pé da prancha)",
+   "status": "confirmado",
+   "pontos": 260,
+   "fotos": 181
+  },
+  {
+   "id": "T03 face −X (esquerda)",
+   "status": "confirmado",
+   "pontos": 1723,
+   "fotos": 278
+  },
+  {
+   "id": "T03 face +X (direita)",
+   "status": "confirmado",
+   "pontos": 2830,
+   "fotos": 287
+  },
+  {
+   "id": "T03 telhado",
+   "status": "confirmado",
+   "pontos": 4133,
+   "fotos": 316
+  },
+  {
+   "id": "T04 face −Z (alto da prancha)",
+   "status": "confirmado",
+   "pontos": 646,
+   "fotos": 270
+  },
+  {
+   "id": "T04 face +Z (pé da prancha)",
+   "status": "confirmado",
+   "pontos": 350,
+   "fotos": 149
+  },
+  {
+   "id": "T04 face −X (esquerda)",
+   "status": "confirmado",
+   "pontos": 3016,
+   "fotos": 296
+  },
+  {
+   "id": "T04 face +X (direita)",
+   "status": "confirmado",
+   "pontos": 4689,
+   "fotos": 260
+  },
+  {
+   "id": "T04 telhado",
+   "status": "confirmado",
+   "pontos": 5933,
+   "fotos": 315
+  },
+  {
+   "id": "lazer",
+   "status": "confirmado",
+   "pontos": 1716,
+   "fotos": 296
+  },
+  {
+   "id": "salao",
+   "status": "confirmado",
+   "pontos": 1416,
+   "fotos": 285
+  },
+  {
+   "id": "apoios",
+   "status": "confirmado",
+   "pontos": 1255,
+   "fotos": 290
+  },
+  {
+   "id": "multiplay",
+   "status": "confirmado",
+   "pontos": 155,
+   "fotos": 213
+  },
+  {
+   "id": "caixa",
+   "status": "confirmado",
+   "pontos": 499,
+   "fotos": 197
+  },
+  {
+   "id": "guarita",
+   "status": "confirmado",
+   "pontos": 526,
+   "fotos": 286
+  },
+  {
+   "id": "bike",
+   "status": "confirmado",
+   "pontos": 213,
+   "fotos": 203
+  },
+  {
+   "id": "lixo",
+   "status": "confirmado",
+   "pontos": 354,
+   "fotos": 194
+  },
+  {
+   "id": "motos",
+   "status": "confirmado",
+   "pontos": 344,
+   "fotos": 254
+  },
+  {
+   "id": "glp",
+   "status": "confirmado",
+   "pontos": 382,
+   "fotos": 274
+  },
+  {
+   "id": "F01 cobertura",
+   "status": "confirmado",
+   "pontos": 291,
+   "fotos": 259
+  },
+  {
+   "id": "F01 piso sob a cobertura",
+   "status": "visto",
+   "pontos": 26,
+   "fotos": 71
+  },
+  {
+   "id": "F02 cobertura",
+   "status": "confirmado",
+   "pontos": 71,
+   "fotos": 128
+  },
+  {
+   "id": "F02 piso sob a cobertura",
+   "status": "confirmado",
+   "pontos": 36,
+   "fotos": 74
+  },
+  {
+   "id": "F03 cobertura",
+   "status": "visto",
+   "pontos": 10,
+   "fotos": 48
+  },
+  {
+   "id": "F03 piso sob a cobertura",
+   "status": "confirmado",
+   "pontos": 174,
+   "fotos": 211
+  },
+  {
+   "id": "F04 cobertura",
+   "status": "visto",
+   "pontos": 19,
+   "fotos": 97
+  },
+  {
+   "id": "F04 piso sob a cobertura",
+   "status": "sem foto",
+   "pontos": 3,
+   "fotos": 8
+  },
+  {
+   "id": "F05 cobertura",
+   "status": "confirmado",
+   "pontos": 252,
+   "fotos": 245
+  },
+  {
+   "id": "F05 piso sob a cobertura",
+   "status": "confirmado",
+   "pontos": 97,
+   "fotos": 183
+  },
+  {
+   "id": "F06 cobertura",
+   "status": "confirmado",
+   "pontos": 228,
+   "fotos": 255
+  },
+  {
+   "id": "F06 piso sob a cobertura",
+   "status": "confirmado",
+   "pontos": 168,
+   "fotos": 203
+  },
+  {
+   "id": "F07 cobertura",
+   "status": "visto",
+   "pontos": 8,
+   "fotos": 32
+  },
+  {
+   "id": "F07 piso sob a cobertura",
+   "status": "visto",
+   "pontos": 6,
+   "fotos": 16
+  },
+  {
+   "id": "F08 cobertura",
+   "status": "confirmado",
+   "pontos": 205,
+   "fotos": 249
+  },
+  {
+   "id": "F08 piso sob a cobertura",
+   "status": "confirmado",
+   "pontos": 79,
+   "fotos": 167
+  },
+  {
+   "id": "F09 cobertura",
+   "status": "visto",
+   "pontos": 28,
+   "fotos": 107
+  },
+  {
+   "id": "F09 piso sob a cobertura",
+   "status": "visto",
+   "pontos": 8,
+   "fotos": 50
+  },
+  {
+   "id": "F10 cobertura",
+   "status": "visto",
+   "pontos": 19,
+   "fotos": 78
+  },
+  {
+   "id": "F10 piso sob a cobertura",
+   "status": "visto",
+   "pontos": 12,
+   "fotos": 51
+  },
+  {
+   "id": "F11 cobertura",
+   "status": "visto",
+   "pontos": 18,
+   "fotos": 53
+  },
+  {
+   "id": "F11 piso sob a cobertura",
+   "status": "visto",
+   "pontos": 7,
+   "fotos": 26
+  },
+  {
+   "id": "F12 cobertura",
+   "status": "visto",
+   "pontos": 8,
+   "fotos": 52
+  },
+  {
+   "id": "F12 piso sob a cobertura",
+   "status": "visto",
+   "pontos": 15,
+   "fotos": 72
+  },
+  {
+   "id": "F13 cobertura",
+   "status": "confirmado",
+   "pontos": 32,
+   "fotos": 126
+  },
+  {
+   "id": "F13 piso sob a cobertura",
+   "status": "visto",
+   "pontos": 9,
+   "fotos": 44
+  },
+  {
+   "id": "F14 cobertura",
+   "status": "visto",
+   "pontos": 11,
+   "fotos": 52
+  },
+  {
+   "id": "F14 piso sob a cobertura",
+   "status": "sem foto",
+   "pontos": 3,
+   "fotos": 8
+  },
+  {
+   "id": "F15 cobertura",
+   "status": "confirmado",
+   "pontos": 91,
+   "fotos": 115
+  },
+  {
+   "id": "F15 piso sob a cobertura",
+   "status": "confirmado",
+   "pontos": 30,
+   "fotos": 67
+  },
+  {
+   "id": "F16 cobertura",
+   "status": "confirmado",
+   "pontos": 95,
+   "fotos": 175
+  },
+  {
+   "id": "F16 piso sob a cobertura",
+   "status": "visto",
+   "pontos": 11,
+   "fotos": 52
+  },
+  {
+   "id": "F17 cobertura",
+   "status": "confirmado",
+   "pontos": 117,
+   "fotos": 178
+  },
+  {
+   "id": "F17 piso sob a cobertura",
+   "status": "confirmado",
+   "pontos": 44,
+   "fotos": 131
+  },
+  {
+   "id": "F18 cobertura",
+   "status": "confirmado",
+   "pontos": 203,
+   "fotos": 264
+  },
+  {
+   "id": "F18 piso sob a cobertura",
+   "status": "confirmado",
+   "pontos": 37,
+   "fotos": 127
+  },
+  {
+   "id": "F19 cobertura",
+   "status": "confirmado",
+   "pontos": 75,
+   "fotos": 209
+  },
+  {
+   "id": "F19 piso sob a cobertura",
+   "status": "confirmado",
+   "pontos": 96,
+   "fotos": 195
+  },
+  {
+   "id": "F20 cobertura",
+   "status": "confirmado",
+   "pontos": 100,
+   "fotos": 130
+  },
+  {
+   "id": "F20 piso sob a cobertura",
+   "status": "visto",
+   "pontos": 14,
+   "fotos": 43
+  },
+  {
+   "id": "F21 cobertura",
+   "status": "confirmado",
+   "pontos": 78,
+   "fotos": 144
+  },
+  {
+   "id": "F21 piso sob a cobertura",
+   "status": "confirmado",
+   "pontos": 60,
+   "fotos": 109
+  },
+  {
+   "id": "F22 cobertura",
+   "status": "confirmado",
+   "pontos": 41,
+   "fotos": 130
+  },
+  {
+   "id": "F22 piso sob a cobertura",
+   "status": "visto",
+   "pontos": 8,
+   "fotos": 17
+  },
+  {
+   "id": "F23 cobertura",
+   "status": "confirmado",
+   "pontos": 36,
+   "fotos": 101
+  },
+  {
+   "id": "F23 piso sob a cobertura",
+   "status": "visto",
+   "pontos": 7,
+   "fotos": 38
+  },
+  {
+   "id": "F24 cobertura",
+   "status": "visto",
+   "pontos": 26,
+   "fotos": 61
+  },
+  {
+   "id": "F24 piso sob a cobertura",
+   "status": "sem foto",
+   "pontos": 3,
+   "fotos": 7
+  },
+  {
+   "id": "F25 cobertura",
+   "status": "confirmado",
+   "pontos": 521,
+   "fotos": 217
+  },
+  {
+   "id": "F25 piso sob a cobertura",
+   "status": "confirmado",
+   "pontos": 286,
+   "fotos": 114
+  },
+  {
+   "id": "piso do lote (até 1 m)",
+   "status": "confirmado",
+   "pontos": 17363,
+   "fotos": 327
+  }
+ ]
+}
