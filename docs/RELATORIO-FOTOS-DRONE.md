@@ -1,9 +1,9 @@
 # Relatório — revisão do Montero360 pelas fotos de drone (ensaio de 08/12/2026)
 
-Branch `claude/central-360-fotos` (a partir de `dba7ab8`, fim da rodada 2). **Nada foi publicado em produção** e a
-prévia privada (artefato) não foi republicada nesta revisão — fica para a decisão do síndico. As fotos reais não
-saíram do Mac: o repositório (público) só recebe dados derivados (poses, medidas, cores, polígonos) e renders do
-modelo. Detalhes técnicos em `docs/FOTOS-DRONE.md`.
+Branch `claude/central-360-fotos` (a partir de `dba7ab8`, fim da rodada 2). **Nada foi publicado em produção.** A
+prévia navegável (artefato do claude.ai, com dados fictícios) foi atualizada com esta revisão, a pedido do síndico —
+ver "Prévia" no fim. As fotos reais não saíram do Mac: o repositório (público) e a prévia só recebem dados derivados
+(poses, medidas, cores, polígonos) e renders do modelo. Detalhes técnicos em `docs/FOTOS-DRONE.md`.
 
 ## O que foi feito
 
@@ -46,6 +46,22 @@ modelo não). "Câmera" = deslocamento global entre os dois mapas de bordas.
 | S04:33 | oblíqua baixa pelo corredor | 6,17 | **4,02** | +0,4 / −3,3 |
 
 No quadro inteiro (com o entorno), a melhora é maior: S11:15 19,8 → 12,1 px; S02:36 25,8 → 20,3; S14:10 12,7 → 5,8.
+
+## De volta ao Montero360
+
+A Central 360° continua sendo a tela inicial. Leve e Alta saem da mesma cena-mestre, com a mesma transformação e as
+mesmas câmeras.
+
+| Item | Resultado |
+|---|---|
+| 3D em alta | pacote e texturas refeitos: 4,37 MB no computador, 1,99 MB no celular |
+| Modo leve | re-render completo, 5.488 quadros nos dois temas (3 h 40 min), manifesto com as poses reescrito |
+| Mestres | 3840 × 2160 e 1080 × 1920, temas claro e escuro (`saida/cena360/mestres/`; JPEG em `docs/entrega/`) |
+| Órbita + aproximação | 12,5 s sem corte, paisagem 1280 × 720 e retrato 540 × 720, nos dois temas |
+| Colisões das câmeras | 45 trajetórias em paisagem e 45 em retrato: 0 problema; nenhuma câmera dentro do entorno novo |
+| Emendas do leve (inclui 359° → 0°) | 272 medidas, nenhum salto de câmera; 5 trechos noturnos do Jurídico com diferença de ruído 6,1–7,1 (rodada 2: 6), cobertos pela dissolução de 0,25 s |
+| Escala Leve × Alta | mesma câmera e mesma transformação; o teste "Leve × 3D em alta" confere o mesmo setor depois da troca |
+| Seleção de unidades | máscaras com as mesmas fileiras de cobertura do modelo; B3-204, vizinhas e unidade de fundos conferidas nos testes |
 
 ## Onde estão as coisas
 
