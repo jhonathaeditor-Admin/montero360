@@ -63,6 +63,22 @@ mesmas câmeras.
 | Escala Leve × Alta | mesma câmera e mesma transformação; o teste "Leve × 3D em alta" confere o mesmo setor depois da troca |
 | Seleção de unidades | máscaras com as mesmas fileiras de cobertura do modelo; B3-204, vizinhas e unidade de fundos conferidas nos testes |
 
+## Testes e aparelhos
+
+Todos com dados fictícios, no Supabase local, depois do re-render.
+
+| Conjunto | Resultado |
+|---|---|
+| Unidade (`npm test`) | 35 de 35 |
+| Regras no banco e no Storage | 19 de 19 |
+| Funções (IA e contas) | 14 de 14 |
+| Migração e reversão | 5 de 5 |
+| Percursos no navegador (`npm run test:e2e`) | 78 de 78 (Central 360° 17; chamado, documento, fechamento, Jurídico, leitura, navegação, redesenho, salas e setores 61) |
+
+Aparelhos: emulação do iPhone 13 (390 × 844, toque) e computador (1280 × 860 e 1440 × 900) no Chromium sem GPU
+(renderização por software). **Não houve teste em iPhone físico nem no Safari** — desempenho e aparência no
+aparelho real continuam a conferir.
+
 ## Onde estão as coisas
 
 | O quê | Onde |
@@ -86,4 +102,7 @@ mesmas câmeras.
 - Entorno (vizinho, galpão, corredor leste, gramados) é aproximado e marcado como provisório no mapa de cobertura;
   passarela metálica, árvores fora das plantas e letreiros não foram modelados.
 - As fachadas vizinhas repetem a tipologia dos nossos blocos (vista nas fotos), sem levantamento próprio.
-- Nenhum teste em iPhone físico: emulação do iPhone 13 no Chromium (ver resultados de testes abaixo).
+- Nenhum teste em iPhone físico: emulação do iPhone 13 no Chromium (ver "Testes e aparelhos").
+- O galpão vizinho (sul) é uma caixa simples, sem detalhe de fachada.
+- O histórico público do Git ainda tem as coordenadas de referência do terreno no commit `4468d94`; reescrever o
+  histórico fica para decisão do síndico.
