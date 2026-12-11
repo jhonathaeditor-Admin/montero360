@@ -1,0 +1,73 @@
+# Relatório — revisão do Montero360 pelas fotos de drone (ensaio de 08/12/2026)
+
+Branch `claude/central-360-fotos` (a partir de `dba7ab8`, fim da rodada 2). **Nada foi publicado em produção** e a
+prévia privada (artefato) não foi republicada nesta revisão — fica para a decisão do síndico. As fotos reais não
+saíram do Mac: o repositório (público) só recebe dados derivados (poses, medidas, cores, polígonos) e renders do
+modelo. Detalhes técnicos em `docs/FOTOS-DRONE.md`.
+
+## O que foi feito
+
+1. **Inventário e revelação** das 327 fotos DNG (15 sequências, 13 min de voo às 06h), com um só balanço de branco,
+   exposição normalizada e JPEG sem metadado nenhum (sem GPS, câmera nem data).
+2. **Fotogrametria local** (COLMAP no Mac, sem serviço externo): piloto com 102 fotos, depois as 327 — todas
+   registradas num só modelo, 309 mil pontos, reprojeção média 0,81 px.
+3. **Alinhamento às plantas** com 8 pontos estáveis (4 blocos + 4 prédios comuns); **conferência fora do ajuste**
+   pelas quatro divisas do lote: desvios de +0,04 / −0,23 / −0,42 / +0,05 m (rms 0,24 m). Rotação 18,62° contra
+   18,667° documentados. IDs de bloco, pavimento e unidade preservados.
+4. **Correções do modelo** (tabela completa em `docs/FOTOS-DRONE.md`): coberturas brancas; cobertura contínua sobre
+   F03–F14; fibrocimento e platibanda com a cor medida; placas solares só nos Blocos 1 e 4; corredor viário a leste
+   (a Rua Almerinda é a primeira pista dele) e a avenida da frente terminando nele; conjunto vizinho a oeste (8 torres
+   na mesma tipologia, 12 coberturas), galpão ao sul, gramados e terra exposta em volta; tinta da fachada menos
+   amarelada; céu encoberto tipo CIE para a comparação.
+5. **Mapa de cobertura**: no lote, 50,5% reconstruído pelas fotos, 49,5% visto (superfícies lisas), 0% sem foto;
+   todas as faces e telhados dos blocos e todas as áreas comuns confirmados; 3 pisos sob coberturas (F04, F14, F24)
+   ficam pela planta. `docs/fotos-drone/cobertura-mapa.png`.
+6. **Prova de câmera casada** em 8 fotos (de cima, oblíqua geral, frente, fundos, acesso da garagem ×2, área comum,
+   oblíqua baixa): FOTO | 3D ANTERIOR | 3D REVISADO na mesma câmera, com medidas que separam câmera (≤ 0,3°),
+   geometria (o que falta no modelo caiu em todas as vistas) e luz (variação de até ~1 EV entre fotos do mesmo voo).
+7. **Integração**: cena revisada no 3D em alta (pacote e texturas refeitos) e no modo leve (re-render completo, ver
+   abaixo); recorte do Jurídico estendido às torres vizinhas nas vistas pelos fundos; máscaras de seleção das unidades
+   com os mesmos pilares do modelo.
+
+## Prova de câmera casada — números (quadro 1280 × 720)
+
+"Falta" = distância média (px) das bordas da foto à borda mais próxima do render, dentro do lote (o que a foto tem e o
+modelo não). "Câmera" = deslocamento global entre os dois mapas de bordas.
+
+| Câmera | O que mostra | Falta — anterior | Falta — revisado | Câmera (px) |
+|---|---|---|---|---|
+| S13:0 | de cima, o lote inteiro | 6,62 | **4,57** | +1,9 / −0,1 |
+| S11:15 | oblíqua de conjunto (127 m) | 5,93 | **2,63** | +0,5 / −0,1 |
+| S05:12 | frente (avenida) | 10,36 | **7,45** | +3,0 / −0,8 |
+| S02:36 | fundos | 8,40 | **4,69** | −6,8 / −1,4 |
+| S14:5 | acesso da garagem | 8,29 | **7,04** | +3,0 / +1,7 |
+| S14:10 | garagem e blocos | 9,67 | **5,56** | +3,3 / −6,0 |
+| S05:3 | área comum e piscina | 4,73 | **3,70** | +2,1 / −2,7 |
+| S04:33 | oblíqua baixa pelo corredor | 6,17 | **4,02** | +0,4 / −3,3 |
+
+No quadro inteiro (com o entorno), a melhora é maior: S11:15 19,8 → 12,1 px; S02:36 25,8 → 20,3; S14:10 12,7 → 5,8.
+
+## Onde estão as coisas
+
+| O quê | Onde |
+|---|---|
+| Cena-mestre editável | `v2/js/cena/modelo/*.mjs` + dados `scripts/cena360/dados/condominio.json` (gerados por `npm run cena:dados`) |
+| Achados privados do ensaio (fonte dos dados DRN) | `saida/fontes-privadas/achados/drone-2026.json` (fora do Git) |
+| Pipeline de fotogrametria | `scripts/fotos-drone/` (roda no Mac) |
+| Área de trabalho no Mac (fotos reveladas, reconstrução, ortofotos — privado) | `~/Desktop/CLAUDE/montero360-drone-trabalho/` |
+| Prancha e sobreposição com as fotos reais (privado) | Mac: `~/Desktop/CLAUDE/montero360-drone-trabalho/prova-casada/` (`*-prancha.jpg`, `sobreposicao.html`, `medidas.json`) |
+| Renders casados (só modelo) | `docs/fotos-drone/casadas/{anterior,revisado}/` |
+| Mapa de cobertura | `docs/fotos-drone/cobertura-mapa.png`, `cobertura.json` |
+| Versão anterior preservada | commit `dba7ab8`; quadros do leve em `saida/cena360/quadros-dba7ab8/` |
+| Checkpoints | `saida/fotos-drone/CHECKPOINT.md` |
+
+## Limitações
+
+- O ensaio foi de manhã, com sol baixo entre nuvens: as cores foram calibradas pela vista de cima (base mais
+  robusta); vistas oblíquas variam até ~1 EV entre fotos do mesmo ponto — não é erro do modelo.
+- Coberturas das vagas: posição, extensão e cor confirmadas; altura livre, perfis e módulo continuam provisórios
+  (sem projeto, e as fotos de cima não medem altura de telha fina com segurança).
+- Entorno (vizinho, galpão, corredor leste, gramados) é aproximado e marcado como provisório no mapa de cobertura;
+  passarela metálica, árvores fora das plantas e letreiros não foram modelados.
+- As fachadas vizinhas repetem a tipologia dos nossos blocos (vista nas fotos), sem levantamento próprio.
+- Nenhum teste em iPhone físico: emulação do iPhone 13 no Chromium (ver resultados de testes abaixo).
