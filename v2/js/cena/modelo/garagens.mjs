@@ -3,6 +3,7 @@
 // projeto, foto atual ou vídeo do drone — ficam marcados assim no mapa de cobertura e na prancha de conferência.
 import * as THREE from 'three';
 import { caixa, drapear, juntar, malha, dentro, ret, uvMetros } from './geo.mjs';
+import { fileirasDaCobertura } from '../coberturas.mjs';
 
 /** Perfil I com abas chanfradas (a aresta pega a luz no close da transição Manutenções → Obras). */
 export function perfilI(altura, largura, aba, alma, chanfro = 0.006) {
@@ -65,11 +66,7 @@ export function montarGaragens(dados, relevo, m) {
   // Fileiras vizinhas na mesma linha que o ensaio de drone mostra sob UMA cobertura contínua (DRN: F03 a F14, vista de
   // cima e o acesso da garagem): a telha corre de ponta a ponta, sem os vãos de 1–2,4 m entre as fileiras da planta.
   // As vagas e a pintura continuam por fileira; só a cobertura (pilares, vigas, terças, telha) é uma peça só.
-  const grupos = (dados.drone?.cobertura_vagas?.continuas ?? []).map((g) => dados.fileiras.filter((f) => g.includes(f.id))).filter((fs) => fs.length > 1);
-  const membro = new Set(grupos.flat().map((f) => f.id));
-  const fileirasCob = [...dados.fileiras.filter((f) => !membro.has(f.id)), ...grupos.map((fs) => ({
-    id: `${fs[0].id}-${fs.at(-1).id}`, orient: fs[0].orient,
-    x0: Math.min(...fs.map((f) => f.x0)), x1: Math.max(...fs.map((f) => f.x1)), z0: Math.min(...fs.map((f) => f.z0)), z1: Math.max(...fs.map((f) => f.z1)) }))];
+  const { grupos, fileiras: fileirasCob } = fileirasDaCobertura(dados);
   const obst = [...dados.torres.map((t) => ret(t.x, t.z, t.lx, t.lz)), ...dados.areas.filter((a) => a.tipo !== 'lazer').map((a) => ret(a.x, a.z, a.lx, a.lz)),
     ...fileirasCob.map((f) => [[f.x0, f.z0], [f.x1, f.z0], [f.x1, f.z1], [f.x0, f.z1]])];
   const pilares = new Map(), vigas = [], tercas = [], telhas = [], rufos = [], ancoras = [];

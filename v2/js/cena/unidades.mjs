@@ -6,6 +6,8 @@
 // Entrada: dados com torres (x, z, rotacao, piso_terreo, tipo), torre_tipos (contorno local, níveis) e unidades
 // (bloco, pavimento, final, face, ponta, z_local, y). Ver scripts/cena360/fontes/torres.py.
 
+import { fileirasDaCobertura } from './coberturas.mjs';
+
 export const COTA_REF = 580;
 
 /** Altura (Y da cena) do 0,00 local da torre: piso do térreo − 0,10 (cortes F04/F06). */
@@ -223,10 +225,11 @@ export function oclusoresDaCena(dados) {
   const par = dados.cobertura_vagas?.existe ? dados.cobertura_vagas.parametros : null;
   if (par && dados.fileiras?.length) {
     const lote = dados.lote?.poligono ?? [];
+    const { fileiras } = fileirasDaCobertura(dados); // com as coberturas contínuas do ensaio de drone (ver coberturas.mjs)
     const obst = [...(dados.torres ?? []).map((t) => retangulo(t.x, t.z, t.lx, t.lz)), ...(dados.areas ?? []).filter((a) => a.tipo !== 'lazer').map((a) => retangulo(a.x, a.z, a.lx, a.lz)),
-      ...dados.fileiras.map((f) => [[f.x0, f.z0], [f.x1, f.z0], [f.x1, f.z1], [f.x0, f.z1]])];
+      ...fileiras.map((f) => [[f.x0, f.z0], [f.x1, f.z0], [f.x1, f.z1], [f.x0, f.z1]])];
     const H = par.altura_livre, beiral = par.beiral;
-    for (const f of dados.fileiras) {
+    for (const f of fileiras) {
       const ao = f.orient === 'x';
       const fundo = fundoDaFileira(f, obst.filter((o) => !(o[0][0] === f.x0 && o[0][1] === f.z0)), lote);
       const s0 = ao ? f.z0 : f.x0, s1 = ao ? f.z1 : f.x1, comp = s1 - s0;
