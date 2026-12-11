@@ -1,0 +1,39 @@
+{
+ "aparelho": "Computador 1440 × 900 (Chromium)",
+ "tema": "escuro",
+ "qualidade": "leve",
+ "roteiro": [
+  {
+   "nome": "primeiro quadro da Central",
+   "s": 0
+  },
+  {
+   "nome": "giro",
+   "s": 4.6
+  },
+  {
+   "nome": "entrada direta no Financeiro",
+   "s": 7.2
+  },
+  {
+   "nome": "gesto lateral → Jurídico",
+   "s": 10.6
+  },
+  {
+   "nome": "Jurídico: busca B3-204 (unidade com histórico fictício)",
+   "s": 15
+  },
+  {
+   "nome": "Manutenções",
+   "s": 17.8
+  },
+  {
+   "nome": "Manutenções → Obras",
+   "s": 19.4
+  },
+  {
+   "nome": "fim",
+   "s": 25.2
+  }
+ ]
+}

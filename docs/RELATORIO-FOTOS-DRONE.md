@@ -91,6 +91,8 @@ aparelho real continuam a conferir.
 | Renders casados (só modelo) | `docs/fotos-drone/casadas/{anterior,revisado}/` |
 | Mapa de cobertura | `docs/fotos-drone/cobertura-mapa.png`, `cobertura.json` |
 | Versão anterior preservada | commit `dba7ab8`; quadros do leve em `saida/cena360/quadros-dba7ab8/` |
+| Gravações do app (iPhone e computador, claro e escuro) e órbita | `saida/gravacao/`; cópias em `docs/entrega/` |
+| Prévia montada | `saida/previa360/` (fora do Git) |
 | Checkpoints | `saida/fotos-drone/CHECKPOINT.md` |
 
 ## Limitações
@@ -106,3 +108,14 @@ aparelho real continuam a conferir.
 - O galpão vizinho (sul) é uma caixa simples, sem detalhe de fachada.
 - O histórico público do Git ainda tem as coordenadas de referência do terreno no commit `4468d94`; reescrever o
   histórico fica para decisão do síndico.
+
+## Prévia
+
+https://claude.ai/artifact/CBH3oz4eqg6M3LwmgdBKJA — artefato do claude.ai, versão `1797000736-391b`
+(título "Central 360° — prévia da revisão pelo drone"), publicado a pedido do síndico. O link está **público**
+(quem tiver o link abre). Tem o app com respostas gravadas de um banco local com **dados fictícios**, a seção
+"Revisão pelas fotos de drone" (8 câmeras casadas só com o modelo, mapa de cobertura, órbita nos dois temas), os
+mestres, as 6 gravações novas e o percurso. Nenhuma foto real, nenhuma chave e nenhum dado de morador. Os 501
+arquivos publicados foram conferidos um a um (sha256) contra `saida/previa360/`, que se refaz com
+`node scripts/dev/previa360.mjs` (Supabase local no ar). As comparações das rodadas 1 e 2 saíram desta prévia e
+continuam em `docs/entrega/comparacao/`.

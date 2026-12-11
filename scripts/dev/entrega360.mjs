@@ -140,7 +140,8 @@ export async function montarEntrega(SAIDA, { docs = true, compacto = false, ante
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Central 360° — prévia</title>
+<title>Central 360° — prévia da revisão pelo drone</title>
+<meta name="claude:search" content="Prévia navegável do Montero360, app de gestão de um condomínio residencial, com dados fictícios. Mostra a Central 360°, com o modelo 3D do condomínio para girar, os cinco setores e a busca de unidades, além de renders, gravações no iPhone e no computador e o modelo visto pelas câmeras de um voo de drone. Página clara com capa do modelo em 3D, cartões e vídeos; lembra uma maquete digital interativa.">
 <style>
 /* VOICE: entrega de estúdio, sóbria e direta: abrir a Central é a primeira ação.
    IDEA: folha de prova de fotografia arquitetônica — o plano mestre grande, as demais tomadas em contato.
@@ -172,7 +173,7 @@ a{color:inherit}a:focus-visible,button:focus-visible,video:focus-visible{outline
 .grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;align-items:start}
 figure{margin:0;background:var(--sup);border:1px solid var(--borda);border-radius:14px;overflow:hidden}
 figure img,figure video{display:block;width:100%;height:auto;background:#000}
-.cartao.alto img{max-height:560px;object-fit:contain}
+.cartao.alto img{max-height:560px;object-fit:contain;background:#fff}
 figcaption{padding:12px 14px;display:grid;gap:2px}figcaption span{color:var(--ink2);font-size:14px}
 .video.alto video{max-height:640px}
 .pares{grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))}
@@ -217,7 +218,7 @@ ${casadas.length ? `<section class="band" id="drone"><div class="max">
   <div class="grade pares">${casadas.map(cartaoCasada).join('')}</div>
   ${cobertura ? `<h3>Mapa de cobertura do ensaio</h3>
   <div class="grade"><figure class="cartao alto"><a href="entrega/drone/cobertura-mapa.png"><img src="entrega/drone/cobertura-mapa.png" alt="Mapa de cobertura do lote: reconstruído pelas fotos, visto pelas fotos e oculto" loading="lazy" width="${cobertura.l}" height="${cobertura.a}"></a>
-    <figcaption><b>O que as fotos confirmam no lote</b><span>Vista de cima, grade de 1 m: 50,5% reconstruído em 3D pelas fotos, 49,5% visto (superfícies lisas como asfalto e telha), nada sem foto. Os pisos sob três coberturas (F04, F14, F24) ficam pela planta. Só geometria derivada, sem pixel de foto.</span></figcaption></figure></div>` : ''}
+    <figcaption><b>O que as fotos confirmam no lote</b><span>Vista de cima (desenho em células de 2 m; contagem em células de 1 m): 50,5% reconstruído em 3D pelas fotos, 49,5% visto (superfícies lisas como asfalto e telha), nada sem foto. Os pisos sob três coberturas (F04, F14, F24) ficam pela planta. Só geometria derivada, sem pixel de foto.</span></figcaption></figure></div>` : ''}
   ${orbitas.length ? `<h3>Órbita e aproximação, nos dois temas</h3>
   <div class="grade">${orbitas.map(cartaoOrbita).join('')}</div>` : ''}
 </div></section>` : ''}
