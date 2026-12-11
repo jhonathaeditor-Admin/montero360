@@ -142,6 +142,25 @@ Separação dos erros (quadro de 1280 × 720):
   entre nuvens às 06h; medido pelos pontos em comum): é a variação de luz do ensaio, não do modelo. Na foto de cima,
   que é a base da calibração, cobertura, fibrocimento e asfalto batem (1,05 / 0,98 / 1,17).
 
-## Andamento
+## Integração ao Montero360
 
-Ver `saida/fotos-drone/CHECKPOINT.md` (fora do Git) para o último lote concluído.
+A Central 360° continua sendo a tela inicial; Leve e Alta saem da mesma cena-mestre, com a mesma transformação
+(planta = origem no canto D do lote, metros) e as mesmas câmeras.
+- **Alta:** pacote e texturas refeitos (`node scripts/cena360/alta.mjs`): 4,37 MB no computador, 1,99 MB no celular.
+- **Leve:** re-render completo (`renderizar.mjs`, os dois temas em paralelo, retomável): 5.488 quadros em 3 h 40 min,
+  manifesto reescrito com as poses. A versão anterior ficou em `saida/cena360/quadros-dba7ab8/`.
+- **Mestres:** 3840 × 2160 e 1080 × 1920 nos dois temas (`saida/cena360/mestres/`, cópia em JPEG em `docs/entrega/`).
+- **Vídeo órbita + aproximação** (`scripts/dev/video-orbita.mjs`): a volta completa (60 vistas fundidas a 24 qps) e,
+  sem corte, a chegada à Administração; 12,5 s, paisagem 1280 × 720 e retrato 540 × 720, nos dois temas
+  (`saida/gravacao/orbita-aproximacao-*.mp4`, cópia em `docs/entrega/`).
+- **Câmeras do app:** colisões (`colisoes.mjs`) em paisagem e retrato, 45 trajetórias cada, 0 problema; câmeras ×
+  volumes do entorno novo (`conferir-entorno.mjs`), nenhuma dentro de volume nem visada cruzando um (as vistas do
+  Jurídico pelos fundos de B1–B3 recortam as torres vizinhas, como já faziam com os outros blocos).
+- **Emendas do modo leve** (`conferir-emendas.mjs`): 272 medidas, nenhum salto de câmera (deslocamento 0 em todas);
+  as 5 marcadas são trechos noturnos `juridico-ir-*` no tema escuro (diferença de ruído 6,1–7,1 em 0–255, a mesma
+  situação da rodada 2, que tinha 6) — o app passa do último quadro ao repouso com dissolução de 0,25 s.
+- **Seleção das unidades:** as máscaras usam as mesmas fileiras de cobertura do modelo (`v2/js/cena/coberturas.mjs`),
+  com a cobertura contínua F03–F14 — os pilares que escondem unidades batem um a um com o modelo.
+
+Resultados de testes, aparelhos e prévia: `docs/RELATORIO-FOTOS-DRONE.md`. Último lote concluído:
+`saida/fotos-drone/CHECKPOINT.md` (fora do Git).
