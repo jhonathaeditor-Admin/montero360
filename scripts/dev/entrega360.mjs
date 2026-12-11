@@ -15,7 +15,8 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 // `compacto` (prévia publicada como artefato, que aceita até 512 arquivos por versão): os mestres só na versão de tela
 // (o link abre ela mesma) e cada par antes/depois vira uma imagem só — o par inteiro em cima, o recorte ampliado embaixo.
-export async function montarEntrega(SAIDA, { docs = true, compacto = false } = {}) {
+// `anteriores: false` deixa fora da página os pares antes/depois das rodadas 1 e 2 (continuam em docs/entrega/comparacao).
+export async function montarEntrega(SAIDA, { docs = true, compacto = false, anteriores = true } = {}) {
   const E = join(SAIDA, 'entrega');
   mkdirSync(E, { recursive: true });
   const M = join(RAIZ, 'saida/cena360/mestres');
@@ -30,13 +31,48 @@ export async function montarEntrega(SAIDA, { docs = true, compacto = false } = {
   }
   const videos = [];
   const G = join(RAIZ, 'saida/gravacao');
-  // as gravações desta rodada primeiro (gravar-salas.mjs); as da rodada 1 (gravar360.mjs) continuam, quando existem
-  for (const [nome, titulo] of [['salas-computador-claro', 'Rodada 2: salas, foco de leitura e Jurídico'], ['salas-iphone-claro', 'Rodada 2: salas, foco de leitura e Jurídico'],
-    ['central360-iphone-claro', 'Rodada 1: Central e setores'], ['central360-computador-claro', 'Rodada 1: Central e setores']]) {
+  // gravações do app (gravar360.mjs: Central e setores; gravar-salas.mjs: salas, foco de leitura e Jurídico), quando existem
+  for (const [nome, titulo] of [['central360-iphone-claro', 'Central e setores'], ['central360-iphone-escuro', 'Central e setores'],
+    ['central360-computador-claro', 'Central e setores'], ['central360-computador-escuro', 'Central e setores'],
+    ['salas-iphone-claro', 'Salas, foco de leitura e Jurídico'], ['salas-computador-claro', 'Salas, foco de leitura e Jurídico']]) {
     if (!existsSync(join(G, `${nome}.mp4`))) continue;
     copyFileSync(join(G, `${nome}.mp4`), join(E, `${nome}.mp4`));
     const info = existsSync(join(G, `${nome}.json`)) ? JSON.parse(readFileSync(join(G, `${nome}.json`), 'utf8')) : null;
     videos.push({ nome, titulo, info, vertical: nome.includes('iphone') });
+  }
+  // revisão pelas fotos de drone (docs/fotos-drone/): câmera casada SÓ com os renders do modelo (3D anterior × revisado; a
+  // coluna da foto e a sobreposição ficam na área privada, no Mac), mapa de cobertura (geometria derivada, sem pixel de
+  // foto) e o vídeo órbita + aproximação (video-orbita.mjs) nos dois temas
+  const D = join(RAIZ, 'docs/fotos-drone');
+  const casadas = [], orbitas = [];
+  let cobertura = null;
+  if (existsSync(join(D, 'casadas/resumo.json'))) {
+    const resumo = JSON.parse(readFileSync(join(D, 'casadas/resumo.json'), 'utf8'));
+    mkdirSync(join(E, 'drone'), { recursive: true });
+    const L = 900, V = 12; // largura de cada metade e vão entre elas
+    const rotulo = (t) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="190" height="34"><rect width="190" height="34" rx="17" fill="rgba(17,18,23,.72)"/><text x="95" y="23" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="16" font-weight="700" fill="#fff">${t}</text></svg>`);
+    for (const c of resumo.cameras) {
+      const a = join(D, 'casadas/anterior', `${c.arq}.jpg`), r = join(D, 'casadas/revisado', `${c.arq}.jpg`);
+      if (!existsSync(a) || !existsSync(r)) continue;
+      const [ba, br] = await Promise.all([a, r].map((f) => sharp(f).resize({ width: L }).toBuffer()));
+      const h = (await sharp(ba).metadata()).height;
+      await sharp({ create: { width: 2 * L + V, height: h, channels: 3, background: '#ffffff' } })
+        .composite([{ input: ba, left: 0, top: 0 }, { input: br, left: L + V, top: 0 }, { input: rotulo('3D ANTERIOR'), left: 12, top: 12 }, { input: rotulo('3D REVISADO'), left: L + V + 12, top: 12 }])
+        .jpeg({ quality: 84, mozjpeg: true }).toFile(join(E, 'drone', `casada-${c.arq}.jpg`));
+      casadas.push({ ...c, img: `drone/casada-${c.arq}`, l: 2 * L + V, a: h });
+    }
+  }
+  if (existsSync(join(D, 'cobertura-mapa.png'))) {
+    mkdirSync(join(E, 'drone'), { recursive: true });
+    copyFileSync(join(D, 'cobertura-mapa.png'), join(E, 'drone/cobertura-mapa.png'));
+    const m = await sharp(join(D, 'cobertura-mapa.png')).metadata();
+    cobertura = { l: m.width, a: m.height };
+  }
+  for (const tema of ['claro', 'escuro']) for (const formato of ['paisagem', 'retrato']) {
+    const nome = `orbita-aproximacao-${tema}-${formato}`;
+    if (!existsSync(join(G, `${nome}.mp4`))) continue;
+    copyFileSync(join(G, `${nome}.mp4`), join(E, `${nome}.mp4`));
+    orbitas.push({ nome, tema, formato });
   }
   // pares antes/depois com a versão anterior (comparar-leitura.mjs e comparar-selecao.mjs): PNG → um JPEG por imagem
   // (até 1800 px de largura; o visualizador de artefatos limita o número de arquivos da prévia)
@@ -44,7 +80,7 @@ export async function montarEntrega(SAIDA, { docs = true, compacto = false } = {
   const APARELHO = { computador: 'computador 1440 × 900', iphone: 'iPhone 13' };
   const SETOR = { financeiro: 'Financeiro', obras: 'Obras', administrativo: 'Administrativo', manutencoes: 'Manutenções', juridico: 'Jurídico' };
   const comparacoes = [];
-  for (const [grupo, titulo, nota] of [
+  for (const [grupo, titulo, nota] of !anteriores ? [] : [
     ['comparacao-leitura', 'Quadro de leitura no pouso de cada setor', 'Recorte: a área do título, do dado e da descrição.'],
     ['comparacao-selecao', 'Seleção da unidade no Jurídico', 'Recorte: a unidade selecionada (silhueta, etiqueta) e o entorno.']]) {
     const C = join(RAIZ, 'saida', grupo);
@@ -88,10 +124,15 @@ export async function montarEntrega(SAIDA, { docs = true, compacto = false } = {
   const cartaoMestre = (m) => `<figure class="cartao${m.l < m.a ? ' alto' : ''}"><a href="entrega/${m.link ?? m.arq}.jpg"><img src="entrega/${m.arq}-tela.jpg" alt="${esc(m.titulo)}" loading="lazy" width="${m.l}" height="${m.a}"></a>
       <figcaption><b>${esc(m.titulo)}</b><span>${m.l} × ${m.a}${m.link && m.link !== m.arq ? ' (nesta prévia, em tamanho de tela; o original fica no projeto)' : ` · <a href="entrega/${m.arq}.jpg">abrir em tamanho real</a>`}</span></figcaption></figure>`;
   const cartaoVideo = (v) => `<figure class="video${v.vertical ? ' alto' : ''}"><video src="entrega/${v.nome}.mp4" controls playsinline preload="metadata"></video>
-      <figcaption><b>${esc(v.titulo)} · ${v.vertical ? 'iPhone 13 emulado (390 × 664)' : 'computador 1440 × 900'}</b><span>${esc(v.info?.aparelho ?? '')}</span>
+      <figcaption><b>${esc(v.titulo)} · ${v.vertical ? 'iPhone 13 emulado (390 × 664)' : 'computador 1440 × 900'}${v.info?.tema ? ` · tema ${esc(v.info.tema)}` : ''}</b><span>${esc(v.info?.aparelho ?? '')}</span>
       ${v.info ? `<ol class="roteiro">${v.info.roteiro.map((r) => `<li><span class="t">${esc(r.s.toFixed(1).replace('.', ','))} s</span>${esc(r.nome)}</li>`).join('')}</ol>` : ''}</figcaption></figure>`;
   const cartaoComparacao = (i) => `<figure class="cartao"><a href="entrega/${i.arq}.jpg"><img src="entrega/${i.arq}.jpg" alt="${esc(`Antes e depois: ${i.legenda}`)}" loading="lazy" width="${i.l}" height="${i.a}"></a>
       <figcaption><b>${esc(i.legenda)}</b><span>à esquerda a versão anterior, à direita a atual · <a href="entrega/${i.arq}.jpg">abrir em tamanho real</a></span></figcaption></figure>`;
+  const num = (v) => v.toFixed(2).replace('.', ',');
+  const cartaoCasada = (c) => `<figure class="cartao"><a href="entrega/${c.img}.jpg"><img src="entrega/${c.img}.jpg" alt="${esc(`Câmera ${c.camera}, ${c.vista}: 3D anterior e 3D revisado`)}" loading="lazy" width="${c.l}" height="${c.a}"></a>
+      <figcaption><b>${esc(c.vista)} · câmera ${esc(c.camera)}</b><span>Falta no lote: ${num(c.falta_anterior)} → <b>${num(c.falta_revisado)}</b> px${c.quadro_inteiro ? `; no quadro inteiro ${num(c.quadro_inteiro[0])} → ${num(c.quadro_inteiro[1])} px` : ''} · câmera ${c.camera_px.map((v) => v.toFixed(1).replace('.', ',')).join(' / ')} px</span></figcaption></figure>`;
+  const cartaoOrbita = (o) => `<figure class="video${o.formato === 'retrato' ? ' alto' : ''}"><video src="entrega/${o.nome}.mp4" controls playsinline preload="metadata"></video>
+      <figcaption><b>Órbita 360° e aproximação à Administração · tema ${o.tema}</b><span>${o.formato === 'retrato' ? 'Retrato 540 × 720 (celular)' : 'Paisagem 1280 × 720'} · quadros do modo Leve, sem corte entre a órbita e a chegada</span></figcaption></figure>`;
   const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
   const html = `<!DOCTYPE html>
@@ -151,8 +192,8 @@ footer{border-top:1px solid var(--borda);color:var(--ink2);font-size:14px}
   <div class="max">
     <span class="selo">Prévia · dados fictícios · nada é gravado</span>
     <h1>Central 360° do Spazio Montero</h1>
-    <p>Versão de desenvolvimento do Montero360. O app abaixo é o mesmo do desenvolvimento, com respostas gravadas de um banco local com dados fictícios: navegue, gire o condomínio, abra os setores e localize unidades no Jurídico.</p>
-    <div class="acoes"><a class="btn" href="v2/index.html">Abrir a Central</a>${mestres.length ? '<a class="btn sec" href="#renders">Ver os renders</a>' : ''}${videos.length ? `<a class="btn sec" href="#gravacao">Ver ${videos.length > 1 ? 'as gravações' : 'a gravação'}</a>` : ''}${comparacoes.length ? '<a class="btn sec" href="#antes-depois">Antes e depois</a>' : ''}</div>
+    <p>Versão de desenvolvimento do Montero360${casadas.length ? ', com o modelo do condomínio revisado pelas fotos de drone de 08/12/2026' : ''}. O app abaixo é o mesmo do desenvolvimento, com respostas gravadas de um banco local com dados fictícios: navegue, gire o condomínio, abra os setores e localize unidades no Jurídico.</p>
+    <div class="acoes"><a class="btn" href="v2/index.html">Abrir a Central</a>${casadas.length ? '<a class="btn sec" href="#drone">Revisão pelo drone</a>' : ''}${mestres.length ? '<a class="btn sec" href="#renders">Ver os renders</a>' : ''}${videos.length ? `<a class="btn sec" href="#gravacao">Ver ${videos.length > 1 ? 'as gravações' : 'a gravação'}</a>` : ''}${comparacoes.length ? '<a class="btn sec" href="#antes-depois">Antes e depois</a>' : ''}</div>
   </div>
 </header>
 
@@ -168,10 +209,25 @@ footer{border-top:1px solid var(--borda);color:var(--ink2);font-size:14px}
   <p class="nota">Qualidade “Leve” usa os vídeos e quadros pré-renderizados; “Alta” baixa o 3D interativo (o tamanho aparece antes). No computador, a mesma página abre com o layout de mesa.</p>
 </div></section>
 
+${casadas.length ? `<section class="band" id="drone"><div class="max">
+  <h2>Revisão pelas fotos de drone (08/12/2026)</h2>
+  <p class="nota">327 fotos do ensaio reconstruídas por fotogrametria local (todas registradas num só modelo) e alinhadas às plantas; conferência fora do ajuste nas quatro divisas do lote: rms 0,24 m. Corrigidos: coberturas das vagas brancas e contínua sobre F03–F14, cor do fibrocimento e da fachada, placas solares só nos Blocos 1 e 4, corredor viário a leste, conjunto vizinho a oeste, galpão ao sul e gramados em volta (o entorno é aproximado).</p>
+  <h3>Câmera casada: o modelo visto pela câmera de cada foto</h3>
+  <p class="nota">Cada par usa a posição, a direção e a lente de uma foto do drone, reconstruídas pela fotogrametria. “Falta” é a distância média, em pixels de um quadro 1280 × 720, entre as bordas da foto e a borda mais próxima do modelo dentro do lote: quanto menor, mais o modelo coincide com o que a foto mostra. A coluna com a foto e a sobreposição ficam fora desta prévia, na área privada do síndico, porque as fotos reais não saem do Mac.</p>
+  <div class="grade pares">${casadas.map(cartaoCasada).join('')}</div>
+  ${cobertura ? `<h3>Mapa de cobertura do ensaio</h3>
+  <div class="grade"><figure class="cartao alto"><a href="entrega/drone/cobertura-mapa.png"><img src="entrega/drone/cobertura-mapa.png" alt="Mapa de cobertura do lote: reconstruído pelas fotos, visto pelas fotos e oculto" loading="lazy" width="${cobertura.l}" height="${cobertura.a}"></a>
+    <figcaption><b>O que as fotos confirmam no lote</b><span>Vista de cima, grade de 1 m: 50,5% reconstruído em 3D pelas fotos, 49,5% visto (superfícies lisas como asfalto e telha), nada sem foto. Os pisos sob três coberturas (F04, F14, F24) ficam pela planta. Só geometria derivada, sem pixel de foto.</span></figcaption></figure></div>` : ''}
+  ${orbitas.length ? `<h3>Órbita e aproximação, nos dois temas</h3>
+  <div class="grade">${orbitas.map(cartaoOrbita).join('')}</div>` : ''}
+</div></section>` : ''}
+
 ${mestres.length ? `<section class="band" id="renders"><div class="max">
   <h2>Renders mestres</h2>
   <div class="grade">${mestres.map(cartaoMestre).join('')}</div>
-  <p class="nota">Render por acumulação (three.js, sem GPU), a partir da cena-mestre em metros. Fachadas e alturas vêm das plantas de 2018 e das fotos de 2023; nada aqui é medição de drone.</p>
+  <p class="nota">Render por acumulação (three.js, sem GPU), a partir da cena-mestre em metros.${casadas.length
+    ? ' Implantação, coberturas, cores e entorno conferidos com as fotos de drone (ver acima); fachadas e alturas dos blocos continuam das plantas de 2018 e das fotos de 2023, e a altura das coberturas das vagas é provisória.'
+    : ' Fachadas e alturas vêm das plantas de 2018 e das fotos de 2023; nada aqui é medição de drone.'}</p>
 </div></section>` : ''}
 
 ${videos.length ? `<section class="band" id="gravacao"><div class="max">
@@ -194,12 +250,13 @@ ${temPercurso ? `<section class="band" id="percurso"><div class="max">
     <figcaption><b>Do portão de pedestres ao portão da piscina</b><span>Olhos a 1,43–1,60 m do piso; colisões testadas (folga mínima do corpo 0,49 m). Os portões estão modelados fechados, por isso o percurso começa do lado de dentro.</span></figcaption></figure></div>
 </div></section>` : ''}
 
-<footer class="band"><div class="max">Montado em ${esc(hoje)} a partir da branch de desenvolvimento. Sem plantas internas, dados de moradores ou históricos reais nesta prévia.${existsSync(join(SAIDA, 'v2/cena/alta/LICENCAS.txt')) ? ' <a href="v2/cena/alta/LICENCAS.txt">Licenças de terceiros</a> (three.js, supabase-js, pdf-lib, JSZip e as fontes Inter e Outfit, carregados do jsDelivr).' : ''}</div></footer>
+<footer class="band"><div class="max">Montado em ${esc(hoje)} a partir da branch de desenvolvimento. Sem plantas internas, dados de moradores ou históricos reais nesta prévia${casadas.length ? ', e sem as fotos do drone: aqui só renders do modelo e dados derivados delas' : ''}.${existsSync(join(SAIDA, 'v2/cena/alta/LICENCAS.txt')) ? ' <a href="v2/cena/alta/LICENCAS.txt">Licenças de terceiros</a> (three.js, supabase-js, pdf-lib, JSZip e as fontes Inter e Outfit, carregados do jsDelivr).' : ''}</div></footer>
 </body>
 </html>
 `;
   writeFileSync(join(SAIDA, 'index.html'), html);
-  const resultado = { mestres: mestres.length, videos: videos.length, percurso: temPercurso, comparacoes: comparacoes.reduce((n, c) => n + c.itens.length, 0) };
+  const resultado = { mestres: mestres.length, videos: videos.length, percurso: temPercurso, comparacoes: comparacoes.reduce((n, c) => n + c.itens.length, 0),
+    casadas: casadas.length, cobertura: !!cobertura, orbitas: orbitas.length };
   if (!docs) return resultado;
   // cópia versionada (docs/entrega/): mestres em JPEG de alta qualidade, gravações, pares antes/depois (JPEG) e
   // câmera C — sobrevivem ao ambiente
@@ -213,7 +270,9 @@ ${temPercurso ? `<section class="band" id="percurso"><div class="max">
     copyFileSync(join(E, `${v.nome}.mp4`), join(DOCS, `${v.nome}.mp4`));
     if (existsSync(join(G, `${v.nome}.json`))) copyFileSync(join(G, `${v.nome}.json`), join(DOCS, `${v.nome}.json`));
   }
-  rmSync(join(DOCS, 'comparacao'), { recursive: true, force: true }); // sem pares de uma montagem anterior
+  for (const o of orbitas) copyFileSync(join(E, `${o.nome}.mp4`), join(DOCS, `${o.nome}.mp4`));
+  // pares das rodadas anteriores: só refeitos quando entram nesta montagem (com `anteriores: false` ficam como estão)
+  if (comparacoes.length) rmSync(join(DOCS, 'comparacao'), { recursive: true, force: true }); // sem pares de uma montagem anterior
   for (const c of comparacoes) {
     mkdirSync(join(DOCS, 'comparacao', c.grupo), { recursive: true });
     for (const i of c.itens) copyFileSync(join(E, `${i.arq}.jpg`), join(DOCS, `${i.arq}.jpg`));

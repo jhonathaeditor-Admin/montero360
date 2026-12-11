@@ -256,7 +256,9 @@ function montar() {
   // manifesto não os lista: o vídeo fica transparente sobre o quadro que já está na tela até o 1º quadro decodificar) e
   // com os arcos até as salas a cada 10 vistas (60°) em vez de 5 — o app pega o início disponível mais próximo
   enxugarLeve();
-  return montarEntrega(SAIDA, { compacto: true }).then((r) => {
+  // revisão pelas fotos de drone: a página mostra a câmera casada, o mapa de cobertura e as órbitas no lugar dos pares
+  // antes/depois das rodadas 1 e 2 (que continuam em docs/entrega/comparacao) — o artefato aceita até 512 arquivos
+  return montarEntrega(SAIDA, { compacto: true, anteriores: false }).then((r) => {
     // a página de entrada também usa as fontes do app: os mesmos arquivos, no jsDelivr
     let ent = readFileSync(join(SAIDA, 'index.html'), 'utf8');
     for (const [f, u] of Object.entries(FONTES_CDN)) ent = ent.replaceAll(`v2/fontes/${f}`, u);
@@ -267,7 +269,7 @@ function montar() {
     const n = contar(SAIDA);
     if (n > 512) console.warn(`ATENÇÃO: a prévia tem ${n} arquivos (o visualizador de artefatos aceita até 512): v2/cena/leve tem ${contar(join(SAIDA, 'v2/cena/leve'))}`);
     return r;
-  }).then((r) => console.log(`prévia montada em ${SAIDA} (${Object.keys(g.respostas).length} respostas gravadas; entrada: ${r.mestres} mestres, ${r.videos} gravações, ${r.comparacoes} imagens antes/depois${r.percurso ? ', percurso' : ''})`));
+  }).then((r) => console.log(`prévia montada em ${SAIDA} (${Object.keys(g.respostas).length} respostas gravadas; entrada: ${r.mestres} mestres, ${r.videos} gravações, ${r.comparacoes} imagens antes/depois, ${r.casadas} câmeras casadas, ${r.orbitas} órbitas${r.cobertura ? ', mapa de cobertura' : ''}${r.percurso ? ', percurso' : ''})`));
 }
 
 if (!soMontar) await gravar();

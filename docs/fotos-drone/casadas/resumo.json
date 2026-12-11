@@ -1,0 +1,15 @@
+{
+ "descricao": "Prova de câmera casada (ensaio de drone de 08/12/2026): a mesma câmera de cada foto, reconstruída pela fotogrametria, renderizada no modelo anterior (dba7ab8) e no revisado. Só números derivados e renders do modelo; as fotos, a prancha com a coluna FOTO e a sobreposição ficam na área privada (Mac).",
+ "quadro": "1280 × 720 para as medidas; renders em 1600 × 900",
+ "metrica": "falta = distância média (px) das bordas da foto à borda mais próxima do render, dentro do lote (o que a foto tem e o modelo não); camera_px = deslocamento global entre os dois mapas de bordas (erro de câmera, não de geometria)",
+ "cameras": [
+  { "arq": "S13-0", "camera": "S13:0", "vista": "De cima, o lote inteiro", "falta_anterior": 6.62, "falta_revisado": 4.57, "camera_px": [1.9, -0.1] },
+  { "arq": "S11-15", "camera": "S11:15", "vista": "Oblíqua de conjunto (127 m)", "falta_anterior": 5.93, "falta_revisado": 2.63, "camera_px": [0.5, -0.1], "quadro_inteiro": [19.8, 12.1] },
+  { "arq": "S05-12", "camera": "S05:12", "vista": "Frente, pela avenida", "falta_anterior": 10.36, "falta_revisado": 7.45, "camera_px": [3.0, -0.8] },
+  { "arq": "S02-36", "camera": "S02:36", "vista": "Fundos", "falta_anterior": 8.40, "falta_revisado": 4.69, "camera_px": [-6.8, -1.4], "quadro_inteiro": [25.8, 20.3] },
+  { "arq": "S14-5", "camera": "S14:5", "vista": "Acesso da garagem", "falta_anterior": 8.29, "falta_revisado": 7.04, "camera_px": [3.0, 1.7] },
+  { "arq": "S14-10", "camera": "S14:10", "vista": "Garagem e blocos", "falta_anterior": 9.67, "falta_revisado": 5.56, "camera_px": [3.3, -6.0], "quadro_inteiro": [12.7, 5.8] },
+  { "arq": "S05-3", "camera": "S05:3", "vista": "Área comum e piscina", "falta_anterior": 4.73, "falta_revisado": 3.70, "camera_px": [2.1, -2.7] },
+  { "arq": "S04-33", "camera": "S04:33", "vista": "Oblíqua baixa pelo corredor", "falta_anterior": 6.17, "falta_revisado": 4.02, "camera_px": [0.4, -3.3] }
+ ]
+}
